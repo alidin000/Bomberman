@@ -225,3 +225,49 @@ Keep it based on actual recorded events rather than guessing from the final boar
 - The reducer-based engine, seeded randomness, fixed-step simulation, separation of rendering from engine logic, and server-authoritative multiplayer are good foundations to preserve.
 - Avoid introducing Redis, a large analytics stack, or a complex plugin system before there is a concrete scaling or product need.
 - Revisit priorities after the entity-ID regression test and a real multi-room load test.
+
+## 7. Newly reported issues — online performance and shared camera
+
+**Status:** Reported 2026-12-01. Not fixed yet. These are player-observed symptoms; root causes still need to be verified.
+
+### 7.1 Online multiplayer feels laggy
+
+**Observed**
+- Online matches have a noticeable amount of lag.
+- It is not yet clear whether this is server-side, network-related, or client-side rendering/simulation work.
+
+**Investigation**
+- Measure server tick duration and scheduling drift under real deployment load; compare expected tick cadence with actual cadence.
+- Capture WebSocket round-trip time, snapshot frequency/size, dropped or delayed snapshots, reconnects, and per-room/player counts.
+- Check server CPU and memory usage and the hosting plan's resource limits. The earlier capacity measurements in this document found that a 0.1-CPU quota kept only about 3 four-player rooms smooth, so hosting limits are a concrete hypothesis, not a confirmed diagnosis.
+- Compare the same match locally and online, and test with different network conditions and room sizes to separate network latency from simulation/rendering slowdown.
+- Check whether snapshot serialization/broadcasting or client-side state reconciliation/interpolation is creating visible stutter.
+
+**Acceptance criteria**
+- Identify whether the dominant source is server tick delay, network latency/jitter, snapshot processing, or client rendering.
+- Record baseline and loaded measurements before changing anything.
+- Online movement and bomb/explosion updates remain smooth at the supported room/player capacity, with graceful behavior when the server is overloaded.
+
+### 7.2 Shared camera loses sight of other players while zooming out
+
+**Observed**
+- When the camera zooms out, other players can disappear from the visible screen.
+- The camera appears not to keep tracking/framing the full group reliably.
+
+**Relevant code to inspect**
+- `src/view/GameScreen/GameScene3D.tsx` — live player positions, camera target, framing bounds, and per-frame camera updates.
+- `src/view/GameScreen/scene/cameraFraming.ts` — `framingScaleFor`, `groupShift`, screen bounds, HUD insets, and zoom limits.
+- `src/view/GameScreen/scene/roundOverview.ts` — shared board overview framing.
+
+**Investigation**
+- Verify that the framing bounds include every player that should remain visible, not only the local player or a subset of alive/active players.
+- Verify that the camera target is the centre of the full player group and is updated as players move apart or change direction.
+- Check whether zoom scale and target-position smoothing are updated together; a delayed target can leave players outside the viewport during fast movement.
+- Test maximum player separation, players near arena edges, players moving in opposite directions, player elimination/reconnect, and different aspect ratios (desktop, portrait phone, landscape phone).
+- Check HUD/safe-area insets and the maximum zoom-out cap, including cases where the required group box cannot fit.
+
+**Acceptance criteria**
+- All relevant players remain visible during normal shared-camera play, including at the widest allowed separation.
+- Camera zoom and target movement respond smoothly without snapping, oscillating, or lagging behind the group.
+- Add regression tests for framing calculations and a repeatable multiplayer camera scenario across representative viewport sizes.
+
