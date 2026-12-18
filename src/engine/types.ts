@@ -490,6 +490,11 @@ export interface GameConfig {
   selectedCharacters?: CharacterId[];
   // Optional display names for remote seats. Local modes use character names.
   playerNames?: string[];
+  // False when every player has a screen of their own (online rooms): the
+  // camera then follows its own seat and the engine no longer keeps players
+  // within one shared screen of each other. Missing means shared, as in every
+  // local match and every recording made before the flag.
+  sharedScreen?: boolean;
   selectedUpgrade?: StoryUpgradeId;
   // Seeds the match's random draws (power-up drops). Missing means the fixed
   // default seed, so recorded configs always replay the same way.

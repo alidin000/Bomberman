@@ -33,6 +33,7 @@ import {
 import { normalizeSeed } from '../engine/random';
 import { getMonsterMoveMs } from '../engine/monsters';
 import { getMatchDifficulty } from '../engine/difficulty';
+import { sharesScreen } from '../engine/players';
 import {
   getShadowCloneFormationCells,
   SHADOW_CLONE_FORMATION_MS,
@@ -672,7 +673,7 @@ function setScreenBox(state: GameEngineState, me: PlayerState, scale: number): S
   box.maxX = Infinity;
   box.minY = -Infinity;
   box.maxY = Infinity;
-  if (state.config.numPlayers <= 1) return box;
+  if (!sharesScreen(state.config)) return box;
   for (let i = 0; i < state.players.length; i += 1) {
     const other = state.players[i];
     if (other.alive && other.id !== me.id) {

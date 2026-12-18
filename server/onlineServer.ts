@@ -314,6 +314,8 @@ function createConfig(room: Room): GameConfig {
     selectedCharacters: room.seats.map((seat) => seat.characterId),
     playerNames: room.seats.map((seat) => seat.name),
     seed: randomInt(1, 2_147_483_646),
+    // Every seat watches its own screen: no shared-screen tether.
+    sharedScreen: false,
   };
   if (room.roomMode === 'coop') {
     // Co-op missions play the village's campaign map.
