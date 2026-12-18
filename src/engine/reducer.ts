@@ -37,6 +37,7 @@ import {
   withVillageCarryOver,
 } from './villageSquare';
 import { BOSS_INTRO_MS, BOSS_INTRO_SKIP_LOCK_MS } from './constants';
+import { trackMatchEvents } from './matchStats';
 
 function getWinnerName(state: GameEngineState, winnerId: string): string {
   return state.players.find((player) => player.id === winnerId)?.name ?? winnerId;
@@ -393,6 +394,7 @@ export function gameReducer(
   state: GameEngineState | null,
   action: GameAction,
 ): GameEngineState | null {
-  // Accepted village requests follow what every action and tick did.
-  return trackVillageRequests(state, reduceAction(state, action));
+  // Accepted village requests follow what every action and tick did, and
+  // so does the match's event log.
+  return trackMatchEvents(state, trackVillageRequests(state, reduceAction(state, action)), action);
 }

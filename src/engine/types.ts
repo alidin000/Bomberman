@@ -509,6 +509,50 @@ export interface GameConfig {
   village?: VillageVisitConfig;
 }
 
+// What happened in a match, recorded by the reducer from what each step
+// changed (matchStats.ts) for the post-match highlights. Nothing in the
+// simulation reads it back.
+export type MatchEvent =
+  // A player fell. `byPlayerId` is whose bomb or flame it was; equal to
+  // `playerId` for a self-kill, missing for enemies, hazards and walls.
+  | {
+    kind: 'elimination'; round: number; tick: number; playerId: string;
+    byPlayerId?: string; cause?: DeathCauseKind;
+  }
+  // One bomb's blast set off others: `length` bombs in all, the first
+  // included. `playerId` owned the first bomb (missing for a dojo charge).
+  | { kind: 'chain'; round: number; tick: number; playerId?: string; length: number }
+  // A fresh blast reached within CLOSE_ESCAPE_GAP cells of a player's burn
+  // box without touching it, and the player was still up after that step.
+  | { kind: 'closeEscape'; round: number; tick: number; playerId: string; gap: number };
+
+export interface PlayerMatchStats {
+  // Rivals who fell to this player's bombs or flames.
+  eliminations: number;
+  // Times this player fell to their own bomb or flame.
+  selfEliminations: number;
+  // Times this player fell, to anything.
+  falls: number;
+  powerUps: number;
+  closeEscapes: number;
+  // The smallest gap (cells) a close escape left; missing without one.
+  closestEscape?: number;
+  // The longest chain reaction this player's bomb started (0: none).
+  biggestChain: number;
+  // Live ticks this player was up, over the rounds played so far.
+  survivalTicks: number;
+}
+
+// Compact counters plus a short log, so an online room's snapshots stay
+// small: the reducer replaces this object only on a step with an event.
+export interface MatchStats {
+  players: Record<string, PlayerMatchStats>;
+  // The tick the current round went live at (ticks only run while live).
+  roundStartTick: number;
+  // The latest MATCH_EVENT_LOG_LIMIT events, oldest first.
+  log: MatchEvent[];
+}
+
 // The last number minted in each id family this match (entityIds.ts).
 export interface EntityIdCounters {
   bomb: number;
@@ -550,4 +594,7 @@ export interface GameEngineState {
   // touch each other's. Missing means none minted yet; optional keeps older
   // replays and online snapshots compatible.
   entityIds?: EntityIdCounters;
+  // Match events so far (matchStats.ts). Missing until the first one; a new
+  // match starts without, a new round keeps it.
+  matchStats?: MatchStats;
 }

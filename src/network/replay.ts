@@ -36,7 +36,10 @@ import { GameEngineState } from '../engine/types';
 // state (bomb-1, bomb-2, ...), not from counters every room in the process
 // shared; they keep counting through a match's rounds. SIMULATION_VERSION
 // follows.
-export const REPLAY_VERSION = 11;
+// v12: the match keeps an event log (GameEngineState.matchStats: falls,
+// chain reactions, pickups, close escapes, time survived) for the post-match
+// highlights; rules are unchanged. SIMULATION_VERSION follows.
+export const REPLAY_VERSION = 12;
 
 export interface ReplayFrame {
   tick: number;
