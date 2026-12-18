@@ -216,6 +216,43 @@ describe('GameScene3D city arenas', () => {
     plain.unmount();
   });
 
+  it('moors boats on the river on the walls\' program, rocking only when motion is allowed', async () => {
+    const state = cityState('budapest', { roundStartTicksRemaining: 0 });
+    const poses = (mesh: THREE.InstancedMesh) => Array.from(mesh.instanceMatrix.array);
+    const plain = await mount(state, {
+      preferences: { ...DEFAULT_GAME_PREFERENCES, scenery: false },
+    });
+    plain.run(50);
+    const programs = plain.root().gl.info.programs?.length ?? 0;
+    expect(tileLayer(plain.root().scene, 'cityBoats')?.visible).toBe(false);
+    // Turning scenery on shows them on programs the scene already has.
+    await plain.rerender(state, { preferences: { ...DEFAULT_GAME_PREFERENCES, scenery: true } });
+    plain.run(50);
+    const { scene, gl } = plain.root();
+    const boats = tileLayer(scene, 'cityBoats');
+    expect(boats?.visible).toBe(true);
+    expect(boats!.count).toBeGreaterThan(0);
+    expect(gl.info.programs?.length ?? 0).toBe(programs);
+    const program = (mesh: THREE.Mesh) => gl.properties.get(mesh.material).currentProgram;
+    expect(program(boats!)).toBeDefined();
+    expect(program(boats!)).toBe(program(tileLayer(scene, 'cityBuildingMass')!));
+    // Rocking on the water while motion is allowed.
+    const before = poses(boats!);
+    plain.run(400);
+    expect(poses(boats!)).not.toEqual(before);
+    plain.unmount();
+
+    const still = await mount(state, {
+      preferences: { ...DEFAULT_GAME_PREFERENCES, scenery: true, reducedMotion: true },
+    });
+    still.run(50);
+    const moored = tileLayer(still.root().scene, 'cityBoats')!;
+    const rest = poses(moored);
+    still.run(400);
+    expect(poses(moored)).toEqual(rest);
+    still.unmount();
+  });
+
   it('keeps today\'s walls for a playtest tab, and builds a village arena as its village', async () => {
     sessionStorage.setItem('shinobiCityPlaytest', '1');
     try {

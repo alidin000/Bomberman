@@ -176,6 +176,9 @@ catalog too: the villages and the three cities, never the playtest's control.
   `scene/city/boardLandmarks.ts`): several storeys with cornices, framed
   windows, shutters, balconies, pilasters, mansards, dormers and corner
   turrets by city, chimneys and water tanks, and stone quays along the water.
+  A river's quays carry bollards, and Budapest's Danube two moored boats, in
+  an instanced mesh of their own that rocks only when motion is allowed and
+  hides with the scenery setting (`scene/city/riverProps.ts`).
   Rome's Colosseum is one oval stadium: three tiers on its north arc, two on
   its south, seating falling inward to a low wall round a sand arena.
   Every deck over the river is a chain bridge, with towers on its `m` cells

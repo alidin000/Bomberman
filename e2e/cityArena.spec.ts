@@ -153,3 +153,60 @@ test('a city arena draws within the village arena\'s budget', async ({ page }) =
       .toBeLessThanOrEqual(50_000);
   }
 });
+
+// Budapest's river: the quays' bollards and the moored boats (scene/city/
+// riverProps.ts) draw on the walls' program, and the boats rock in play.
+// Hiding the scenery, stilling the boats and redrawing the city in high
+// contrast while paused links no program after GO.
+test('Budapest\'s boats and bollards: settings toggled mid-match compile no shader', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.addInitScript(() => {
+    const links: number[] = [];
+    window.e2eProgramLinks = links;
+    [WebGLRenderingContext.prototype, WebGL2RenderingContext.prototype].forEach((proto) => {
+      const target = proto;
+      const link = target.linkProgram;
+      target.linkProgram = function linkProgram(program) {
+        links.push(performance.now());
+        return link.call(this, program);
+      };
+    });
+    localStorage.setItem('shinobiGamePreferences', JSON.stringify({ scenery: true }));
+    localStorage.setItem('gameSetup', JSON.stringify({
+      mode: 'local',
+      selectedCharacters: ['naruto', 'sasuke'],
+      selectedUpgrade: 'none',
+      rounds: '1',
+    }));
+  });
+  await page.goto('/game/2/1/budapest?perf');
+  await waitForLiveRound(page);
+  const atLive = await page.evaluate(() => performance.now());
+  // Frames drawn in play, with the boats rocking.
+  const live = await perfSampleAfter(page, atLive);
+  expect(live.calls, 'Budapest draws').toBeGreaterThan(0);
+
+  await test.step('pause, toggle scenery, motion and contrast, then resume', async () => {
+    await page.getByRole('button', { name: 'pause game' }).click();
+    const switches = ['Stage scenery', 'Stage scenery', 'Reduce motion', 'High contrast'];
+    for (let index = 0; index < switches.length; index += 1) {
+      const toggle = page.getByLabel(switches[index], { exact: true });
+      // eslint-disable-next-line no-await-in-loop
+      const before = await toggle.isChecked();
+      // eslint-disable-next-line no-await-in-loop
+      await toggle.click();
+      // eslint-disable-next-line no-await-in-loop
+      await expect(toggle).toBeChecked({ checked: !before });
+    }
+    await page.getByRole('button', { name: 'Resume', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'pause game' })).toBeVisible();
+  });
+
+  const resumed = await perfSampleAfter(page, await page.evaluate(() => performance.now()));
+  expect(resumed.calls, 'Budapest draws in high contrast').toBeGreaterThan(0);
+  const late = await page.evaluate((since) => (
+    (window.e2eProgramLinks ?? []).filter((at) => at > since).length
+  ), atLive);
+  expect(late, 'programs linked after GO').toBe(0);
+  expect(resumed.programs, 'renderer programs after the toggles').toBeLessThanOrEqual(live.programs);
+});

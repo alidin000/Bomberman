@@ -6,6 +6,7 @@ import {
   cutLots, hashString, insetOutline, pick, seeded, shadeHex, unitEdges, world, wx, wz,
 } from './cityGeometry';
 import { buildBoardLandmarks, ringInterior, type BoardLandmark } from './boardLandmarks';
+import { buildRiverProps, type RiverBoats } from './riverProps';
 
 /**
  * A city's building cells drawn as merged buildings instead of one wall cube
@@ -84,6 +85,8 @@ export interface CityBuildingStyle {
   landmarkStone: string;
   /** Stone rims where the river meets the bank. */
   quay: string;
+  /** Boats moored on its river (riverProps.ts): how many, and their colours. */
+  boats?: { count: number; hull: string; cabin: string; deck: string };
   /** The arena floor inside a stadium landmark (Rome's Colosseum): sand. */
   arenaFloor?: string;
   /** What the city's crates look like: its goods, never small buildings. */
@@ -174,6 +177,9 @@ export const CITY_BUILDING_STYLES: Readonly<Record<CityLookId, CityBuildingStyle
     landmark: 'chainBridge',
     landmarkStone: '#837c6d',
     quay: '#a9a59b',
+    boats: {
+      count: 2, hull: '#2f3a48', cabin: '#d6d3ca', deck: '#a8a69e',
+    },
     crate: 'casks',
   },
 };
@@ -626,6 +632,8 @@ export type CityBuildingGeometry = {
   owners?: { mass: Uint32Array; detail: Uint32Array; cells: readonly (readonly number[])[] };
   /** A city's roofs past the board (cityOutskirts.ts): no cut-away, no fog, no shadow. */
   outskirts?: THREE.BufferGeometry;
+  /** Boats moored on its river (riverProps.ts): one model, drawn at each berth. */
+  boats?: RiverBoats;
 };
 
 /**
@@ -865,6 +873,7 @@ export function buildCityBuildings(
   const landmarkTop = buildBoardLandmarks(builders, rows, style, classes.includes('m'));
   featureTop = Math.max(featureTop, bodyTop, landmarkTop);
   streetDetails(builders.detail, rows, style);
+  const boats = buildRiverProps(builders.detail, rows, style, seedText);
   return {
     mass: mass.build('city building mass'),
     detail: builders.detail.build('city building detail'),
@@ -873,6 +882,7 @@ export function buildCityBuildings(
     bodyTop,
     southRowTop,
     featureTop,
+    ...(boats ? { boats } : {}),
   };
 }
 
