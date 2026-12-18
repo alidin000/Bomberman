@@ -63,6 +63,7 @@ import {
   keepInView,
   maxFramingFor,
 } from './scene/cameraFraming';
+import { probeCamera } from './scene/cameraProbe';
 import { getVisibleAbilityWarnings } from './scene/abilityWarnings';
 import {
   FUSE_URGENT_MS,
@@ -2442,6 +2443,7 @@ function CameraRig({
 
     // Frame the drawn (interpolated) players, not their raw 0.1-cell steps.
     const drawn = state.players.map((player) => ({
+      id: player.id,
       alive: player.alive,
       ...samplePosition(motion, playerMotionId(player.id), player.x, player.y),
     }));
@@ -2602,6 +2604,17 @@ function CameraRig({
     // Shake the aim with the eye so the whole view jolts; shaking only the eye
     // pivoted around the aim point and left the middle of the screen still.
     camera.lookAt(lookAt.x + shakeX, 0, lookAt.z + shakeZ);
+    if (PERF_PROBE_ENABLED) {
+      probeCamera(
+        camera,
+        insets,
+        framed.map((player) => {
+          const [x, , z] = toWorld(player.x, player.y);
+          return { id: player.id, x, z };
+        }),
+        inPlay && shakeStrength === 0,
+      );
+    }
   });
 
   return null;
