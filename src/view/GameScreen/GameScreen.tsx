@@ -531,11 +531,7 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
   const { discoveries } = view;
   useEffect(() => {
     if (discoveries && discoveries.secrets.length > 0) {
-      recordCampaignDiscoveries(
-        discoveries.stageId,
-        discoveries.leadCharacterId,
-        [...discoveries.secrets]
-      );
+      recordCampaignDiscoveries(discoveries.stageId, [...discoveries.secrets]);
     }
   }, [discoveries]);
 

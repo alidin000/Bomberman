@@ -55,6 +55,7 @@ import {
 } from './GameHUD.styles';
 import { getCharacterDefinition } from '../../content';
 import { getCharacterPowerTheme } from '../../content/characterPowerups';
+import { isFragmentSecret } from '../../content/hubShop';
 import { loadStoryProgress } from '../../story/progress';
 import RosterBoard from '../../assets/ninja-bomber-roster-hud.webp';
 import { CharacterId } from '../../content/types';
@@ -568,10 +569,11 @@ function toCampaignModel(
     stageReputation: storyProgress.reputation[campaign.stageId] ?? 0,
     secretsFound: campaign.discoveredSecrets.length,
     secretsTotal: campaign.hiddenAreas.length,
-    fragmentCount: Object.values(storyProgress.fragments).reduce(
-      (sum: number, count) => sum + (count ?? 0),
-      0
-    ),
+    // Every archive fragment found, this mission's too. The save counts a
+    // fragment for the shinobi it unlocks, so its per-shinobi counts leave
+    // out the ones that unlock no one.
+    fragmentCount: new Set([...storyProgress.discoveredSecrets, ...campaign.discoveredSecrets]
+      .filter(isFragmentSecret)).size,
     objectives: campaign.objectives.map((objective) => ({
       id: objective.id,
       label: objective.label,

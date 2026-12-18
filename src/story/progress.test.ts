@@ -88,7 +88,7 @@ describe('story progress', () => {
   });
 
   it('persists discovered scrolls and fragments only once', () => {
-    let progress = recordCampaignDiscoveries('hiddenLeaf', 'naruto', [
+    let { progress } = recordCampaignDiscoveries('hiddenLeaf', [
       'hiddenLeaf-scroll-cache',
       'hiddenLeaf-archive-fragment',
     ]);
@@ -101,10 +101,10 @@ describe('story progress', () => {
     expect(progress.fragments.naruto).toBe(1);
     expect(progress.reputation.hiddenLeaf).toBe(2);
 
-    progress = recordCampaignDiscoveries('hiddenLeaf', 'naruto', [
+    ({ progress } = recordCampaignDiscoveries('hiddenLeaf', [
       'hiddenLeaf-scroll-cache',
       'hiddenLeaf-archive-fragment',
-    ]);
+    ]));
 
     expect(progress.fragments.naruto).toBe(1);
     expect(progress.reputation.hiddenLeaf).toBe(2);
