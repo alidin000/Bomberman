@@ -30,6 +30,7 @@ import { squareBombPress } from '../input/villageInteract';
 import type { VillageInteractable } from '../content/villageSquare';
 import { isCpuSlot } from '../ai/controllers';
 import { EngineStore, createEngineStore, PublishingEngineStore } from './engineStore';
+import { createMatchRecorder } from './matchRecorder';
 
 type HeldDirection = {
   direction: Direction;
@@ -156,6 +157,8 @@ export function useGameEngineStore(
 
   useEffect(() => {
     if (config) {
+      // Local Arena matches are recorded for the result screen's replay.
+      loop.recorder = config.mode === 'local' ? createMatchRecorder() : null;
       // Randomness enters at the boundary: the seed travels in the config, so
       // the reducer stays pure and a recorded INIT replays the same drops.
       dispatch({
@@ -163,7 +166,7 @@ export function useGameEngineStore(
         config: config.seed === undefined ? { ...config, seed: createMatchSeed() } : config,
       });
     }
-  }, [config, dispatch]);
+  }, [config, dispatch, loop]);
 
   // While no round is live, still track which direction keys are down: a key
   // held through a pause or into the next round keeps moving once play
@@ -374,6 +377,9 @@ export function useGameEngineStore(
   // The newest simulation state, ahead of what was last published: the 3D
   // scene reads it before every frame for what it draws without re-rendering.
   const getState = useCallback(() => loop.state, [loop]);
+  // The match just played to its end, packed for a replay; null when it was
+  // not recorded (not Local Arena) or is not over yet.
+  const getFinishedReplay = useCallback(() => loop.recorder?.finished ?? null, [loop]);
 
   // Stable identities let memoised overlay UI skip the per-tick re-render.
   const pause = useCallback(() => dispatch({ type: 'PAUSE' }), [dispatch]);
@@ -385,6 +391,7 @@ export function useGameEngineStore(
     store: store as EngineStore,
     motion: loop.motion,
     getState,
+    getFinishedReplay,
     advanceFrame,
     dispatch,
     pause,
