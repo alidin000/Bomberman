@@ -100,6 +100,7 @@ import {
   getStageDefinition,
 } from '../../content';
 import { DOJO_PATH } from '../../content/dojo';
+import { characterFragmentProgress, fragmentCountText } from '../../content/characterFragments';
 import {
   ARENA_MAPS, ArenaMapEntry, ArenaMapId, getArenaMap,
 } from '../../content/arenaMaps';
@@ -943,6 +944,16 @@ export const ConfigScreen = () => {
                       const locked = !storyProgress.unlockedCharacters.includes(character.id);
                       const selected = selectedCharacters[0] === character.id;
                       const unlockedBy = UNLOCKED_BY.get(character.id);
+                      // A locked shinobi also unlocks by their fragments.
+                      const fragments = locked
+                        ? characterFragmentProgress(character.id, storyProgress.discoveredSecrets)
+                        : null;
+                      const lockId = `shinobi-lock-${character.id}`;
+                      // The badge's lines, as one sentence for a screen reader.
+                      const lockHint = [
+                        unlockedBy && `Clear ${unlockedBy}`,
+                        fragments && `or find its fragments there: ${fragments.found} of ${fragments.needed} found`,
+                      ].filter(Boolean).join(', ');
                       return (
                         <SelectionCard
                           key={character.id}
@@ -952,6 +963,7 @@ export const ConfigScreen = () => {
                           disabled={locked}
                           onClick={() => handleCharacterSelect(0, character.id)}
                           aria-label={`${character.name} player 1${locked ? ', locked' : ''}`}
+                          aria-describedby={locked && lockHint ? lockId : undefined}
                           aria-pressed={selected}
                         >
                           {selected && <SelectedMark aria-hidden="true">✓</SelectedMark>}
@@ -970,6 +982,8 @@ export const ConfigScreen = () => {
                               <LockOutlinedIcon aria-hidden="true" />
                               <span>Locked</span>
                               {unlockedBy && <small>{`Clear ${unlockedBy}`}</small>}
+                              {fragments && <small>{`or ${fragmentCountText(fragments)}`}</small>}
+                              {lockHint && <span id={lockId} className="visually-hidden">{`${lockHint}.`}</span>}
                             </LockBadge>
                           )}
                         </SelectionCard>
