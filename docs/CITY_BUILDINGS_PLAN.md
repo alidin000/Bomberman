@@ -364,8 +364,18 @@ blocks read as building blocks, not as the city.
   filler props (terrace blocks, quarry steps, piers), so a city no longer
   floats, and the scene's fog fades the far rows.
 
-Not yet: the buildings layer from real lots (phase 6), and boats and
-bollards.
+- River props (phase 5): cast-iron bollards on the quays' rims, two cells
+  apart, wherever a river meets walkable ground (not by a bridge), and two
+  generic river boats on Budapest's Danube, one each side of the second
+  bridge (`riverProps.ts`). A river is water that runs off the board, joined
+  across bridge decks; Barcelona's pond in the Plaça de Gaudí keeps its plain
+  rim. A boat lies on two cells of one column with river all round it and
+  north of it, so it only ever hides water. The boats share the wall program
+  in one instanced draw, rock gently only when motion is allowed, hide with
+  scenery off and retone in high contrast.
+
+Not yet: the buildings layer from real lots (phase 6), which waits for the
+playtest.
 
 ## Phases
 

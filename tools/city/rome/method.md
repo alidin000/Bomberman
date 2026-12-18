@@ -83,5 +83,7 @@ any shipped arena. Crates furnish the open ground; no walls were invented.
 ## Signature
 
 - On the board: the Colosseum ring (mask `m`), half inside the start view.
-- On the skyline: the Vittoriano, about 1 km north-west of the Colosseum. It
-  is not in this extract.
+- On the skyline: Trajan's Market (Mercati di Traiano) and the Torre delle
+  Milizie behind it, about 800 m north-west of the Colosseum. It is not in
+  this extract. It replaced the Vittoriano, whose centre is a memorial (the
+  Altare della Patria).

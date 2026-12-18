@@ -62,7 +62,9 @@ export const LANDMARK_EXTENTS: Record<
   hideoutCave: { radius: 2.7, height: 3.9, halfDepth: 1.85 },
   commandTent: { radius: 1.75, height: 3.4 },
   allianceTent: { radius: 1.05, height: 1.45 },
-  vittoriano: { radius: 4.1, height: 3.4, halfDepth: 1.3 },
+  // The Vittoriano's footprint, a little wider than this model: kept so
+  // Rome's pines, outskirts and skyline view stand as they did.
+  trajansMarket: { radius: 4.1, height: 3.4, halfDepth: 1.3 },
   sagradaFamilia: { radius: 1.6, height: 6.8, halfDepth: 1.4 },
   parliament: { radius: 4.3, height: 4.15, halfDepth: 0.9 },
 };
