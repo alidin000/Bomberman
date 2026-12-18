@@ -93,6 +93,28 @@ describe('GameHUD', () => {
     expect(screen.getByText('Fragments')).toBeInTheDocument();
   });
 
+  it('shows a boss raid as its beast and shared lives, with no village intel', () => {
+    const state = createInitialState({
+      mode: 'solo',
+      numPlayers: 2,
+      totalRounds: 1,
+      selectedMap: 'hiddenLeaf',
+      stageId: 'hiddenLeaf',
+      selectedCharacters: ['deidara', 'naruto'],
+      map: parseMapRows(defaultMap),
+      bossRaid: true,
+    });
+    renderHud(state);
+
+    const panel = screen.getByLabelText('mission objectives');
+    expect(within(panel).getByRole('heading')).toHaveTextContent('Kurama Raid · Lives 3/3');
+    expect(screen.getByLabelText('Kurama boss status')).toHaveTextContent('840/840 HP');
+    // The arena is sealed until the boss falls.
+    expect(screen.getByRole('img', { name: 'Gate locked' })).toBeInTheDocument();
+    expect(screen.queryByText('Secrets')).not.toBeInTheDocument();
+    expect(screen.queryByText('Nine Tails Alert')).not.toBeInTheDocument();
+  });
+
   it('counts down the versus round clock and then announces sudden death', () => {
     const state = createInitialState({
       numPlayers: 2,

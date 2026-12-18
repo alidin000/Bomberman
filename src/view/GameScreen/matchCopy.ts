@@ -88,7 +88,11 @@ export function roundStartLine(state: GameEngineState): string {
   if (room) return room;
   if (state.campaign) {
     const active = state.campaign.objectives.find((objective) => objective.status === 'active');
-    return active ? `${state.campaign.villageName} · ${active.label}` : state.campaign.villageName;
+    if (active) return `${state.campaign.villageName} · ${active.label}`;
+    // A boss raid has no objectives: its title names the beast.
+    return state.config.bossRaid
+      ? `${state.campaign.villageName} · ${state.campaign.title}`
+      : state.campaign.villageName;
   }
   const round = `Round ${Math.min(state.round, state.totalRounds)}`;
   if (state.totalRounds <= 1) return round;

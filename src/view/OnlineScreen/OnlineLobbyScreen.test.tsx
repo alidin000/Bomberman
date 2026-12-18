@@ -137,6 +137,47 @@ describe('OnlineLobbyScreen', () => {
     expect(screen.queryByRole('option', { name: 'Rome' })).toBeNull();
   });
 
+  it('creates a boss raid on the chosen tailed beast, as one fight', () => {
+    renderLobby();
+    fireEvent.change(screen.getByLabelText('display name'), { target: { value: 'Hinata' } });
+    fireEvent.click(screen.getByRole('button', { name: /Boss Raid/i }));
+    expect(screen.getByRole('heading', { name: 'Create a boss raid' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'match rounds' })).toBeNull();
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'tailed beast' }));
+    // Two villages end on Kurama: each option names its village too.
+    expect(screen.getByRole('option', { name: 'Kurama · Hidden Leaf Village' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'Rome' })).toBeNull();
+    fireEvent.click(screen.getByRole('option', { name: 'Isobu · Hidden Mist Village' }));
+    fireEvent.click(screen.getByRole('button', { name: /create room/i }));
+    expect(mocks.create).toHaveBeenCalledWith('Hinata', 'naruto', 'raid', 'hiddenMist', 1);
+  });
+
+  it('names a raid room\'s beast in the lobby and lets the host start the raid', () => {
+    mocks.snapshot = {
+      ...mocks.snapshot,
+      status: 'lobby',
+      connected: true,
+      roomId: 'ABC234',
+      seat: 0,
+      players: [
+        {
+          seat: 0, name: 'Host', characterId: 'naruto', ready: true, connected: true,
+        },
+        {
+          seat: 1, name: 'Friend', characterId: 'sasuke', ready: true, connected: true,
+        },
+      ],
+      roomMode: 'raid',
+      stageId: 'hiddenSand',
+      arenaMapId: 'hiddenSand',
+      totalRounds: 1,
+    };
+    renderLobby('/online/ABC234');
+    expect(screen.getByText('Boss Raid · Shukaku · Hidden Sand Village')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Start raid' }));
+    expect(mocks.startMatch).toHaveBeenCalledTimes(1);
+  });
+
   it('prefills an invite code and joins it', () => {
     renderLobby('/online/ABC234');
     expect(mocks.resumeStored).toHaveBeenCalledWith('ABC234');

@@ -3,12 +3,17 @@ import { Direction, GameConfig, GameEngineState } from '../engine/types';
 import { REPLAY_VERSION } from './replay';
 
 // 4: arena rooms name their map (`arenaMapId`), so a room can play a city.
-export const PROTOCOL_VERSION = 4;
+// 5: boss raid rooms (`roomMode: 'raid'`), which an older client cannot show.
+export const PROTOCOL_VERSION = 5;
 export const SIMULATION_VERSION = REPLAY_VERSION;
 export const MAX_CLIENT_MESSAGE_BYTES = 1024;
 export const ONLINE_ROOM_CAPACITY = 4;
 export const ONLINE_ROUND_OPTIONS = [1, 3, 5] as const;
-export type OnlineRoomMode = 'coop' | 'arena';
+/**
+ * Co-op plays a village's mission, arena is versus, and a raid starts a
+ * village's mission in its boss arena (engine/bossRaid.ts).
+ */
+export type OnlineRoomMode = 'coop' | 'arena' | 'raid';
 export type OnlineRounds = typeof ONLINE_ROUND_OPTIONS[number];
 
 export type OnlineAction = 'bomb' | 'detonate' | 'ultimate' | 'cover';
@@ -42,8 +47,11 @@ export type ClientMessage =
   | {
     type: 'create'; protocol: typeof PROTOCOL_VERSION; simulation: typeof SIMULATION_VERSION;
     name: string; characterId: CharacterId; roomMode: OnlineRoomMode;
-    stageId: StageId; totalRounds: OnlineRounds;
-    /** An arena room's map; absent, the stage's own village map. Co-op rooms send none. */
+    /** The village whose mission (co-op), map (arena) or boss (raid) the room plays. */
+    stageId: StageId;
+    /** Rounds in an arena match; co-op and raid rooms play one. */
+    totalRounds: OnlineRounds;
+    /** An arena room's map; absent, the stage's own village map. Co-op and raid rooms send none. */
     arenaMapId?: OnlineArenaMapId;
   }
   | {
@@ -136,7 +144,7 @@ export function isOnlineArenaMapId(value: unknown): value is OnlineArenaMapId {
 }
 
 function isOnlineRoomMode(value: unknown): value is OnlineRoomMode {
-  return value === 'coop' || value === 'arena';
+  return value === 'coop' || value === 'arena' || value === 'raid';
 }
 
 function isOnlineRounds(value: unknown): value is OnlineRounds {
@@ -173,7 +181,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       ) && hasVersions(value) && isName(value.name) && isCharacterId(value.characterId)
         && isOnlineRoomMode(value.roomMode) && isStageId(value.stageId)
         && isOnlineRounds(value.totalRounds)
-        // Only an arena room names a map; co-op plays its village's mission.
+        // Only an arena room names a map; co-op and raid play the village's mission.
         && (value.arenaMapId === undefined
           || (value.roomMode === 'arena' && isOnlineArenaMapId(value.arenaMapId)))
         ? value as ClientMessage : null;

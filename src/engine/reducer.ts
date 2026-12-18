@@ -37,6 +37,7 @@ import {
   withVillageCarryOver,
 } from './villageSquare';
 import { BOSS_INTRO_MS, BOSS_INTRO_SKIP_LOCK_MS } from './constants';
+import { isBossRaid, raidDefeatMessage, raidVictoryMessage } from './bossRaid';
 
 function getWinnerName(state: GameEngineState, winnerId: string): string {
   return state.players.find((player) => player.id === winnerId)?.name ?? winnerId;
@@ -126,6 +127,7 @@ function checkRoundEnd(state: GameEngineState): GameEngineState {
   }
 
   if (state.config.mode === 'solo' && state.boss && state.boss.health <= 0) {
+    const raid = isBossRaid(state.config);
     return {
       ...state,
       campaign: state.campaign
@@ -133,10 +135,14 @@ function checkRoundEnd(state: GameEngineState): GameEngineState {
           ...state.campaign,
           missionResult: 'success',
           missionStep: 'complete',
-          message: `${state.campaign.villageName} secured. Reward unlocked.`,
+          message: raid
+            ? `${state.boss.name} sealed. Raid cleared.`
+            : `${state.campaign.villageName} secured. Reward unlocked.`,
         }
         : state.campaign,
-      resultMessage: `${state.boss.name} has been sealed! New reward unlocked.`,
+      resultMessage: raid
+        ? raidVictoryMessage(state.boss.name)
+        : `${state.boss.name} has been sealed! New reward unlocked.`,
       phase: 'game_over',
       roundProcessed: true,
       paused: true,
@@ -148,7 +154,9 @@ function checkRoundEnd(state: GameEngineState): GameEngineState {
     if (alive.length > 0) return state;
     return {
       ...state,
-      resultMessage: getSoloDefeatMessage(state),
+      resultMessage: isBossRaid(state.config)
+        ? raidDefeatMessage(state)
+        : getSoloDefeatMessage(state),
       phase: 'game_over',
       roundProcessed: true,
       paused: true,

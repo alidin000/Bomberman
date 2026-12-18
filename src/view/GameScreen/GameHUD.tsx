@@ -10,6 +10,7 @@ import { Power } from '../../model/gameItem';
 import { isPowerUpActive } from '../../engine/players';
 import { getRoundTimeRemainingMs, isSuddenDeathMode } from '../../engine/suddenDeath';
 import { describePuzzleProgress } from '../../engine/campaignPuzzles';
+import { isBossRaid } from '../../engine/bossRaid';
 import {
   HudRoot,
   MissionStrip,
@@ -404,7 +405,8 @@ function toMissionModel(state: GameEngineState, layout: HudLayout): MissionModel
     statusText,
     threatCount: state.monsters.length + (state.boss && state.boss.health > 0 ? 1 : 0),
     clock,
-    gateOpen: !!campaign?.bossUnlocked,
+    // A raid's gates stay shut: the arena is sealed until the boss falls.
+    gateOpen: !!campaign?.bossUnlocked && !isBossRaid(state.config),
     suddenDeath: suddenDeathCue(state),
   };
 }
@@ -629,23 +631,26 @@ const CampaignSummary = React.memo(({ model }: { model: CampaignModel }) => (
     </ObjectiveList>
     {model.wave && <WaveLine model={model.wave} />}
     {model.requests.length > 0 && <RequestLine requests={model.requests} />}
-    <IntelLine>
-      <span>
-        <strong>{model.stageReputation}</strong>
-        {' '}
-        Reputation
-      </span>
-      <span>
-        <strong>{`${model.secretsFound}/${model.secretsTotal}`}</strong>
-        {' '}
-        Secrets
-      </span>
-      <span>
-        <strong>{model.fragmentCount}</strong>
-        {' '}
-        Fragments
-      </span>
-    </IntelLine>
+    {/* A boss raid (engine/bossRaid.ts) is only the arena: no secrets to count. */}
+    {model.secretsTotal > 0 && (
+      <IntelLine>
+        <span>
+          <strong>{model.stageReputation}</strong>
+          {' '}
+          Reputation
+        </span>
+        <span>
+          <strong>{`${model.secretsFound}/${model.secretsTotal}`}</strong>
+          {' '}
+          Secrets
+        </span>
+        <span>
+          <strong>{model.fragmentCount}</strong>
+          {' '}
+          Fragments
+        </span>
+      </IntelLine>
+    )}
     {model.patrols.length > 0 && (
       <PatrolLine aria-label="enemy patrols">
         {model.patrols.map((group) => (

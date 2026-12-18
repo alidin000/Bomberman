@@ -45,6 +45,20 @@ describe('match copy', () => {
       .toBe('Round 2 · First to 2');
   });
 
+  it('opens a boss raid on its village and beast', () => {
+    const raid = createInitialState({
+      mode: 'solo',
+      numPlayers: 2,
+      totalRounds: 1,
+      selectedMap: 'hiddenMist',
+      stageId: 'hiddenMist',
+      selectedCharacters: ['naruto', 'gaara'],
+      map: parseMapRows(defaultMap),
+      bossRaid: true,
+    });
+    expect(roundStartLine(raid)).toBe('Hidden Mist · Isobu Raid');
+  });
+
   it('names both sides of a mirror-match knockout by slot, in 40 characters or fewer', () => {
     const ids = CHARACTER_DEFINITIONS.map((character) => character.id);
     ids.forEach((killer) => ids.forEach((victim) => {

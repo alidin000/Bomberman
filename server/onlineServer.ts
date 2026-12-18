@@ -146,7 +146,7 @@ type Room = {
   ownerSite: Peer | null;
   roomMode: OnlineRoomMode;
   stageId: StageId;
-  /** The map an arena room plays (a village or a city); a co-op room's is its stage. */
+  /** The map an arena room plays (a village or a city); a co-op or raid room's is its stage. */
   arenaMapId: OnlineArenaMapId;
   totalRounds: OnlineRounds;
   seats: Seat[];
@@ -317,8 +317,10 @@ function createConfig(room: Room): GameConfig {
     // Every seat watches its own screen: no shared-screen tether.
     sharedScreen: false,
   };
-  if (room.roomMode === 'coop') {
-    // Co-op missions play the village's campaign map.
+  if (room.roomMode !== 'arena') {
+    // Co-op missions play the village's campaign map. A raid plays the same
+    // mission from its boss arena, the boss scaled for the seats
+    // (engine/bossRaid.ts).
     const stage = getStageDefinition(room.stageId);
     return {
       ...seats,
@@ -327,6 +329,7 @@ function createConfig(room: Room): GameConfig {
       selectedMap: stage.mapId,
       stageId: stage.id,
       map: parseMapRows(loadCampaignMapRows(stage.mapId)),
+      ...(room.roomMode === 'raid' ? { bossRaid: true } : {}),
     };
   }
   // Arena rooms play their catalog map, as Local Arena does: a village is its

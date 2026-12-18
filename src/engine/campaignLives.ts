@@ -3,6 +3,7 @@ import { PLAYER_SPAWNS } from './constants';
 import { createDangerMap } from './monsters';
 import { CampaignRuntimeState, GameEngineState, Point } from './types';
 import { getLoadoutEffects } from './campaignLoadout';
+import { raidRegroupPoint } from './bossRaid';
 
 // After a fall the player is shielded this long at the checkpoint.
 export const REGROUP_GRACE_MS = 2000;
@@ -90,7 +91,11 @@ export function regroupFallenPlayers(state: GameEngineState): GameEngineState {
   let lives = campaign.livesRemaining ?? 1;
   if (lives <= 1 || state.players.every((player) => player.alive)) return state;
 
-  const anchor = getCheckpointAnchor(campaign);
+  // A raid has no objectives to fall back on: its arena's far corner instead.
+  const raidPoint = raidRegroupPoint(state);
+  const anchor = raidPoint
+    ? { point: raidPoint, label: campaign.bossArena.label }
+    : getCheckpointAnchor(campaign);
   const graceMs = REGROUP_GRACE_MS + getLoadoutEffects(state.config).regroupGraceBonusMs;
   let notice = '';
   const players = state.players.map((player) => {

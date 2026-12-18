@@ -82,7 +82,7 @@ describe('online protocol', () => {
       totalRounds: 3,
       ...extra,
     });
-    expect(PROTOCOL_VERSION).toBe(4);
+    expect(PROTOCOL_VERSION).toBe(5);
     expect(ONLINE_CITY_MAPS).toEqual(['rome', 'barcelona', 'budapest']);
     expect(parseClientMessage(create({ arenaMapId: 'rome' }))).toMatchObject({ arenaMapId: 'rome' });
     expect(parseClientMessage(create({ arenaMapId: 'hiddenMist' }))).toMatchObject({
@@ -96,6 +96,37 @@ describe('online protocol', () => {
     // Every online city is a city in the catalog.
     ONLINE_CITY_MAPS.forEach((id) => expect(getArenaMap(id)?.family).toBe('city'));
     expect(isOnlineArenaMapId('hiddenLeaf')).toBe(true);
+  });
+
+  it('lets a raid room name its village, never a map or another version', () => {
+    const raid = (extra: object) => JSON.stringify({
+      type: 'create',
+      protocol: PROTOCOL_VERSION,
+      simulation: SIMULATION_VERSION,
+      name: 'Kakashi',
+      characterId: 'naruto',
+      roomMode: 'raid',
+      stageId: 'hiddenCloud',
+      totalRounds: 1,
+      ...extra,
+    });
+    expect(parseClientMessage(raid({}))).toMatchObject({ roomMode: 'raid', stageId: 'hiddenCloud' });
+    expect(parseClientMessage(raid({ arenaMapId: 'hiddenCloud' }))).toBeNull();
+    expect(parseClientMessage(raid({ stageId: 'konoha' }))).toBeNull();
+    expect(parseClientMessage(raid({ roomMode: 'bossRaid' }))).toBeNull();
+    // A client from before raids speaks protocol 4: the server answers it
+    // upgrade-required (server/onlineServer.raid.test.ts).
+    expect(parseClientMessage(raid({ protocol: 4 }))).toBeNull();
+    expect(parseServerMessage(JSON.stringify({
+      type: 'lobby',
+      roomId: 'ABC234',
+      stageId: 'hiddenCloud',
+      arenaMapId: 'hiddenCloud',
+      roomMode: 'raid',
+      capacity: 4,
+      totalRounds: 1,
+      players: [],
+    }))).toMatchObject({ roomMode: 'raid' });
   });
 
   it('reads a lobby only with the map its room plays', () => {

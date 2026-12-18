@@ -195,7 +195,9 @@ export function tickCampaignRespawns(
   state: GameEngineState,
   deltaMs: number
 ): GameEngineState {
-  if (!state.campaign || deltaMs <= 0) return state;
+  // No burrows (a boss raid): keep the state, so the room server does not
+  // resend an unchanged campaign and enemy list every step.
+  if (!state.campaign || deltaMs <= 0 || state.campaign.spawnPoints.length === 0) return state;
 
   let monsters = [...state.monsters];
   const monsterIds = new Set(monsters.map((monster) => monster.id));

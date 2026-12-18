@@ -50,7 +50,8 @@ function within(bounds: VillageSquareBounds, x: number, y: number): boolean {
 
 function resolveSquare(config: GameConfig): ActiveVillageSquare | null {
   // Every campaign mission, solo and co-op (online co-op rooms play 'solo').
-  if (config.mode !== 'solo' || !config.stageId) return null;
+  // A boss raid starts in the boss arena, behind shut gates: no square.
+  if (config.mode !== 'solo' || !config.stageId || config.bossRaid) return null;
   const layout = CAMPAIGN_STAGE_LAYOUTS[config.stageId];
   // The plan is drawn on the village's campaign map; a mission played on any
   // other board (an engine test's small arena) has no square.

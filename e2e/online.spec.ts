@@ -169,3 +169,53 @@ test('an arena room plays a city: the guest sees it, and both open on its overvi
     await guestContext.close();
   }
 });
+
+test('two browsers open a boss raid and start together in the beast\'s arena', async ({ browser, page }, testInfo) => {
+  const guestContext = await browser.newContext();
+  const guest = await guestContext.newPage();
+  const guestProblems: string[] = [];
+  guest.on('console', (message) => {
+    if (message.type() === 'error') guestProblems.push(message.text());
+  });
+  guest.on('pageerror', (error) => guestProblems.push(error.message));
+  try {
+    await page.goto('/online');
+    await page.getByLabel('display name').fill('Host');
+    await page.getByRole('button', { name: /Boss Raid/i }).click();
+    await page.getByRole('combobox', { name: 'tailed beast' }).click();
+    await page.getByRole('option', { name: 'Shukaku · Hidden Sand Village' }).click();
+    await page.getByRole('button', { name: 'Create room' }).click();
+    const codeElement = page.locator('strong').filter({ hasText: /^[A-HJ-NP-Z2-9]{6}$/ });
+    await expect(codeElement).toBeVisible();
+    const roomCode = (await codeElement.textContent()) ?? '';
+
+    await guest.goto(new URL(`/online/${roomCode}`, page.url()).toString());
+    await guest.getByLabel('display name').fill('Guest');
+    await guest.getByRole('button', { name: 'Join room' }).click();
+    // Both lobbies name the beast the room fights.
+    await expect(page.getByText('Boss Raid · Shukaku · Hidden Sand Village')).toBeVisible();
+    await expect(guest.getByText('Boss Raid · Shukaku · Hidden Sand Village')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Ready' }).click();
+    await guest.getByRole('button', { name: 'Ready' }).click();
+    await page.getByRole('button', { name: 'Start raid' }).click();
+    await expect(page).toHaveURL(new RegExp(`/online/${roomCode}/play$`));
+    await expect(guest).toHaveURL(new RegExp(`/online/${roomCode}/play$`));
+    await expect(page.locator('canvas')).toBeVisible();
+
+    // No village first: both seats start facing Shukaku, its health scaled
+    // for two, with the team's shared lives.
+    await Promise.all([page, guest].map(async (seat) => {
+      await expect(seat.getByLabel('Shukaku boss status')).toContainText('940/940 HP', { timeout: 45_000 });
+      await expect(seat.getByLabel('mission objectives')).toContainText('Shukaku Raid · Lives 3/3');
+    }));
+    // After the countdown and its entrance, the beast attacks.
+    await expect(page.getByLabel('round countdown')).toBeHidden({ timeout: 30_000 });
+    await expect(guest.getByLabel('Shukaku boss status'))
+      .toContainText(/[1-9]\d* danger zones/, { timeout: 30_000 });
+    await page.screenshot({ path: testInfo.outputPath('online-raid-host.png') });
+    expect(guestProblems).toEqual([]);
+  } finally {
+    await guestContext.close();
+  }
+});
