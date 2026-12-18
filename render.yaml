@@ -54,8 +54,8 @@ services:
       #      socket address.
       #   2. From a laptop, open one WebSocket to the server with the game's
       #      origin and the headers X-Forwarded-For: 198.51.100.7 and
-      #      CF-Connecting-IP: 198.51.100.8 (the ws package's headers option
-      #      does this), then close it.
+      #      CF-Connecting-IP: 198.51.100.8, then close it:
+      #        node tools/ops/check-client-ip.mjs <server-url> <game-origin>
       #   3. Find your IP in the logged x-forwarded-for:
       #      198.51.100.7 is gone and your IP comes first: keep xff-left.
       #      198.51.100.7 is still there: use xff-right:<n>, where n is your
@@ -69,3 +69,13 @@ services:
       # Use at least 16 characters: a shorter token stops the server at boot.
       - key: METRICS_TOKEN
         sync: false
+      # The free plan's 0.1 CPU keeps about 3 four-player rooms smooth; at 20
+      # every room fell behind (docs/IMPROVEMENT_ROADMAP.md). Cap the rooms so
+      # the ones that exist stay smooth, and keep one address to 2 of them so
+      # it cannot take them all. CREATE_BURST matches MAX_ROOMS_PER_IP.
+      - key: MAX_ROOMS
+        value: "4"
+      - key: MAX_ROOMS_PER_IP
+        value: "2"
+      - key: CREATE_BURST
+        value: "2"
