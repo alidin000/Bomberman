@@ -507,6 +507,9 @@ export interface GameConfig {
   // Solo campaign only: standing, embers and requests for the village square
   // (villageSquare.ts). Missing keeps the stall and request board closed.
   village?: VillageVisitConfig;
+  // Online boss raids only (bossRaid.ts): the stage's mission starts in its
+  // boss arena with the boss out, scaled for the number of players.
+  bossRaid?: boolean;
 }
 
 // The last number minted in each id family this match (entityIds.ts).

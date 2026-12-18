@@ -6,6 +6,7 @@ import { getPlayerCell, positionOverlapsCell } from './grid';
 import { getMatchDifficulty } from './difficulty';
 import { isInVillageSquare, isShelteredInSquare, playersOutsideSquare } from './villageSquare';
 import { mintEntityId } from './entityIds';
+import { raidBossScale } from './bossRaid';
 
 const BOSS_ATTACK_MS = 3100;
 const BOSS_MOVE_MS = 950;
@@ -346,6 +347,7 @@ export function tickBossEncounter(state: GameEngineState, deltaMs: number): Game
     attackCooldown = Math.round(
       (BOSS_ATTACK_MS - Math.min(700, next.boss.phase * 180))
         * getMatchDifficulty(next.config).bossAttackScale
+        * raidBossScale(next.config).attackInterval
     );
   }
 

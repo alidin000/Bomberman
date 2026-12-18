@@ -36,7 +36,14 @@ import { GameEngineState } from '../engine/types';
 // state (bomb-1, bomb-2, ...), not from counters every room in the process
 // shared; they keep counting through a match's rounds. SIMULATION_VERSION
 // follows.
-export const REPLAY_VERSION = 11;
+// v12: boss raids (config.bossRaid): the mission starts in its boss arena
+// with the boss out and its entrance after the countdown, the seats in the
+// arena's corners, no square, objectives, burrows, waves or fog, the gates
+// shut; the boss's health and attack pace scale with the players; one
+// shared pool of lives regroups the fallen in the corner farthest from the
+// boss.
+// SIMULATION_VERSION follows.
+export const REPLAY_VERSION = 12;
 
 export interface ReplayFrame {
   tick: number;

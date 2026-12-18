@@ -4,7 +4,7 @@ import type { CampaignBossArenaDefinition } from '../content/campaignMissions';
 import {
   GameConfig, GameEngineState, MonsterState, PlayerState,
 } from './types';
-import { PLAYER_COLORS, PLAYER_SPAWNS } from './constants';
+import { BOSS_INTRO_MS, PLAYER_COLORS, PLAYER_SPAWNS } from './constants';
 import { getMonstersForMap } from './monsterSpawns';
 import { getDetectionRange } from './monsters';
 import { NO_ENTITY_IDS } from './entityIds';
@@ -24,6 +24,9 @@ import { getMatchDifficulty } from './difficulty';
 import { createTrainingSentries, isTrainingConfig, placeTrainingCharges } from './training';
 import { applyLoadoutAtInit } from './campaignLoadout';
 import { getActiveVillageSquare, withVillageVisit } from './villageSquare';
+import {
+  isBossRaid, raidBossScale, raidPlayerSpawn,
+} from './bossRaid';
 
 const PLAYER_NAMES = ['player1', 'player2', 'player3', 'player4'];
 const ULTIMATE_COOLDOWN_MS = 12000;
@@ -36,10 +39,11 @@ const SPAWN_CLEAR_OFFSETS = [
   { x: 0, y: -1 },
 ];
 
-// A campaign mission (solo or co-op) starts at its village's own spawns.
+// A campaign mission (solo or co-op) starts at its village's own spawns, a
+// boss raid in its boss arena's corners.
 function getPlayerSpawn(index: number, config: GameConfig): { x: number; y: number } {
   const spawn = config.mode === 'solo'
-    ? getCampaignMission(config.stageId)?.playerSpawns[index]
+    ? raidPlayerSpawn(config, index) ?? getCampaignMission(config.stageId)?.playerSpawns[index]
     : undefined;
   return spawn && config.map[spawn.y]?.[spawn.x] !== undefined ? spawn : PLAYER_SPAWNS[index];
 }
@@ -191,9 +195,11 @@ export function createBossForConfig(
   );
   // Bombs now hit the boss once each (not once per blast cell), so health is
   // tuned for roughly 7 signature-bomb hits on the first stage and 12 on the
-  // last, scaled by the campaign difficulty (rounded to 10s).
+  // last, scaled by the campaign difficulty and a raid's players (rounded
+  // to 10s).
   const maxHealth = Math.round(
-    ((520 + stageIndex * 60) * getMatchDifficulty(config).bossHealthScale) / 10
+    ((520 + stageIndex * 60) * getMatchDifficulty(config).bossHealthScale
+      * raidBossScale(config).health) / 10
   ) * 10;
   return {
     id: boss.id,
@@ -283,6 +289,8 @@ export function createInitialState(config: GameConfig): GameEngineState {
     roundProcessed: false,
     entityIds,
   };
+  // A raid's boss is out from the start: its entrance plays after "GO".
+  if (state.boss && isBossRaid(config)) state.bossIntroMsRemaining = BOSS_INTRO_MS;
 
   return withUpdatedFogOfWar(applyLoadoutAtInit(state));
 }

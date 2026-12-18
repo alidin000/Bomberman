@@ -9,6 +9,7 @@ import {
 import { getPlayerCell } from './grid';
 import { getMatchDifficulty } from './difficulty';
 import { getLoadoutEffects } from './campaignLoadout';
+import { isBossRaid } from './bossRaid';
 
 const DEFAULT_VISION_RADIUS = 3;
 const DEIDARA_EXPLOSION_REVEAL_RADIUS = 3;
@@ -250,7 +251,9 @@ function computeFogOfWar(state: GameEngineState): {
   fog: FogOfWarState;
   sources: number[] | null;
 } {
-  if (state.config.mode !== 'solo') {
+  // A boss raid is fought in one sealed arena with the boss in plain sight,
+  // so like the versus arenas it has no fog.
+  if (state.config.mode !== 'solo' || isBossRaid(state.config)) {
     return { fog: addAllCells(state), sources: null };
   }
 
