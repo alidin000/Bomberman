@@ -812,8 +812,8 @@ export function GameHUD({ state, scale }: GameHUDRootProps) {
 
   return (
     <HudRoot hudZoom={zoom}>
-      {/* A Training Dojo room has no round or clock: its goal line takes this place. */}
-      {state.config.mode !== 'training' && (
+      {/* A Training Dojo room and the daily have no rounds: their bands take this place. */}
+      {state.config.mode !== 'training' && state.config.mode !== 'daily' && (
         <MissionSummary model={toMissionModel(state, layout)} />
       )}
       <PlayerCards>

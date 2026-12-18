@@ -7,6 +7,7 @@ import { GameHUD } from './GameHUD';
 import { createInitialState } from '../../engine/initialState';
 import { parseMapRows } from '../../engine/mapLoader';
 import { defaultMap } from '../../constants/contants';
+import { createDailyChallenge, createDailyConfig } from '../../content/dailyChallenge';
 import * as content from '../../content';
 import {
   campaignState, piece, reachPuzzle, stepOnto,
@@ -451,5 +452,10 @@ describe('GameHUD', () => {
     // Classic rules: no tag at all.
     renderHud(versusState({ mode: 'local' }));
     expect(screen.getByLabelText('match status')).not.toHaveTextContent('Rules');
+  });
+
+  it('gives the daily challenge\'s band the match bar\'s place', () => {
+    renderHud(createInitialState(createDailyConfig(createDailyChallenge('2026-12-18'))));
+    expect(screen.queryByLabelText('match status')).not.toBeInTheDocument();
   });
 });

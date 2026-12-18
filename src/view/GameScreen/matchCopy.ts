@@ -7,6 +7,7 @@ import { getControllerLabel, getSlotController } from '../../ai/controllers';
 import { playerSlotLabel } from './playerSlots';
 import { getDojoRoomInfo, isDojoRoomId } from '../../content/dojo';
 import { arenaModifierNames } from '../../content/arenaModifiers';
+import { describeDailyObjective } from '../../content/dailyChallenge';
 
 /** Longest caption line (Xbox Accessibility Guideline 104). */
 export const CAPTION_MAX_CHARS = 40;
@@ -15,7 +16,8 @@ export const CAPTION_MAX_CHARS = 40;
 export const SUDDEN_DEATH_LEAD_MS = 5000;
 
 export function isVersus(state: GameEngineState): boolean {
-  return !state.campaign && state.config.mode !== 'solo' && state.config.mode !== 'training';
+  const { mode } = state.config;
+  return !state.campaign && mode !== 'solo' && mode !== 'training' && mode !== 'daily';
 }
 
 function trainingRoomLine(state: GameEngineState): string | null {
@@ -100,6 +102,9 @@ function versusRoundLine(state: GameEngineState): string {
 export function roundStartLine(state: GameEngineState): string {
   const room = trainingRoomLine(state);
   if (room) return room;
+  if (state.config.mode === 'daily' && state.config.challenge) {
+    return `Daily · ${describeDailyObjective(state.config.challenge)}`;
+  }
   if (state.campaign) {
     const active = state.campaign.objectives.find((objective) => objective.status === 'active');
     return active ? `${state.campaign.villageName} · ${active.label}` : state.campaign.villageName;
@@ -113,6 +118,9 @@ export function roundStartLine(state: GameEngineState): string {
 export function roundOverBanner(state: GameEngineState): string {
   if (state.config.mode === 'training') {
     return state.players.some((player) => player.alive) ? 'Room cleared' : 'Caught · try again';
+  }
+  if (state.config.mode === 'daily') {
+    return state.challenge?.result === 'cleared' ? 'Challenge cleared' : 'Challenge failed';
   }
   if (!isVersus(state)) {
     if (state.campaign?.missionResult === 'success' || (state.boss && state.boss.health <= 0)) {

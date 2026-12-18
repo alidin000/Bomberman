@@ -7,6 +7,7 @@ import { WelcomeScreen } from './view/WelcomeScreen/WelcomeScreen';
 import { ConfigScreen } from './view/ConfigScreen/ConfigScreen';
 import { InstructionsScreen } from './view/InstructionsScreen/InstructionsScreen';
 import { DojoScreen } from './view/DojoScreen/DojoScreen';
+import { DailyScreen } from './view/DailyScreen/DailyScreen';
 import { OnlineLobbyScreen } from './view/OnlineScreen/OnlineLobbyScreen';
 import { NotFoundScreen } from './view/NotFoundScreen/NotFoundScreen';
 import { GameSettingsProvider } from './contexts/GameSettingsContext';
@@ -15,6 +16,7 @@ import { CityLoadingCard } from './view/CityArena/CityArena';
 import { MenuPad } from './input/MenuPad';
 import { TouchMode } from './input/TouchMode';
 import {
+  dailyMatchChunk,
   dojoRoomChunk,
   gameScreenChunk,
   onlineGameChunk,
@@ -30,6 +32,7 @@ import {
 const GameScreen = lazyScreen(gameScreenChunk, 'GameScreen');
 const OnlineGameScreen = lazyScreen(onlineGameChunk, 'OnlineGameScreen');
 const DojoRoomScreen = lazyScreen(dojoRoomChunk, 'DojoRoomScreen');
+const DailyMatchScreen = lazyScreen(dailyMatchChunk, 'DailyMatchScreen');
 const HubScreen = lazyScreen(hubScreenChunk, 'HubScreen');
 
 // Quick Play skips the Mission Deck, so the title screen fetches the match
@@ -46,6 +49,13 @@ const PrefetchGame = () => {
 const PrefetchDojoRoom = () => {
   useEffect(() => {
     dojoRoomChunk.prefetch();
+  }, []);
+  return null;
+};
+// Today's challenge fetches its match while the player reads the brief.
+const PrefetchDailyMatch = () => {
+  useEffect(() => {
+    dailyMatchChunk.prefetch();
   }, []);
   return null;
 };
@@ -142,6 +152,19 @@ export function App() {
             <Route
               path="/dojo/:roomId"
               element={<Suspense fallback={gameLoading}><DojoRoomScreen /></Suspense>}
+            />
+            <Route
+              path="/daily"
+              element={(
+                <>
+                  <PrefetchDailyMatch />
+                  <DailyScreen />
+                </>
+              )}
+            />
+            <Route
+              path="/daily/play"
+              element={<Suspense fallback={gameLoading}><DailyMatchScreen /></Suspense>}
             />
             <Route
               path="/hub/:stageId"

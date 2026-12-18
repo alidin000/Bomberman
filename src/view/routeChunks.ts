@@ -62,6 +62,8 @@ export const gameScreenChunk = createRouteChunk(() => import('./GameScreen/GameS
 export const onlineGameChunk = createRouteChunk(() => import('./OnlineScreen/OnlineGameScreen'));
 // A Training Dojo room runs the match screen, so it shares the match chunk.
 export const dojoRoomChunk = createRouteChunk(() => import('./DojoScreen/DojoRoomScreen'));
+// So does the daily challenge's match.
+export const dailyMatchChunk = createRouteChunk(() => import('./DailyScreen/DailyMatchScreen'));
 
 /** The village hub: only campaign players open it, from the deck or a result. */
 export const hubScreenChunk = createRouteChunk(() => import('./HubScreen/HubScreen'));

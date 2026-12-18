@@ -4,6 +4,7 @@ import { defaultMap } from '../../constants/contants';
 import { CHARACTER_DEFINITIONS } from '../../content';
 import { CharacterId } from '../../content/types';
 import { DeathCause, GameEngineState } from '../../engine/types';
+import { createDailyChallenge, createDailyConfig } from '../../content/dailyChallenge';
 import {
   CAPTION_MAX_CHARS,
   composeCaption,
@@ -105,5 +106,17 @@ describe('match copy', () => {
       .toBe('Round 2 · P2 Sasuke leads 1–0 · Volatile walls · Chain reaction');
     // Classic rules add nothing.
     expect(roundStartLine(versus(['naruto', 'sasuke']))).toBe('Round 1 · First to 2');
+  });
+
+  it('opens the daily on its objective and banners its result, not a round', () => {
+    const daily = createInitialState(createDailyConfig(createDailyChallenge('2026-12-18')));
+    expect(roundStartLine(daily)).toMatch(/^Daily · (Defeat|Break|Survive) /);
+    const ended = (result: 'cleared' | 'failed') => ({
+      ...daily,
+      phase: 'game_over' as const,
+      challenge: daily.challenge ? { ...daily.challenge, result } : null,
+    });
+    expect(roundOverBanner(ended('cleared'))).toBe('Challenge cleared');
+    expect(roundOverBanner(ended('failed'))).toBe('Challenge failed');
   });
 });

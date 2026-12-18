@@ -241,8 +241,9 @@ describe('ConfigScreen', () => {
 
     expect(groups.length).toBeGreaterThanOrEqual(4);
     groups.forEach((group) => expect(tabStops(group)).toHaveLength(1));
-    // Mode, seats, stage, rounds, arena rules and the three footer actions.
-    expect(tabStops(dialog).length).toBeLessThanOrEqual(9);
+    // Mode, seats, stage, rounds, arena rules, today's challenge and the
+    // three footer actions.
+    expect(tabStops(dialog).length).toBeLessThanOrEqual(10);
 
     // The stop follows the focus, so Tab returns to the last seat control used.
     const chip = screen.getByRole('button', { name: 'P2 controller: Human' });
@@ -497,6 +498,14 @@ describe('ConfigScreen', () => {
     const rules = screen.getByRole('group', { name: 'Arena rules' });
     expect(within(rules).getByRole('button', { name: 'Chain reaction' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(rules).getByRole('button', { name: 'Volatile walls' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('offers today\'s daily challenge from the deck', () => {
+    setup();
+    const card = screen.getByRole('region', { name: /^(Hunt|Demolition|Survival) in / });
+    expect(card).toHaveTextContent('Today\'s best: Not played yet');
+    fireEvent.click(within(card).getByRole('button', { name: /today's challenge/i }));
+    expect(mockNavigate).toHaveBeenCalledWith('/daily');
   });
 
   it('goes back one step on Escape instead of leaving the deck', () => {

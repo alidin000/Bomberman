@@ -126,6 +126,7 @@ import type { ArenaModifierId, PlayerSlotController } from '../../engine/types';
 import { playerSlotLabel } from '../GameScreen/playerSlots';
 import { arenaModifierNames } from '../../content/arenaModifiers';
 import { ArenaRulesPicker } from './ArenaRulesPicker';
+import { DailyChallengeCard } from '../DailyScreen/DailyChallengeCard';
 
 // A village's first deploy plays its story scene; its words and portraits
 // load only then.
@@ -986,6 +987,7 @@ export const ConfigScreen = () => {
                   </SelectionGrid>
                 </>
               )}
+              <DailyChallengeCard />
             </StepContent>
           )}
           {activeStep === 1 && mode === 'solo' && (
