@@ -169,3 +169,95 @@ test('an arena room plays a city: the guest sees it, and both open on its overvi
     await guestContext.close();
   }
 });
+
+// The host's tab talks to the room server over a link that holds every
+// message this long each way.
+const LINK_DELAY_MS = 100;
+
+test('the own fighter moves at the key press, a round trip before the server shows it', async ({ browser, page }, testInfo) => {
+  await page.routeWebSocket((url) => url.port === '8787', (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => { setTimeout(() => server.send(message), LINK_DELAY_MS); });
+    server.onMessage((message) => { setTimeout(() => socket.send(message), LINK_DELAY_MS); });
+  });
+  // Records when the own fighter is drawn moving and when the server moved it.
+  await page.addInitScript(() => {
+    // eslint-disable-next-line no-underscore-dangle
+    window.__bombermanNet = { events: [] };
+  });
+  const guestContext = await browser.newContext();
+  const guest = await guestContext.newPage();
+  try {
+    await page.goto('/online');
+    await page.getByLabel('display name').fill('Host');
+    await page.getByRole('button', { name: /Online Arena/i }).click();
+    // A city: no versus monsters to end the round under the test.
+    await page.getByRole('combobox', { name: 'arena' }).click();
+    await page.getByRole('option', { name: 'Rome' }).click();
+    await page.getByRole('button', { name: 'Create room' }).click();
+    const codeElement = page.locator('strong').filter({ hasText: /^[A-HJ-NP-Z2-9]{6}$/ });
+    await expect(codeElement).toBeVisible();
+    const roomCode = (await codeElement.textContent()) ?? '';
+
+    await guest.goto(new URL(`/online/${roomCode}`, page.url()).toString());
+    await guest.getByLabel('display name').fill('Guest');
+    await guest.getByRole('button', { name: 'Join room' }).click();
+    await expect(page.getByText('P2 · Guest')).toBeVisible();
+    await page.getByRole('button', { name: 'Ready' }).click();
+    await guest.getByRole('button', { name: 'Ready' }).click();
+    await page.getByRole('button', { name: 'Start battle' }).click();
+    await expect(page).toHaveURL(new RegExp(`/online/${roomCode}/play$`));
+    const countdown = page.getByLabel('round countdown');
+    await expect(countdown).toBeVisible({ timeout: 45_000 });
+    await expect(countdown).toBeHidden({ timeout: 45_000 });
+
+    // The status bar shows the measured round trip.
+    const status = page.getByLabel('online match status');
+    await expect(status.getByLabel(/^round trip \d+ ms, (good|fair|poor)$/)).toBeVisible();
+    const shownRtt = Number(/(\d+) ms/.exec(await status.innerText())?.[1]);
+    expect(shownRtt).toBeGreaterThanOrEqual(2 * LINK_DELAY_MS);
+
+    type Timing = { input: number; drawn: number; server: number } | null;
+    // Walks the first way that is open from the spawn, and times that walk.
+    const walk = async (keys: string[]): Promise<Timing> => {
+      const [key, ...rest] = keys;
+      if (!key) return null;
+      // eslint-disable-next-line no-underscore-dangle
+      const since = await page.evaluate(() => window.__bombermanNet?.events.length ?? 0);
+      await page.keyboard.down(key);
+      await page.waitForTimeout(400);
+      await page.keyboard.up(key);
+      await page.waitForTimeout(4 * LINK_DELAY_MS);
+      const timed = await page.evaluate((from) => {
+        // eslint-disable-next-line no-underscore-dangle
+        const events = window.__bombermanNet?.events.slice(from) ?? [];
+        const input = events.find((event) => event.kind === 'input');
+        if (!input) return null;
+        const moved = (kind: 'drawn' | 'server') => events.find((event) => (
+          event.kind === kind && event.atMs >= input.atMs
+          && (event.x !== input.x || event.y !== input.y)
+        ));
+        const drawn = moved('drawn');
+        const server = moved('server');
+        if (!drawn || !server) return null;
+        return { input: input.atMs, drawn: drawn.atMs, server: server.atMs };
+      }, since);
+      return timed ?? walk(rest);
+    };
+    const timing = await walk(['d', 's', 'a', 'w']);
+    expect(timing, 'the host walked from the spawn').not.toBeNull();
+    const drawnMs = timing!.drawn - timing!.input;
+    const serverMs = timing!.server - timing!.input;
+    testInfo.annotations.push({
+      type: 'latency',
+      description: `round trip ${shownRtt} ms; own fighter drawn moving after `
+        + `${drawnMs.toFixed(1)} ms, server snapshot showed it after ${serverMs.toFixed(1)} ms`,
+    });
+    // Drawn in the same task as the key press; the server needs the round trip.
+    expect(drawnMs).toBeLessThan(20);
+    expect(serverMs).toBeGreaterThanOrEqual(2 * LINK_DELAY_MS);
+    await page.screenshot({ path: testInfo.outputPath('online-host-predicted.png') });
+  } finally {
+    await guestContext.close();
+  }
+});
