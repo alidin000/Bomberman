@@ -187,7 +187,8 @@ test('Budapest\'s boats and bollards: settings toggled mid-match compile no shad
   expect(live.calls, 'Budapest draws').toBeGreaterThan(0);
 
   await test.step('pause, toggle scenery, motion and contrast, then resume', async () => {
-    await page.getByRole('button', { name: 'pause game' }).click();
+    // Opening settings pauses the match.
+    await page.getByRole('button', { name: 'open settings' }).click();
     const switches = ['Stage scenery', 'Stage scenery', 'Reduce motion', 'High contrast'];
     for (let index = 0; index < switches.length; index += 1) {
       const toggle = page.getByLabel(switches[index], { exact: true });
@@ -198,7 +199,7 @@ test('Budapest\'s boats and bollards: settings toggled mid-match compile no shad
       // eslint-disable-next-line no-await-in-loop
       await expect(toggle).toBeChecked({ checked: !before });
     }
-    await page.getByRole('button', { name: 'Resume', exact: true }).click();
+    await page.getByRole('button', { name: 'Resume Game', exact: true }).click();
     await expect(page.getByRole('button', { name: 'pause game' })).toBeVisible();
   });
 
