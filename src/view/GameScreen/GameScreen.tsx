@@ -43,7 +43,7 @@ import {
   GameConfig, GameEngineState, loadMapFromStorage, parseMapRows,
 } from '../../engine';
 import {
-  DEFAULT_CHARACTER_ID, DEFAULT_STAGE_ID, GameMode, StageId, getCharacterDefinition,
+  CharacterId, DEFAULT_CHARACTER_ID, DEFAULT_STAGE_ID, GameMode, StageId, getCharacterDefinition,
 } from '../../content';
 import {
   ArenaMapEntry, arenaMapForConfig, arenaMapRows, getArenaMap, isArenaMode,
@@ -100,6 +100,7 @@ import { clearDeployedConsumables } from '../ConfigScreen/launchGame';
 import { getHubReturn, getMissionSettlement, hubPath } from '../HubScreen/missionSettlement';
 import { BOSS_SEAL_HOLD_MS, bossSealOf } from './bossBeats';
 import { BossTitleCard } from './BossBeats';
+import { FragmentUnlockBeat } from './FragmentUnlockBeat';
 import { VillageOverlay } from './village/VillageOverlay';
 import { useStallSpendSaver } from './village/useStallSpendSaver';
 import type { VillageInteractable } from '../../content/villageSquare';
@@ -529,9 +530,13 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
   ), [hubReturn, navigate]);
 
   const { discoveries } = view;
+  // A shinobi's last fragment unlocks them at once: their plate shows.
+  const [fragmentUnlock, setFragmentUnlock] = useState<CharacterId | null>(null);
+  const endFragmentUnlock = useCallback(() => setFragmentUnlock(null), []);
   useEffect(() => {
     if (discoveries && discoveries.secrets.length > 0) {
-      recordCampaignDiscoveries(discoveries.stageId, [...discoveries.secrets]);
+      const { unlocked } = recordCampaignDiscoveries(discoveries.stageId, [...discoveries.secrets]);
+      if (unlocked.length > 0) setFragmentUnlock(unlocked[0]);
     }
   }, [discoveries]);
 
@@ -894,6 +899,14 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
         overview={overviewShowing}
       />
       {bossIntro && !isPaused && <BossTitleCard store={store} hudScale={preferences.hudScale} />}
+      {view.campaign && (
+        <FragmentUnlockBeat
+          characterId={fragmentUnlock}
+          hidden={dialogOpen}
+          hudScale={preferences.hudScale}
+          onDone={endFragmentUnlock}
+        />
+      )}
       {/* Hiding the HUD hides the city's name too: a name-free view of the map. */}
       {overviewShowing && cityArena && (
         <RoundOverviewPlate
