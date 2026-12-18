@@ -82,7 +82,7 @@ describe('online protocol', () => {
       totalRounds: 3,
       ...extra,
     });
-    expect(PROTOCOL_VERSION).toBe(4);
+    expect(PROTOCOL_VERSION).toBe(5);
     expect(ONLINE_CITY_MAPS).toEqual(['rome', 'barcelona', 'budapest']);
     expect(parseClientMessage(create({ arenaMapId: 'rome' }))).toMatchObject({ arenaMapId: 'rome' });
     expect(parseClientMessage(create({ arenaMapId: 'hiddenMist' }))).toMatchObject({
@@ -118,6 +118,19 @@ describe('online protocol', () => {
     expect(parseClientMessage(JSON.stringify({
       type: 'leave', padding: 'x'.repeat(MAX_CLIENT_MESSAGE_BYTES),
     }))).toBeNull();
+  });
+
+  it('reads a round-trip ping and its pong, and nothing more in them', () => {
+    expect(parseClientMessage(JSON.stringify({ type: 'ping', id: 7 })))
+      .toEqual({ type: 'ping', id: 7 });
+    expect(parseClientMessage(JSON.stringify({ type: 'ping', id: -1 }))).toBeNull();
+    expect(parseClientMessage(JSON.stringify({ type: 'ping', id: 1.5 }))).toBeNull();
+    expect(parseClientMessage(JSON.stringify({ type: 'ping' }))).toBeNull();
+    // A ping is no way to smuggle state in.
+    expect(parseClientMessage(JSON.stringify({ type: 'ping', id: 1, seat: 0 }))).toBeNull();
+    expect(parseServerMessage(JSON.stringify({ type: 'pong', id: 7 })))
+      .toEqual({ type: 'pong', id: 7 });
+    expect(parseServerMessage(JSON.stringify({ type: 'pong', id: 'x' }))).toBeNull();
   });
 
   it('accepts snapshots only when they contain state data', () => {
