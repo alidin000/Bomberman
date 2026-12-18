@@ -33,6 +33,7 @@ import {
 } from './matchCopy';
 import type { MissionEarnings } from '../../content/hubShop';
 import { MissionEarningsLine } from '../HubScreen/MissionEarnings';
+import { MatchHighlights } from './MatchHighlights';
 
 /** Clicks and key presses are ignored this long after the dialog opens. */
 export const RESULT_INPUT_LOCK_MS = 600;
@@ -49,6 +50,8 @@ type RoundResultDialogProps = {
   earnings?: MissionEarnings;
   hubLabel?: string;
   onVillageHub?: () => void;
+  // A recorded local match: watch it again from the final result.
+  onWatchReplay?: () => void;
 }
 
 function getResultTitle(isGameOver: boolean, tone: ResultTone): string {
@@ -85,6 +88,7 @@ export const RoundResultDialog = (
     earnings,
     hubLabel,
     onVillageHub,
+    onWatchReplay,
   }: RoundResultDialogProps
 ) => {
   const navigate = useNavigate();
@@ -229,6 +233,8 @@ export const RoundResultDialog = (
           )}
         </ResultBreakdown>
       )}
+      {/* After the last round of a versus match: the stats only add up then. */}
+      {versus && isGameOver && <MatchHighlights state={state} />}
       <ResultActions>
         {isGameOver
           ? (
@@ -238,6 +244,9 @@ export const RoundResultDialog = (
               <Button autoFocus={!won} onClick={onRestart} variant={won ? 'outlined' : 'contained'} size={won ? 'medium' : 'large'}>
                 {versus ? 'Rematch' : 'Retry mission'}
               </Button>
+              {onWatchReplay && (
+                <Button onClick={onWatchReplay} variant="outlined">Watch replay</Button>
+              )}
               {!won && hubButton}
               <Button onClick={() => navigate('/config')} variant="outlined">Change setup</Button>
               <Button onClick={() => navigate('/')} variant="outlined">Main menu</Button>
