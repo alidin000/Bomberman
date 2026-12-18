@@ -6,6 +6,7 @@ import { getRoundTimeRemainingMs, isSuddenDeathMode } from '../../engine/suddenD
 import { getControllerLabel, getSlotController } from '../../ai/controllers';
 import { playerSlotLabel } from './playerSlots';
 import { getDojoRoomInfo, isDojoRoomId } from '../../content/dojo';
+import { arenaModifierNames } from '../../content/arenaModifiers';
 
 /** Longest caption line (Xbox Accessibility Guideline 104). */
 export const CAPTION_MAX_CHARS = 40;
@@ -79,17 +80,7 @@ export function firstToText(totalRounds: number): string {
   return totalRounds > 1 ? `First to ${winsNeeded(totalRounds)}` : 'One round';
 }
 
-/**
- * The line under the countdown, set once per round: "Round 2 · P1 Gaara
- * leads 1–0", "Round 3 · Tied 1–1", or "Round 1 · First to 2".
- */
-export function roundStartLine(state: GameEngineState): string {
-  const room = trainingRoomLine(state);
-  if (room) return room;
-  if (state.campaign) {
-    const active = state.campaign.objectives.find((objective) => objective.status === 'active');
-    return active ? `${state.campaign.villageName} · ${active.label}` : state.campaign.villageName;
-  }
+function versusRoundLine(state: GameEngineState): string {
   const round = `Round ${Math.min(state.round, state.totalRounds)}`;
   if (state.totalRounds <= 1) return round;
   const wins = winsBySlot(state);
@@ -99,6 +90,23 @@ export function roundStartLine(state: GameEngineState): string {
   if (leader === null) return `${round} · Tied ${best}–${best}`;
   const runnerUp = Math.max(0, ...wins.filter((_, slot) => slot !== leader));
   return `${round} · ${slotName(state, leader)} leads ${best}–${runnerUp}`;
+}
+
+/**
+ * The line under the countdown, set once per round: "Round 2 · P1 Gaara
+ * leads 1–0", "Round 3 · Tied 1–1", or "Round 1 · First to 2", then the
+ * arena rules in play ("· Volatile walls"), said again every round.
+ */
+export function roundStartLine(state: GameEngineState): string {
+  const room = trainingRoomLine(state);
+  if (room) return room;
+  if (state.campaign) {
+    const active = state.campaign.objectives.find((objective) => objective.status === 'active');
+    return active ? `${state.campaign.villageName} · ${active.label}` : state.campaign.villageName;
+  }
+  const rules = arenaModifierNames(state.config.modifiers);
+  const line = versusRoundLine(state);
+  return rules ? `${line} · ${rules}` : line;
 }
 
 /** The banner held over the deciding moment, before the result dialog. */

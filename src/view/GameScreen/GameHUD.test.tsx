@@ -441,4 +441,15 @@ describe('GameHUD', () => {
     expect(clock).toHaveTextContent('0:10');
     expect(clock).not.toHaveAttribute('aria-live');
   });
+
+  it('keeps a Local Arena match\'s rules on the match bar the whole match', () => {
+    const { unmount } = renderHud(versusState({ mode: 'local', modifiers: ['chainReaction'] }));
+    const bar = screen.getByLabelText('match status');
+    expect(bar).toHaveTextContent('RulesChain reaction');
+    unmount();
+
+    // Classic rules: no tag at all.
+    renderHud(versusState({ mode: 'local' }));
+    expect(screen.getByLabelText('match status')).not.toHaveTextContent('Rules');
+  });
 });

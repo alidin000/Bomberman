@@ -69,6 +69,25 @@ describe('launching city arenas', () => {
     expect(JSON.parse(localStorage.getItem('gameSetup') as string).controllers).toEqual(['human', 'cpu-normal']);
   });
 
+  it('saves a Local Arena\'s rules, replays them in the rematch, and never in a mission', async () => {
+    const navigate = vi.fn() as unknown as NavigateFunction;
+    await launchGame({
+      ...base, arenaMapId: 'rome', modifiers: ['chainReaction', 'volatileWalls'],
+    }, navigate);
+    expect(JSON.parse(localStorage.getItem('gameSetup') as string).modifiers)
+      .toEqual(['volatileWalls', 'chainReaction']);
+    expect(readLastLocalSetup()?.modifiers).toEqual(['volatileWalls', 'chainReaction']);
+    const rematch = getQuickPlayPlan(DEFAULT_STORY_PROGRESS);
+    expect(rematch.modifiers).toEqual(['volatileWalls', 'chainReaction']);
+    expect(rematch.summary).toMatch(/ · Volatile walls · Chain reaction$/);
+
+    // A campaign mission plays classic rules whatever the request says.
+    await launchGame({
+      ...base, mode: 'solo', characters: ['naruto'], players: '1', modifiers: ['volatileWalls'],
+    }, navigate);
+    expect(JSON.parse(localStorage.getItem('gameSetup') as string).modifiers).toBeUndefined();
+  });
+
   it('replays the playtest control by its id, which any route plays', async () => {
     localStorage.setItem('gameSetup', JSON.stringify({
       mode: 'local', arenaMapId: 'romeControl', selectedCharacters: ['naruto', 'itachi'],

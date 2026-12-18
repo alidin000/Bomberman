@@ -147,6 +147,33 @@ export const MissionStrip = styled(Box)({
   },
 });
 
+// The match's arena rules, hung from the strip's bottom edge for the whole
+// match. It covers at most the arena's outer wall row.
+export const ArenaRulesTag = styled(Box)({
+  position: 'absolute',
+  top: '100%',
+  left: -2,
+  minWidth: 'calc(100% + 4px)',
+  boxSizing: 'border-box',
+  display: 'flex',
+  alignItems: 'baseline',
+  gap: space[50],
+  padding: `${space[25]}px ${space[75]}px`,
+  color: 'var(--anime-paper-light)',
+  background: 'var(--anime-ink)',
+  border: '2px solid var(--anime-ink)',
+  borderTop: 0,
+  '& span': {
+    ...CAPTION,
+    color: 'var(--anime-orange)',
+    textTransform: 'uppercase',
+  },
+  '& strong': {
+    ...CAPTION,
+    whiteSpace: 'nowrap',
+  },
+});
+
 export const MissionStatus = styled(Box)({
   minWidth: 0,
   display: 'grid',

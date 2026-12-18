@@ -137,6 +137,7 @@ import { BombClockState, createBombClock, refreshBombClock } from './scene/bombC
 import { ARENA_FRAME_PX, canvasHudInsets } from './scene/canvasInsets';
 import { PuzzleMarkers } from './scene/PuzzleMarkers';
 import { DojoMarkers } from './scene/DojoMarkers';
+import { ArenaRuleMarkers } from './scene/ArenaRuleMarkers';
 import { useHudDevice } from '../../input/touchMode';
 import { PULSE_HZ, pulseRate } from './scene/flashSafety';
 import {
@@ -2794,6 +2795,7 @@ const MissionObjectiveMarkersMemo = React.memo(MissionObjectiveMarkers, (previou
 
 const ShaderWarmupMemo = React.memo(ShaderWarmup);
 const DojoMarkersMemo = React.memo(DojoMarkers);
+const ArenaRuleMarkersMemo = React.memo(ArenaRuleMarkers);
 const FloorMemo = React.memo(Floor);
 const BombBlastPreviewsMemo = React.memo(BombBlastPreviews);
 const PressureBlockWarningMemo = React.memo(PressureBlockWarning);
@@ -3022,6 +3024,7 @@ function SceneContentBase({
           reducedMotion={preferences.reducedMotion}
         />
       )}
+      {state.arenaRules && <ArenaRuleMarkersMemo rules={state.arenaRules} />}
       <WaveTelegraphs waves={state.campaign?.waves ?? null} readLive={readLiveState} motion={motion} />
       {villageSquare && state.campaign && (
         <VillageSquare

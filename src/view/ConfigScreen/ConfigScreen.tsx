@@ -122,8 +122,10 @@ import {
   MIN_LOCAL_PLAYERS,
   PlayerSlotsSelector,
 } from './PlayerSlotsSelector';
-import type { PlayerSlotController } from '../../engine/types';
+import type { ArenaModifierId, PlayerSlotController } from '../../engine/types';
 import { playerSlotLabel } from '../GameScreen/playerSlots';
+import { arenaModifierNames } from '../../content/arenaModifiers';
+import { ArenaRulesPicker } from './ArenaRulesPicker';
 
 // A village's first deploy plays its story scene; its words and portraits
 // load only then.
@@ -250,6 +252,10 @@ export const ConfigScreen = () => {
   // Local Arena: human or CPU per slot (missing entries are human).
   const [controllers, setControllers] = useState<PlayerSlotController[]>(
     lastLocalSetup?.controllers ?? []
+  );
+  // Local Arena: the optional arena rules, saved with the setup.
+  const [modifiers, setModifiers] = useState<ArenaModifierId[]>(
+    lastLocalSetup?.modifiers ?? []
   );
   const [selectedUpgrade, setSelectedUpgrade] = useState<StoryUpgradeId>(
     initialStoryProgress.selectedUpgrade
@@ -409,6 +415,7 @@ export const ConfigScreen = () => {
       storyProgress,
       rounds,
       controllers: slotControllers,
+      modifiers,
     }, navigate);
     if (progress) setStoryProgress(progress);
   };
@@ -817,6 +824,7 @@ export const ConfigScreen = () => {
                       <ToggleButton value="5" aria-label="best of 5">Best of 5</ToggleButton>
                     </ToggleButtonGroup>
                   </RoundsRow>
+                  <ArenaRulesPicker value={modifiers} onChange={setModifiers} />
                 </>
               )}
 
@@ -1046,6 +1054,12 @@ export const ConfigScreen = () => {
                   <SummaryItem accent="#2dd4bf">
                     <span>Upgrade</span>
                     <strong>{battleSummary.upgrade.name}</strong>
+                  </SummaryItem>
+                )}
+                {mode === 'local' && modifiers.length > 0 && (
+                  <SummaryItem accent="#f97316">
+                    <span>Rules</span>
+                    <strong>{arenaModifierNames(modifiers)}</strong>
                   </SummaryItem>
                 )}
               </SummaryStrip>

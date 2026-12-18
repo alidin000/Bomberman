@@ -89,4 +89,21 @@ describe('match copy', () => {
       ...state, phase: 'game_over', round: 3, roundWinners: ['player1', 'player2', 'player1'],
     })).toBe('P1 Itachi wins 2–1');
   });
+
+  it('names the arena rules in play under every round\'s countdown', () => {
+    const ruled = createInitialState({
+      mode: 'local',
+      numPlayers: 2,
+      totalRounds: 3,
+      selectedMap: 'map1',
+      selectedCharacters: ['naruto', 'sasuke'],
+      map: parseMapRows(defaultMap),
+      modifiers: ['volatileWalls', 'chainReaction'],
+    });
+    expect(roundStartLine(ruled)).toBe('Round 1 · First to 2 · Volatile walls · Chain reaction');
+    expect(roundStartLine({ ...ruled, round: 2, roundWinners: ['player2'] }))
+      .toBe('Round 2 · P2 Sasuke leads 1–0 · Volatile walls · Chain reaction');
+    // Classic rules add nothing.
+    expect(roundStartLine(versus(['naruto', 'sasuke']))).toBe('Round 1 · First to 2');
+  });
 });

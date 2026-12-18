@@ -18,6 +18,7 @@ import {
   ClockNode,
   SuddenDeathCell,
   PhoneSuddenDeathBanner,
+  ArenaRulesTag,
   PlayerCards,
   PlayerCardPaper,
   PowerChips,
@@ -58,6 +59,7 @@ import { getCharacterPowerTheme } from '../../content/characterPowerups';
 import { loadStoryProgress } from '../../story/progress';
 import RosterBoard from '../../assets/ninja-bomber-roster-hud.webp';
 import { CharacterId } from '../../content/types';
+import { arenaModifierNames } from '../../content/arenaModifiers';
 import { playerSlotColor, playerSlotLabel, playerSlotTextColor } from './playerSlots';
 import { HudLayout, hudLayout, hudZoom } from './scene/cameraFraming';
 import { useViewportSize } from './useViewportSize';
@@ -377,6 +379,8 @@ type MissionModel = {
   clock: { value: string; urgent: boolean; phoneLabel: string } | null;
   gateOpen: boolean;
   suddenDeath: SuddenDeathCue;
+  // The match's arena rules by name; empty for classic rules.
+  rules: string;
 };
 
 function toMissionModel(state: GameEngineState, layout: HudLayout): MissionModel {
@@ -406,6 +410,7 @@ function toMissionModel(state: GameEngineState, layout: HudLayout): MissionModel
     clock,
     gateOpen: !!campaign?.bossUnlocked,
     suddenDeath: suddenDeathCue(state),
+    rules: arenaModifierNames(state.config.modifiers),
   };
 }
 
@@ -459,6 +464,12 @@ const MissionSummary = React.memo(({ model }: { model: MissionModel }) => {
               {!phone && (model.gateOpen ? 'Open' : 'Locked')}
             </strong>
           </ClockNode>
+        )}
+        {model.rules && (
+          <ArenaRulesTag>
+            <span>Rules</span>
+            <strong>{model.rules}</strong>
+          </ArenaRulesTag>
         )}
       </MissionStrip>
       {phone && model.suddenDeath && (
