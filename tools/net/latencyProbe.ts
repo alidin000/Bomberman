@@ -12,25 +12,32 @@
 // - input to server: until a snapshot shows the server moved the host;
 // - input to ack: until a snapshot acknowledges the press.
 //
-// It also records the gap between snapshot arrivals. Run it with
-// `npm run net:latency` (delays in ms each way, default 0 and 100):
+// It also records the gap between snapshot arrivals and, with prediction,
+// every correction the server forced on the drawn fighter. Each delay runs
+// twice: drawing only server snapshots (the client before prediction), and
+// with the client-side prediction (network/onlinePrediction), wired as
+// useOnlineEngine wires it. Run it with `npm run net:latency` (delays in ms
+// each way, default 0 and 100):
 //   npm run net:latency -- 0 100 150
-import { once } from 'node:events';
-import net, { AddressInfo, Socket } from 'node:net';
+// JITTER_MS=40 adds up to 40 ms more per chunk, at random; TRIALS sets the
+// number of trips per run.
 import { performance } from 'node:perf_hooks';
 import WebSocket from 'ws';
+import { startDelayProxy } from '../../server/delayProxy';
 import { startOnlineServer } from '../../server/onlineServer';
 import { gameReducer } from '../../src/engine/reducer';
 import { Direction, GameEngineState } from '../../src/engine/types';
+import { OwnMovementPredictor } from '../../src/network/onlinePrediction';
 import { OnlineSession, OnlineSessionOptions } from '../../src/network/onlineSession';
 
 const TRIALS = Number(process.env.TRIALS ?? 16);
+const JITTER_MS = Number(process.env.JITTER_MS ?? 0);
 const HOLD_MS = 400;
 const SETTLE_MS = 250;
 const DIRECTIONS: Direction[] = ['right', 'down', 'left', 'up'];
 
 type Point = { x: number; y: number };
-type Proxy = { port: number; close: () => Promise<void> };
+type Mode = 'server' | 'predicted';
 type Summary = { n: number; mean: number; p50: number; p95: number; max: number };
 
 function wait(ms: number): Promise<void> {
@@ -43,41 +50,6 @@ async function until(condition: () => boolean, timeoutMs: number, what: string):
     if (performance.now() > deadline) throw new Error(`Timed out waiting for ${what}`);
     await wait(1);
   }
-}
-
-/** Forwards TCP to `targetPort`, holding each chunk `delayMs` in each direction. */
-async function startDelayProxy(targetPort: number, delayMs: number): Promise<Proxy> {
-  const sockets = new Set<Socket>();
-  const server = net.createServer((client) => {
-    const upstream = net.connect(targetPort, '127.0.0.1');
-    sockets.add(client);
-    sockets.add(upstream);
-    // One delay for every chunk keeps their order: Node fires equal timers
-    // in the order they were set.
-    const relay = (from: Socket, to: Socket) => {
-      from.on('data', (chunk) => {
-        setTimeout(() => { if (!to.destroyed) to.write(chunk); }, delayMs);
-      });
-      from.on('end', () => { setTimeout(() => to.end(), delayMs); });
-      from.on('error', () => to.destroy());
-      from.on('close', () => {
-        sockets.delete(from);
-        setTimeout(() => to.destroy(), delayMs);
-      });
-    };
-    relay(client, upstream);
-    relay(upstream, client);
-  });
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  return {
-    port: (server.address() as AddressInfo).port,
-    close: async () => {
-      sockets.forEach((socket) => socket.destroy());
-      server.close();
-      await once(server, 'close');
-    },
-  };
 }
 
 function memoryStorage(): NonNullable<OnlineSessionOptions['storage']> {
@@ -112,7 +84,11 @@ function isLive(state: GameEngineState | null | undefined): state is GameEngineS
 }
 
 /** A direction the engine lets the player walk at least half a cell in. */
-function openDirection(state: GameEngineState, playerId: string, last: Direction | null): Direction | null {
+function openDirection(
+  state: GameEngineState,
+  playerId: string,
+  last: Direction | null
+): Direction | null {
   const order = last ? [...DIRECTIONS.filter((item) => item !== last), last] : DIRECTIONS;
   return order.find((direction) => {
     let probe: GameEngineState | null = state;
@@ -130,20 +106,66 @@ function samePoint(a: Point | null, b: Point | null): boolean {
 }
 
 /**
- * What the screen draws for the host. Today it is the newest server
- * snapshot: the renderer starts gliding toward it on the next frame.
+ * What the screen draws for the host: the newest server snapshot, toward
+ * which the renderer starts gliding on the next frame, or the prediction.
  */
 type Display = {
   own: () => Point | null;
+  stop: () => void;
 };
 
-async function playMatch(delayMs: number): Promise<{
-  toDrawn: number[]; toServer: number[]; toAck: number[]; snapshotGaps: number[]; snapshotBytes: number[];
+/** The prediction, fed as useOnlineEngine feeds it, with a 60 Hz frame clock. */
+function predictedDisplay(
+  host: OnlineSession,
+  seat: number,
+  corrections: number[]
+): Display {
+  const predictor = new OwnMovementPredictor();
+  predictor.setSeat(seat);
+  const first = host.getSnapshot();
+  let lastState = first.gameState;
+  const take = () => predictor.takeSteps().forEach((step) => {
+    if (!step.correction) return;
+    corrections.push(Math.abs(step.to.x - step.from.x) + Math.abs(step.to.y - step.from.y));
+  });
+  if (lastState) predictor.receive(lastState, first.ack, performance.now(), first.rttMs);
+  const unsubscribe = host.subscribe(() => {
+    const snapshot = host.getSnapshot();
+    if (!snapshot.gameState || snapshot.gameState === lastState) return;
+    lastState = snapshot.gameState;
+    predictor.receive(snapshot.gameState, snapshot.ack, performance.now(), snapshot.rttMs);
+    take();
+  });
+  const stopInputs = host.onInput((event) => {
+    if (event.type === 'reset') predictor.reset();
+    else predictor.input(event.input);
+    take();
+  });
+  const frames = setInterval(() => {
+    predictor.advance(performance.now());
+    take();
+  }, 16);
+  return {
+    own: () => {
+      const player = predictor.view()?.players[seat];
+      return player ? { x: player.x, y: player.y } : null;
+    },
+    stop: () => {
+      clearInterval(frames);
+      unsubscribe();
+      stopInputs();
+    },
+  };
+}
+
+async function playMatch(delayMs: number, mode: Mode): Promise<{
+  toDrawn: number[]; toServer: number[]; toAck: number[]; snapshotGaps: number[];
+  snapshotBytes: number[]; corrections: number[]; rttMs: number | undefined;
 }> {
   const server = await startOnlineServer({
     port: 0, createBurst: 100, maxRoomsPerIp: 100, createCooldownMs: 0,
   });
-  const proxy = await startDelayProxy(server.port, delayMs);
+  const proxy = await startDelayProxy(server.port, delayMs, JITTER_MS);
   const snapshotBytes: number[] = [];
   class CountingSocket extends WebSocket {
     constructor(url: string) {
@@ -165,6 +187,9 @@ async function playMatch(delayMs: number): Promise<{
   const toServer: number[] = [];
   const toAck: number[] = [];
   const snapshotGaps: number[] = [];
+  const corrections: number[] = [];
+  let display: Display | null = null;
+  let rttMs: number | undefined;
   try {
     // A city room has no versus monsters to end the round under the probe.
     host.create('Host', 'naruto', 'arena', 'hiddenLeaf', 5, 'rome');
@@ -180,13 +205,18 @@ async function playMatch(delayMs: number): Promise<{
     );
     host.startMatch();
     await until(() => isLive(host.getSnapshot().gameState), 10_000, 'a live round');
+    // The first round trips are measured in the lobby already.
+    await until(() => host.getSnapshot().rttMs !== undefined, 5000, 'a round-trip time');
 
     const seat = host.getSnapshot().seat ?? 0;
     const ownServer = (): Point | null => {
       const player = host.getSnapshot().gameState?.players[seat];
       return player ? { x: player.x, y: player.y } : null;
     };
-    const display: Display = { own: ownServer };
+    display = mode === 'predicted'
+      ? predictedDisplay(host, seat, corrections)
+      : { own: ownServer, stop: () => undefined };
+    const drawn = display;
 
     // Every snapshot the host receives, stamped on arrival.
     let lastArrival: number | null = null;
@@ -214,17 +244,17 @@ async function playMatch(delayMs: number): Promise<{
       const direction = openDirection(state, playerId, last);
       if (!direction) break;
       last = direction;
-      const from = display.own();
+      const from = drawn.own();
       const serverFrom = ownServer();
       const since = arrivals.length;
       const pressSeq = seq;
       const pressedAt = performance.now();
       host.input(direction);
       seq += 1;
-      let drawnAt: number | null = samePoint(display.own(), from) ? null : performance.now();
+      let drawnAt: number | null = samePoint(drawn.own(), from) ? null : performance.now();
       // A 1 ms poll stands in for the display's frames.
       await until(() => {
-        if (drawnAt === null && !samePoint(display.own(), from)) drawnAt = performance.now();
+        if (drawnAt === null && !samePoint(drawn.own(), from)) drawnAt = performance.now();
         return drawnAt !== null
           && arrivals.slice(since).some((arrival) => !samePoint(arrival.own, serverFrom))
           && arrivals.slice(since).some((arrival) => arrival.ack >= pressSeq);
@@ -246,14 +276,16 @@ async function playMatch(delayMs: number): Promise<{
       // A random wait, so presses do not fall at one point of the server tick.
       await wait(SETTLE_MS + Math.random() * 50);
     }
+    rttMs = host.getSnapshot().rttMs;
   } finally {
+    display?.stop();
     host.leave();
     guest.leave();
     await proxy.close();
     await server.close();
   }
   return {
-    toDrawn, toServer, toAck, snapshotGaps, snapshotBytes,
+    toDrawn, toServer, toAck, snapshotGaps, snapshotBytes, corrections, rttMs,
   };
 }
 
@@ -263,13 +295,27 @@ async function main() {
   console.log(`Trials per run: ${TRIALS}; hold ${HOLD_MS} ms; times in ms.`);
   for (let index = 0; index < runs.length; index += 1) {
     const delayMs = runs[index];
-    const result = await playMatch(delayMs);
-    console.log(`\nDelay ${delayMs} ms each way (round trip ${2 * delayMs} ms)`);
-    console.log(`  input to drawn move   ${format(summarize(result.toDrawn))}`);
-    console.log(`  input to server move  ${format(summarize(result.toServer))}`);
-    console.log(`  input to ack          ${format(summarize(result.toAck))}`);
-    console.log(`  snapshot interval     ${format(summarize(result.snapshotGaps))}`);
-    console.log(`  message size (bytes)  ${format(summarize(result.snapshotBytes))}`);
+    const modes: Mode[] = ['server', 'predicted'];
+    for (let modeIndex = 0; modeIndex < modes.length; modeIndex += 1) {
+      const mode = modes[modeIndex];
+      const result = await playMatch(delayMs, mode);
+      const link = `${delayMs}${JITTER_MS ? `-${delayMs + JITTER_MS}` : ''} ms each way`;
+      const drawing = mode === 'server' ? 'server snapshots only' : 'the prediction';
+      const measured = result.rttMs?.toFixed(0) ?? '?';
+      console.log(`\nDelay ${link}, drawing ${drawing} (measured round trip ${measured} ms)`);
+      console.log(`  input to drawn move   ${format(summarize(result.toDrawn))}`);
+      console.log(`  input to server move  ${format(summarize(result.toServer))}`);
+      console.log(`  input to ack          ${format(summarize(result.toAck))}`);
+      console.log(`  snapshot interval     ${format(summarize(result.snapshotGaps))}`);
+      console.log(`  message size (bytes)  ${format(summarize(result.snapshotBytes))}`);
+      if (mode === 'predicted') {
+        const sizes = summarize(result.corrections);
+        const size = sizes.n > 0
+          ? `; size mean ${sizes.mean.toFixed(2)}, max ${sizes.max.toFixed(2)} cells`
+          : '';
+        console.log(`  corrections           ${sizes.n} over ${TRIALS} trips${size}`);
+      }
+    }
   }
 }
 
