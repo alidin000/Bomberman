@@ -63,35 +63,125 @@ const RECESS = '#7a7266';
 // --- Rome ------------------------------------------------------------------------
 
 /**
- * The Vittoriano: two marble terraces, a stair up to the central altar
- * block, a long colonnade under a flat entablature, and a pavilion at each
- * end. Its statues and quadrigae are left out.
+ * Trajan's Market's hemicycle: curved round a centre this far in front of
+ * the footprint centre, so its hollow faces the camera.
  */
-function vittorianoParts(): LandmarkPart[] {
-  const parts: LandmarkPart[] = [
-    standing(box(7.6, 0.45, 2.5), 'body', 0.45, 0, 0, 0),
-    standing(box(6.4, 0.45, 2.1), 'body', 0.45, 0, 0.45, -0.1),
-    standing(box(2.4, 0.2, 0.5), 'trim', 0.2, 0, 0.45, 0.8),
-    standing(box(2.2, 0.2, 0.5), 'trim', 0.2, 0, 0.65, 0.55),
-    standing(box(2.0, 0.2, 0.5), 'trim', 0.2, 0, 0.85, 0.3),
-    standing(box(1.5, 0.7, 0.6), 'body', 0.7, 0, 0.9, 0.0),
-    standing(box(5.6, 0.3, 1.2), 'body', 0.3, 0, 0.9, -0.45),
-    // The portico's shaded back wall, then the columns in front of it.
-    standing(box(5.4, 1.3, 0.2), 'trim', 1.3, 0, 1.2, -0.8, undefined, RECESS),
-    standing(box(5.8, 0.24, 1.1), 'body', 0.24, 0, 2.5, -0.4),
-    standing(box(5.6, 0.16, 0.9), 'trim', 0.16, 0, 2.74, -0.45),
-  ];
-  for (let index = 0; index < 12; index += 1) {
-    const x = -2.5 + (5 * index) / 11;
-    parts.push(standing(cylinder(0.07, 0.08, 1.3, 6), 'body', 1.3, x, 1.2, -0.1));
-  }
-  [-1, 1].forEach((side) => {
-    parts.push(
-      standing(box(1.0, 2.2, 1.3), 'body', 2.2, side * 3.0, 0.9, -0.35),
-      standing(box(1.12, 0.2, 1.42), 'trim', 0.2, side * 3.0, 3.1, -0.35),
-      standing(box(0.46, 1.2, 0.04), 'trim', 1.2, side * 3.0, 1.2, 0.32, undefined, RECESS)
+const HEMICYCLE_CENTRE = 2.6;
+/** The hemicycle runs this many radians either side of straight back. */
+const HEMICYCLE_SPAN = 1.0;
+/** Facets per curve; each tier has one opening per facet. */
+const HEMICYCLE_BAYS = 9;
+/** Shop doors and windows in the brick: dark, and no glow. */
+const OPENING = '#4a3a32';
+
+/**
+ * A curved wall: the ring sector between radii `inner` and `outer` round the
+ * hemicycle's centre, standing from `y0` to `y1`, in flat facets.
+ */
+function curvedWall(inner: number, outer: number, y0: number, y1: number): THREE.BufferGeometry {
+  // Drawn in the shape's plane with its y as -z, then stood up.
+  const arc = (radius: number) => Array.from({ length: HEMICYCLE_BAYS + 1 }, (_unused, index) => {
+    const angle = -HEMICYCLE_SPAN + (2 * HEMICYCLE_SPAN * index) / HEMICYCLE_BAYS;
+    return new THREE.Vector2(
+      radius * Math.sin(angle),
+      radius * Math.cos(angle) - HEMICYCLE_CENTRE
     );
   });
+  const shape = new THREE.Shape().setFromPoints([...arc(outer), ...arc(inner).reverse()]);
+  const wall = new THREE.ExtrudeGeometry(shape, { depth: y1 - y0, bevelEnabled: false });
+  wall.rotateX(-Math.PI / 2);
+  wall.translate(0, y0, 0);
+  return wall;
+}
+
+/** A part on the hemicycle's hollow face, in the middle of facet `bay`, facing out of it. */
+function onFacet(
+  geometry: THREE.BufferGeometry,
+  tone: Tone,
+  height: number,
+  radius: number,
+  bay: number,
+  y: number,
+  color?: string
+): LandmarkPart {
+  const angle = -HEMICYCLE_SPAN + ((bay + 0.5) * 2 * HEMICYCLE_SPAN) / HEMICYCLE_BAYS;
+  // The facet's middle lies a little inside the curve through its corners.
+  const facet = radius * Math.cos(HEMICYCLE_SPAN / HEMICYCLE_BAYS);
+  return standing(
+    geometry,
+    tone,
+    height,
+    facet * Math.sin(angle),
+    y,
+    HEMICYCLE_CENTRE - facet * Math.cos(angle),
+    [0, -angle, 0],
+    color
+  );
+}
+
+/**
+ * Trajan's Market (Mercati di Traiano), about 800 m north-west of the
+ * Colosseum: an ancient market, not a memorial, in brick with travertine
+ * doorframes, and no sculpture. Three brick tiers step back up the hemicycle
+ * (shop doors, windows under alternating gables, small upper windows), the
+ * Great Hall stands behind on the left, and the medieval Torre delle Milizie
+ * rises behind on the right.
+ */
+function trajansMarketParts(): LandmarkPart[] {
+  const tiers = [
+    { inner: 2.55, y0: 0, y1: 0.72 },
+    { inner: 2.88, y0: 0.72, y1: 1.38 },
+    { inner: 3.16, y0: 1.38, y1: 1.92 },
+  ];
+  const outer = 3.45;
+  const parts: LandmarkPart[] = [];
+  tiers.forEach(({ inner, y0, y1 }) => {
+    parts.push(
+      at(curvedWall(inner, outer, y0, y1), 'body', [0, 0, 0]),
+      // The cornice: a travertine lip along the tier's top.
+      at(curvedWall(inner - 0.05, inner + 0.12, y1 - 0.05, y1 + 0.02), 'trim', [0, 0, 0])
+    );
+  });
+  // Each opening stands a little proud of its facet, so it reads at a distance.
+  const [shops, windows, upper] = tiers.map(({ inner }) => inner - 0.015);
+  for (let bay = 0; bay < HEMICYCLE_BAYS; bay += 1) {
+    parts.push(
+      onFacet(box(0.28, 0.48, 0.03), 'trim', 0.48, shops + 0.01, bay, 0.03),
+      onFacet(box(0.2, 0.4, 0.05), 'body', 0.4, shops, bay, 0.06, OPENING),
+      onFacet(box(0.17, 0.3, 0.05), 'body', 0.3, windows, bay, 0.82, OPENING),
+      onFacet(box(0.27, 0.05, 0.06), 'trim', 0.05, windows, bay, 1.15),
+      onFacet(box(0.12, 0.13, 0.05), 'body', 0.13, upper, bay, 1.55, OPENING)
+    );
+    if (bay % 2 === 0) {
+      parts.push(onFacet(cone(0.15, 0.09, 4).scale(1, 1, 0.25), 'trim', 0.09, windows, bay, 1.2));
+    }
+  }
+  // The Great Hall behind the tiers, its windows showing above them.
+  parts.push(
+    standing(box(1.9, 2.3, 0.42), 'body', 2.3, -1.45, 0, -1.04),
+    standing(box(2.0, 0.07, 0.5), 'trim', 0.07, -1.45, 2.3, -1.04)
+  );
+  [-2.15, -1.8, -1.45, -1.1, -0.75].forEach((x) => {
+    parts.push(standing(box(0.16, 0.16, 0.04), 'body', 0.16, x, 2.02, -0.82, undefined, OPENING));
+  });
+  // The Torre delle Milizie: a tall brick shaft, a narrower upper stage and
+  // a battlemented top.
+  const tower = { x: 1.25, z: -0.84 };
+  parts.push(
+    standing(box(0.84, 2.45, 0.84), 'body', 2.45, tower.x, 0, tower.z),
+    standing(box(0.9, 0.07, 0.9), 'trim', 0.07, tower.x, 2.45, tower.z),
+    standing(box(0.64, 0.64, 0.64), 'body', 0.64, tower.x, 2.52, tower.z),
+    standing(box(0.7, 0.06, 0.7), 'trim', 0.06, tower.x, 3.16, tower.z)
+  );
+  [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(([dx, dz]) => {
+    parts.push(standing(box(0.14, 0.12, 0.14), 'body', 0.12, tower.x + dx * 0.27, 3.22, tower.z + dz * 0.27));
+  });
+  // Slit windows on the camera's face of each stage.
+  [[-0.17, 2.05, 0.84], [0.17, 2.05, 0.84], [-0.13, 2.72, 0.64], [0.13, 2.72, 0.64]]
+    .forEach(([dx, y, size]) => {
+      const z = tower.z + size / 2;
+      parts.push(standing(box(0.1, 0.22, 0.04), 'body', 0.22, tower.x + dx, y, z, undefined, OPENING));
+    });
   return parts;
 }
 
@@ -163,7 +253,7 @@ function parliamentParts(): LandmarkPart[] {
 }
 
 export const CITY_LANDMARK_PARTS: Record<CityLandmarkKind, () => LandmarkPart[]> = {
-  vittoriano: vittorianoParts,
+  trajansMarket: trajansMarketParts,
   sagradaFamilia: sagradaFamiliaParts,
   parliament: parliamentParts,
 };

@@ -84,7 +84,7 @@ describe('arena map catalog', () => {
 
   it('never makes a city a stage, and gives every city no monsters, an OSM credit and its skyline', () => {
     const skyline = {
-      rome: 'vittoriano', barcelona: 'sagradaFamilia', budapest: 'parliament', romeControl: 'vittoriano',
+      rome: 'trajansMarket', barcelona: 'sagradaFamilia', budapest: 'parliament', romeControl: 'trajansMarket',
     };
     CITY_IDS.forEach((id) => {
       const entry = getArenaMap(id)!;

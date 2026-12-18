@@ -19,6 +19,7 @@ import {
   OPEN_SKY_MARGIN, SIDE_DEPTH_SHARE, StagePropInstance, placeStageProps, propKeepOut,
 } from '../landmarkPlacement';
 import { PROP_BASE_Y, stagePropLayers } from '../StageLandmarks';
+import { buildLandmarkGeometry } from '../landmarkGeometry';
 
 // The city looks' skylines on the 35x35 arena board, held to the rules the
 // villages' skylines meet (landmarkPlacement.test.ts).
@@ -172,5 +173,42 @@ describe.each(CITY_IDS)('the %s skyline', (id) => {
         });
       });
     });
+  });
+});
+
+const famousGeometry = (id: CityLookId) => {
+  const look = getLook(id);
+  const hero = look.landmarks.find((set) => set.anchor)!;
+  return buildLandmarkGeometry(hero.kind, {
+    body: hero.body, trim: hero.trim, accent: look.accent, pad: look.palette.groundA,
+  });
+};
+
+describe('the city skylines\' famous places', () => {
+  it.each(CITY_IDS)('%s: draws its famous place in a few hundred triangles', (id) => {
+    // One merged draw each; the city's whole scenery budget is 50,000 over a village.
+    expect(famousGeometry(id).getAttribute('position').count / 3).toBeLessThanOrEqual(1500);
+  });
+
+  it('stands Rome\'s Trajan\'s Market with its hollow toward the spawns and its tower on top', () => {
+    expect(getLook('rome').landmarks.find((set) => set.anchor)?.kind).toBe('trajansMarket');
+    const position = famousGeometry('rome').getAttribute('position');
+    let top = { y: -Infinity, x: 0, z: 0 };
+    let ends = -Infinity;
+    let middle = -Infinity;
+    for (let index = 0; index < position.count; index += 1) {
+      const [x, y, z] = [position.getX(index), position.getY(index), position.getZ(index)];
+      if (y > top.y) top = { y, x, z };
+      // The hemicycle's ground tier: its ends come nearer the camera than its middle.
+      if (y < 0.7) {
+        if (Math.abs(x) > 2) ends = Math.max(ends, z);
+        if (Math.abs(x) < 0.3) middle = Math.max(middle, z);
+      }
+    }
+    expect(ends).toBeGreaterThan(middle + 0.8);
+    // The Torre delle Milizie: the highest point, off centre and behind.
+    expect(top.y).toBeGreaterThan(3);
+    expect(top.x).toBeGreaterThan(0.5);
+    expect(top.z).toBeLessThan(-0.4);
   });
 });
