@@ -91,11 +91,11 @@ export const SetupGrid = styled(Box)({
 
 export const ExperienceGrid = styled(Box)({
   display: 'grid',
-  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+  gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
   gap: space[100],
-  [NARROW]: { gridTemplateColumns: '1fr' },
-  // Phones: three compact tiles in a row, so Create room stays on screen.
-  [PHONE]: { gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: space[75] },
+  [NARROW]: { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' },
+  // Phones: four compact tiles in a row, so Create room stays on screen.
+  [PHONE]: { gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: space[75] },
 });
 
 // A big choice tile: an icon, then its name over one line of help. On
