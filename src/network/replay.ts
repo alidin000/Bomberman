@@ -36,7 +36,12 @@ import { GameEngineState } from '../engine/types';
 // state (bomb-1, bomb-2, ...), not from counters every room in the process
 // shared; they keep counting through a match's rounds. SIMULATION_VERSION
 // follows.
-export const REPLAY_VERSION = 11;
+// v12: arena rules (config.modifiers): volatile crates that light themselves
+// and powder crates that burst when broken, both marked from the round's
+// seed; the daily challenge mode (config.challenge): the day's enemies, a
+// bomb limit, its own clock and end, no sudden death, and a restart keeps
+// the day's seed. SIMULATION_VERSION follows.
+export const REPLAY_VERSION = 12;
 
 export interface ReplayFrame {
   tick: number;

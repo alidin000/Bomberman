@@ -11,7 +11,6 @@ import {
 import {
   burnInLingeringFlames,
   detonatePlayerBombs,
-  placeBomb,
   placeTeleportMarker,
   placeUltimateBomb,
   tickBombs,
@@ -37,6 +36,8 @@ import {
   withVillageCarryOver,
 } from './villageSquare';
 import { BOSS_INTRO_MS, BOSS_INTRO_SKIP_LOCK_MS } from './constants';
+import { tickArenaRules } from './arenaModifiers';
+import { isChallengeConfig, placeBombWithinLimit, settleChallenge } from './challenge';
 
 function getWinnerName(state: GameEngineState, winnerId: string): string {
   return state.players.find((player) => player.id === winnerId)?.name ?? winnerId;
@@ -114,6 +115,7 @@ function advanceCampaignState(
 function checkRoundEnd(state: GameEngineState): GameEngineState {
   if (state.roundProcessed || state.phase !== 'playing') return state;
   if (isTrainingConfig(state.config)) return checkTrainingRoundEnd(state);
+  if (isChallengeConfig(state.config)) return settleChallenge(state);
 
   if (state.campaign?.missionResult === 'failed') {
     return {
@@ -240,6 +242,7 @@ function processTick(state: GameEngineState, deltaMs: number): GameEngineState {
   next = tickPickupMessages(next, deltaMs);
   next = tickBombs(next, deltaMs);
   next = tickExplosions(next, deltaMs);
+  next = tickArenaRules(next);
   next = advanceCampaignState(next, deltaMs);
   next = tickCampaignRespawns(next, deltaMs);
   next = tickBossEncounter(next, deltaMs);
@@ -274,6 +277,8 @@ function isPlayerInDanger(state: GameEngineState, playerId: string): boolean {
 // consumables were spent on the attempt that just ended, like the embers
 // spent at the village stall.
 function withFreshMatchSeed(state: GameEngineState): GameEngineState['config'] {
+  // Every attempt at the daily challenge is the day's own match.
+  if (isChallengeConfig(state.config)) return state.config;
   return withoutConsumables(withVillageCarryOver(
     { ...state.config, seed: deriveMatchSeed(state.rngSeed) },
     state.campaign
@@ -312,7 +317,9 @@ function reduceAction(
     case 'DROP_BOMB':
       // In the village square this key talks instead: placeBomb refuses there.
       if (!isRoundLive(state)) return state;
-      return withUpdatedFogOfWar(advanceCampaignState(placeBomb(state, action.playerId)));
+      return withUpdatedFogOfWar(advanceCampaignState(
+        placeBombWithinLimit(state, action.playerId)
+      ));
 
     case 'DETONATE_BOMBS':
       if (!isRoundLive(state)) return state;
