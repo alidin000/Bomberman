@@ -432,6 +432,8 @@ describe('online room server', () => {
         totalRounds: 1,
         selectedMap: 'hiddenSand',
         stageId: 'hiddenSand',
+        // Each seat has its own screen: no shared-screen tether.
+        sharedScreen: false,
       });
       const snapshot = await host.next('snapshot');
       expect(snapshot.type === 'snapshot' && snapshot.state?.campaign?.stageId)

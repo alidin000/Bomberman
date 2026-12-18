@@ -36,7 +36,10 @@ import { GameEngineState } from '../engine/types';
 // state (bomb-1, bomb-2, ...), not from counters every room in the process
 // shared; they keep counting through a match's rounds. SIMULATION_VERSION
 // follows.
-export const REPLAY_VERSION = 11;
+// v12: a match whose config says `sharedScreen: false` (every online room)
+// no longer keeps players within one shared screen of each other.
+// SIMULATION_VERSION follows.
+export const REPLAY_VERSION = 12;
 
 export interface ReplayFrame {
   tick: number;

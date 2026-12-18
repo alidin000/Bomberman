@@ -249,7 +249,7 @@ export function groupShift(
   return low;
 }
 
-function groupFits(
+export function groupFits(
   scale: number,
   halfWidth: number,
   halfDepth: number,
@@ -305,4 +305,117 @@ export function maxFramingFor(aspect: number, insets: ScreenInsets): number {
     FAR_FRAMING
   );
   return Math.max(MAX_FRAMING, widest);
+}
+
+/** The cells a framed group spans, from its left/top player to its right/bottom one. */
+export type GroupBounds = { minX: number; maxX: number; minY: number; maxY: number };
+
+/** Where the camera aims (x across, z down the map, in cells or world units) and its zoom. */
+export type CameraAim = { x: number; z: number; scale: number };
+
+/** Every player in `group`, with FRAME_MARGIN round them, is clear of the HUD bands. */
+export function marginInView(
+  aim: CameraAim,
+  group: GroupBounds,
+  aspect: number,
+  insets: ScreenInsets
+): boolean {
+  const { scale } = aim;
+  const topDz = group.minY - aim.z - FRAME_MARGIN.top;
+  const bottomDz = group.maxY - aim.z + FRAME_MARGIN.bottom;
+  const left = group.minX - aim.x - FRAME_MARGIN.side;
+  const right = group.maxX - aim.x + FRAME_MARGIN.side;
+  const slack = 1e-4;
+  return screenY(scale, topDz, FRAME_MARGIN.head) >= insets.top - slack
+    && screenY(scale, bottomDz, 0) <= 1 - insets.bottom + slack
+    && screenX(scale, left, bottomDz, 0, aspect) >= insets.side - slack
+    && screenX(scale, left, topDz, FRAME_MARGIN.head, aspect) >= insets.side - slack
+    && screenX(scale, right, bottomDz, 0, aspect) <= 1 - insets.side + slack
+    && screenX(scale, right, topDz, FRAME_MARGIN.head, aspect) <= 1 - insets.side + slack;
+}
+
+/**
+ * The camera eases toward its target, so players running apart at full
+ * speed outrun it by about speed / follow rate: 0.6-1.1 cells, most of
+ * FRAME_MARGIN, and on phones enough to slide a character under the HUD or
+ * the touch controls. This keeps every player in `group` and their margin
+ * on screen every frame. It zooms the eased `pose` out as far as needed, up
+ * to `maxFraming`; only when even that is not enough does it move the aim
+ * toward `target` (which fits at its own zoom), as little as needed. A
+ * group wider than this screen can ever show is centred at `maxFraming`.
+ */
+export function keepInView(
+  pose: CameraAim,
+  target: CameraAim,
+  group: GroupBounds,
+  aspect: number,
+  insets: ScreenInsets,
+  maxFraming: number
+): CameraAim {
+  const fits = (aim: CameraAim) => marginInView(aim, group, aspect, insets);
+  if (fits(pose)) return pose;
+  const widest = Math.max(pose.scale, maxFraming);
+  let low = 0;
+  let high = 1;
+  if (fits({ ...pose, scale: widest })) {
+    low = pose.scale;
+    high = widest;
+    for (let step = 0; step < 20; step += 1) {
+      const mid = (low + high) / 2;
+      if (fits({ ...pose, scale: mid })) high = mid;
+      else low = mid;
+    }
+    return { ...pose, scale: high };
+  }
+  const toward = (t: number): CameraAim => ({
+    x: pose.x + (target.x - pose.x) * t,
+    z: pose.z + (target.z - pose.z) * t,
+    scale: widest,
+  });
+  if (!fits(toward(1))) return toward(1);
+  for (let step = 0; step < 20; step += 1) {
+    const mid = (low + high) / 2;
+    if (fits(toward(mid))) high = mid;
+    else low = mid;
+  }
+  return toward(high);
+}
+
+/** A player as the camera sees them: where they are drawn, and whether they are in play. */
+export type FramedPlayer = { x: number; y: number; alive: boolean };
+
+export function groupBounds(players: readonly FramedPlayer[]): GroupBounds {
+  const bounds = {
+    minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity,
+  };
+  players.forEach((player) => {
+    bounds.minX = Math.min(bounds.minX, player.x);
+    bounds.maxX = Math.max(bounds.maxX, player.x);
+    bounds.minY = Math.min(bounds.minY, player.y);
+    bounds.maxY = Math.max(bounds.maxY, player.y);
+  });
+  return bounds;
+}
+
+/**
+ * Who the camera frames. On a shared screen (`ownSeat` null): every player
+ * still in play, or everyone once nobody is. Online each browser has its own
+ * screen and the engine no longer keeps players together, so it follows its
+ * own seat; while that player is down it watches the others if `fits` says
+ * this screen can hold them, else the one nearest to where it fell.
+ */
+export function framedPlayers<T extends FramedPlayer>(
+  players: readonly T[],
+  ownSeat: number | null,
+  fits: (group: readonly T[]) => boolean
+): readonly T[] {
+  const inPlay = players.filter((player) => player.alive);
+  const own = ownSeat === null ? undefined : players[ownSeat];
+  if (!own) return inPlay.length > 0 ? inPlay : players;
+  if (own.alive || inPlay.length === 0) return [own];
+  if (fits(inPlay)) return inPlay;
+  const distance = (player: T) => Math.hypot(player.x - own.x, player.y - own.y);
+  return [inPlay.reduce((nearest, player) => (
+    distance(player) < distance(nearest) ? player : nearest
+  ))];
 }
