@@ -1,5 +1,6 @@
 import React from 'react';
 import { styled } from '@mui/material';
+import { space } from '../../theme/tokens';
 
 // The round trip to the game server, in the match's status bar. The number
 // says it; the dot's colour only repeats it at a glance.
@@ -22,7 +23,7 @@ const DOT_COLOURS: Record<NetworkQualityLevel, string> = {
 const Reading = styled('span')({
   display: 'inline-flex',
   alignItems: 'center',
-  gap: 6,
+  gap: space[50],
   fontVariantNumeric: 'tabular-nums',
   '& > i': {
     width: 8,
