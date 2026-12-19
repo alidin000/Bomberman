@@ -170,7 +170,7 @@ test('an arena room plays a city: the guest sees it, and both open on its overvi
   }
 });
 
-test('two browsers open a boss raid and start together in the beast\'s arena', async ({ browser, page }, testInfo) => {
+test('two browsers open a boss raid on Story, start together in the beast\'s arena, and lose with no reward', async ({ browser, page }, testInfo) => {
   const guestContext = await browser.newContext();
   const guest = await guestContext.newPage();
   const guestProblems: string[] = [];
@@ -184,6 +184,11 @@ test('two browsers open a boss raid and start together in the beast\'s arena', a
     await page.getByRole('button', { name: /Boss Raid/i }).click();
     await page.getByRole('combobox', { name: 'tailed beast' }).click();
     await page.getByRole('option', { name: 'Shukaku · Hidden Sand Village' }).click();
+    // The host picks the raid's difficulty from the campaign's levels.
+    const difficulty = page.getByRole('group', { name: 'raid difficulty' });
+    await expect(difficulty.getByRole('button', { name: 'Normal' })).toHaveAttribute('aria-pressed', 'true');
+    await difficulty.getByRole('button', { name: 'Story' }).click();
+    await expect(page.getByText(/A win pays each player 11 Embers, 38 Embers/)).toBeVisible();
     await page.getByRole('button', { name: 'Create room' }).click();
     const codeElement = page.locator('strong').filter({ hasText: /^[A-HJ-NP-Z2-9]{6}$/ });
     await expect(codeElement).toBeVisible();
@@ -192,9 +197,9 @@ test('two browsers open a boss raid and start together in the beast\'s arena', a
     await guest.goto(new URL(`/online/${roomCode}`, page.url()).toString());
     await guest.getByLabel('display name').fill('Guest');
     await guest.getByRole('button', { name: 'Join room' }).click();
-    // Both lobbies name the beast the room fights.
-    await expect(page.getByText('Boss Raid · Shukaku · Hidden Sand Village')).toBeVisible();
-    await expect(guest.getByText('Boss Raid · Shukaku · Hidden Sand Village')).toBeVisible();
+    // Both lobbies name the beast the room fights, and the host's difficulty.
+    await expect(page.getByText('Boss Raid · Shukaku · Hidden Sand Village · Story')).toBeVisible();
+    await expect(guest.getByText('Boss Raid · Shukaku · Hidden Sand Village · Story')).toBeVisible();
 
     await page.getByRole('button', { name: 'Ready' }).click();
     await guest.getByRole('button', { name: 'Ready' }).click();
@@ -204,9 +209,9 @@ test('two browsers open a boss raid and start together in the beast\'s arena', a
     await expect(page.locator('canvas')).toBeVisible();
 
     // No village first: both seats start facing Shukaku, its health scaled
-    // for two, with the team's shared lives.
+    // for two on Story (940 on Normal), with the team's shared lives.
     await Promise.all([page, guest].map(async (seat) => {
-      await expect(seat.getByLabel('Shukaku boss status')).toContainText('940/940 HP', { timeout: 45_000 });
+      await expect(seat.getByLabel('Shukaku boss status')).toContainText('730/730 HP', { timeout: 45_000 });
       await expect(seat.getByLabel('mission objectives')).toContainText('Shukaku Raid · Lives 3/3');
     }));
     // After the countdown and its entrance, the beast attacks.
@@ -214,6 +219,18 @@ test('two browsers open a boss raid and start together in the beast\'s arena', a
     await expect(guest.getByLabel('Shukaku boss status'))
       .toContainText(/[1-9]\d* danger zones/, { timeout: 30_000 });
     await page.screenshot({ path: testInfo.outputPath('online-raid-host.png') });
+    // Two idle seats spend their three lives in about ten seconds. A lost
+    // raid pays nothing: no reward line, and no Embers in either save. (A won
+    // raid's reward is checked in server/onlineServer.raid.test.ts and
+    // OnlineGameScreen.test.tsx: a browser cannot win without playing.)
+    await Promise.all([page, guest].map(async (seat) => {
+      const result = seat.getByRole('dialog', { name: 'online match result' });
+      await expect(result).toContainText('Every ninja fell.', { timeout: 45_000 });
+      await expect(result.getByRole('button', { name: 'Ready for rematch' })).toBeVisible();
+      await expect(result.getByRole('status', { name: 'raid reward' })).toHaveCount(0);
+      const save = await seat.evaluate(() => localStorage.getItem('shinobiArenaStoryProgress'));
+      expect(save === null ? 0 : JSON.parse(save).currency).toBe(0);
+    }));
     expect(guestProblems).toEqual([]);
   } finally {
     await guestContext.close();
