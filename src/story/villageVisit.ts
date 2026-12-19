@@ -14,6 +14,8 @@ import {
   type VillageVisitConfig,
 } from '../content/villageSquare';
 import { VILLAGE_REQUESTS } from '../content/villageRequests';
+import { isScarfId } from '../content/scarves';
+import { completeFragmentSets } from '../content/characterFragments';
 import {
   ReputationTier,
   nextReputationTier,
@@ -71,22 +73,28 @@ export function getLockedRequests(
   ));
 }
 
-/** The scarves the save can wear: ember from Honored, each claimed village's. */
+/**
+ * The scarves the save can wear: ember from Honored, each claimed village's,
+ * and the One Banner once the war's five fragments are found.
+ */
 export function unlockedScarves(
-  progress: Pick<StoryProgress, 'reputation' | 'claimedSecretSets'>
+  progress: Pick<StoryProgress, 'reputation' | 'claimedSecretSets' | 'foundFragments'>
 ): ScarfId[] {
   const ember = tierAtLeast(getVillageStanding(progress).tier.id, HONORED_COSMETIC_TIER);
+  const banner = completeFragmentSets(progress.foundFragments)
+    .some(({ reward }) => reward.kind === 'scarf' && reward.scarfId === 'oneBanner');
   return [
     ...(ember ? ['ember' as const] : []),
     ...CAMPAIGN_VILLAGES
       .map((village) => village.stageId)
       .filter((stageId) => progress.claimedSecretSets.includes(stageId)),
+    ...(banner ? ['oneBanner' as const] : []),
   ];
 }
 
 /** The scarf the next mission wears: the chosen one, while it is unlocked. */
 export function wornScarf(
-  progress: Pick<StoryProgress, 'reputation' | 'claimedSecretSets' | 'scarf'>
+  progress: Pick<StoryProgress, 'reputation' | 'claimedSecretSets' | 'foundFragments' | 'scarf'>
 ): ScarfId | undefined {
   return progress.scarf && unlockedScarves(progress).includes(progress.scarf)
     ? progress.scarf
@@ -112,16 +120,12 @@ export function buildVillageVisit(stageId: StageId, progress: StoryProgress): Vi
   };
 }
 
-const STAGE_IDS = new Set<string>(CAMPAIGN_VILLAGES.map((village) => village.stageId));
-
 function readRepairStage(value: unknown): RepairStage | undefined {
   return value === 0 || value === 1 || value === 2 || value === 3 ? value : undefined;
 }
 
 function readScarf(value: unknown): ScarfId | undefined {
-  return value === 'ember' || (typeof value === 'string' && STAGE_IDS.has(value))
-    ? value as ScarfId
-    : undefined;
+  return isScarfId(value) ? value : undefined;
 }
 
 /**

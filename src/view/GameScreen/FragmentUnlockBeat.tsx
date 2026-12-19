@@ -1,10 +1,12 @@
-// The moment a shinobi's last character fragment is found mid-mission. It
-// borrows the sealed boss's reward plate (MatchBeatOverlay): who just
+// The moment a village's last character fragment is found mid-mission. It
+// borrows the sealed boss's reward plate (MatchBeatOverlay): what just
 // unlocked and why, for a few seconds where the round's plates sit. The live
 // region is always mounted, so a screen reader hears the unlock as it lands.
 import React, { useEffect } from 'react';
-import { CharacterId, getCampaignVillage, getCharacterDefinition } from '../../content';
-import { getCharacterFragmentSet } from '../../content/characterFragments';
+import { StageId, getCampaignVillage, getCharacterDefinition } from '../../content';
+import {
+  fragmentOwnerText, fragmentRewardName, getFragmentSet,
+} from '../../content/characterFragments';
 import { BeatLayer, RoundOverDetail, RoundOverPlate } from './MatchBeatOverlay.styles';
 import { bottomPlateOffset } from './MatchBeatOverlay';
 import { CaptionLiveRegion } from './GameScreen.styles';
@@ -16,22 +18,29 @@ import { useHudDevice } from '../../input/touchMode';
 export const FRAGMENT_UNLOCK_BEAT_MS = 3200;
 
 /** The plate's two lines: "Itachi unlocked", then where the fragments were. */
-export function fragmentUnlockLines(characterId: CharacterId): { text: string; detail: string } {
-  const { name } = getCharacterDefinition(characterId);
-  const set = getCharacterFragmentSet(characterId);
-  const village = set ? getCampaignVillage(set.stageId).villageName : '';
-  let detail = 'Every character fragment found';
-  if (set) {
-    detail = set.needed === 1
-      ? `Character fragment found in ${village}`
-      : `All ${set.needed} character fragments found in ${village}`;
-  }
-  return { text: `${name} unlocked`, detail };
+export function fragmentUnlockLines(stageId: StageId): { text: string; detail: string } {
+  const set = getFragmentSet(stageId);
+  const village = getCampaignVillage(stageId).villageName;
+  if (!set) return { text: 'Unlocked', detail: `Every character fragment found in ${village}` };
+  // A shinobi's own need no owner; "All 5 of Deidara's fragments" do.
+  const what = set.reward.kind === 'shinobi'
+    ? 'character fragments'
+    : `of ${fragmentOwnerText(set)} fragments`;
+  return {
+    text: `${fragmentRewardName(set)} unlocked`,
+    detail: `All ${set.needed} ${what} found in ${village}`,
+  };
+}
+
+// The plate's colour: the owner's, or the war village's.
+function accentOf(stageId: StageId): string {
+  const owner = getFragmentSet(stageId)?.characterId;
+  return owner ? getCharacterDefinition(owner).secondaryColor : '#f2c14e';
 }
 
 type FragmentUnlockBeatProps = {
-  // The shinobi just unlocked, or null when nothing is showing.
-  characterId: CharacterId | null;
+  // The village whose fragments just gave their reward, or null when nothing is showing.
+  stageId: StageId | null;
   // A round's result covers the arena: no plate, but the time still runs out.
   hidden: boolean;
   hudScale: number;
@@ -40,16 +49,16 @@ type FragmentUnlockBeatProps = {
 
 // Memoised: GameScreen re-renders with its view, this changes once per unlock.
 export const FragmentUnlockBeat = React.memo(({
-  characterId, hidden, hudScale, onDone,
+  stageId, hidden, hudScale, onDone,
 }: FragmentUnlockBeatProps) => {
   const { width, height } = useViewportSize();
   const device = useHudDevice();
   useEffect(() => {
-    if (!characterId) return undefined;
+    if (!stageId) return undefined;
     const timer = window.setTimeout(onDone, FRAGMENT_UNLOCK_BEAT_MS);
     return () => window.clearTimeout(timer);
-  }, [characterId, onDone]);
-  const lines = characterId && !hidden ? fragmentUnlockLines(characterId) : null;
+  }, [stageId, onDone]);
+  const lines = stageId && !hidden ? fragmentUnlockLines(stageId) : null;
   // A campaign's plates sit just above the bottom HUD band, clear of the
   // caption; short screens put them at the top (as MatchBeatOverlay does).
   const insets = hudInsets(hudScale, width, height, device);
@@ -61,9 +70,9 @@ export const FragmentUnlockBeat = React.memo(({
       <CaptionLiveRegion role="status" aria-atomic="true">
         {lines ? `${lines.text}. ${lines.detail}.` : ''}
       </CaptionLiveRegion>
-      {characterId && lines && (
+      {stageId && lines && (
         <BeatLayer style={place}>
-          <RoundOverPlate aria-hidden="true" accent={getCharacterDefinition(characterId).secondaryColor}>
+          <RoundOverPlate aria-hidden="true" accent={accentOf(stageId)}>
             {lines.text}
             <RoundOverDetail>{lines.detail}</RoundOverDetail>
           </RoundOverPlate>

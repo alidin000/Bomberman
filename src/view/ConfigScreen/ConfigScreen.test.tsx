@@ -6,7 +6,10 @@ import {
 } from '@testing-library/react';
 import { BrowserRouter, useNavigate, NavigateFunction } from 'react-router-dom';
 import { ConfigScreen } from './ConfigScreen';
-import { STORY_PROGRESS_KEY, loadStoryProgress } from '../../story/progress';
+import { STORY_PROGRESS_KEY, loadStoryProgress, recordCampaignDiscoveries } from '../../story/progress';
+
+const MIST_ROOMS = ['hiddenMist-archive-fragment', 'hiddenMist-zetsu-burrow'];
+const MIST_MATCH = ['hiddenMist-fragment-mini-boss', 'hiddenMist-fragment-event', 'hiddenMist-fragment-request'];
 
 vi.mock('react-router-dom', async () => {
   const originalModule = await vi.importActual<typeof import('react-router-dom')>('react-router-dom');
@@ -492,17 +495,26 @@ describe('ConfigScreen', () => {
     expect(naruto).toBeDisabled();
     expect(naruto).toHaveTextContent('Clear Hidden Leaf');
     // Or their fragments, sealed in that village.
-    expect(naruto).toHaveTextContent('or 0/1 fragments');
+    expect(naruto).toHaveTextContent('or 0/5 fragments');
     expect(naruto).toHaveAccessibleDescription(
-      'Clear Hidden Leaf, or find its fragments there: 0 of 1 found.'
+      'Clear Hidden Leaf, or find its fragments there: 0 of 5 found.'
     );
   });
 
-  it('opens a shinobi whose fragments were found, with their village not yet cleared', () => {
-    localStorage.setItem(STORY_PROGRESS_KEY, JSON.stringify({
-      ...loadStoryProgress(),
-      discoveredSecrets: ['hiddenMist-archive-fragment'],
-    }));
+  it('keeps a shinobi locked at four fragments, and counts them', () => {
+    recordCampaignDiscoveries('hiddenMist', MIST_ROOMS, MIST_MATCH.slice(0, 2));
+    setup();
+
+    const itachi = screen.getByLabelText('Itachi player 1, locked');
+    expect(itachi).toBeDisabled();
+    expect(itachi).toHaveTextContent('or 4/5 fragments');
+    expect(itachi).toHaveAccessibleDescription(
+      'Clear Hidden Mist, or find its fragments there: 4 of 5 found.'
+    );
+  });
+
+  it('opens a shinobi at their fifth fragment, with their village not yet cleared', () => {
+    recordCampaignDiscoveries('hiddenMist', MIST_ROOMS, MIST_MATCH);
     setup();
 
     const itachi = screen.getByLabelText('Itachi player 1');
@@ -510,7 +522,7 @@ describe('ConfigScreen', () => {
     expect(itachi).not.toHaveTextContent('Locked');
     fireEvent.click(itachi);
     expect(itachi).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByLabelText('Minato player 1, locked')).toHaveTextContent('or 0/1 fragments');
+    expect(screen.getByLabelText('Minato player 1, locked')).toHaveTextContent('or 0/5 fragments');
   });
 
   it('should save configuration and navigate to game screen on play', async () => {

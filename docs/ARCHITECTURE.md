@@ -284,10 +284,12 @@ first cleared, then rebuilt, thriving and festival. Between missions the hub
 - **Village:** the canon villagers, standing, rebuild stage and the board.
 - **Shop:** the shop.
 - **Secrets:** each village's three secrets with a rough location and reward.
-  Finding all three pays Embers and unlocks that village's scarf. A village's
-  archive fragment is its shinobi's character fragment
-  (`content/characterFragments.ts`): finding them all unlocks that shinobi,
-  as clearing the village does.
+  Finding all three pays Embers and unlocks that village's scarf. Each
+  village also seals five character fragments
+  (`content/characterFragments.ts`): its archive room and Zetsu burrow, its
+  mini-boss, its event's defense and its first board request. All five
+  unlock its shinobi, as clearing the village does; the Hideout's unlock
+  Deidara's Sand Guard Charm and the war's the One Banner scarf.
 
 The first deploy to a village, from the hub or the Mission Deck, plays a short
 story scene with portraits. The scene can be skipped and replayed from the

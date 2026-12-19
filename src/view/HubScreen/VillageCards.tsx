@@ -89,7 +89,7 @@ export const ScarfPicker = ({ progress, onChoose, onLocked }: ScarfPickerProps) 
       <h4 id="hub-scarf-heading">{`Scarf · ${scarfName(worn)}`}</h4>
       <p>
         Worn in every mission. Honored standing gives the ember scarf; each village gives its
-        own for its three secrets.
+        own for its three secrets, and the war&apos;s five fragments weave the One Banner.
       </p>
       <ScarfGrid role="group" aria-label="scarf" data-roving-group>
         {options.map((option) => {

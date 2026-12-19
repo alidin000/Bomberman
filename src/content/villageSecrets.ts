@@ -10,8 +10,7 @@ import { getCharacterPowerTheme } from './characterPowerups';
 import { getHubLoreEntries } from './hubLore';
 import type { HubLoreEntry, HubLoreKind } from './hubLore';
 import { getEnemyArchetypeDefinition } from './enemies';
-import { getCharacterDefinition } from './characters';
-import { fragmentSetOf } from './characterFragments';
+import { fragmentOwnerText, fragmentRewardText, fragmentSetOf } from './characterFragments';
 
 export type VillageSecretKind = HubLoreKind;
 
@@ -117,21 +116,23 @@ export function secretWhere(stageId: StageId, x: number, y: number): string {
   return side;
 }
 
+// "one of Itachi's five: find them all to unlock Itachi" (characterFragments.ts).
+function fragmentLine(area: CampaignHiddenAreaDefinition): string | null {
+  const set = fragmentSetOf(area.id);
+  return set
+    ? `one of ${fragmentOwnerText(set)} ${set.needed}: find them all to ${fragmentRewardText(set)}`
+    : null;
+}
+
 function gives(area: CampaignHiddenAreaDefinition): string {
+  const fragment = fragmentLine(area);
   if (area.enemyArchetype) {
-    return `An elite ${getEnemyArchetypeDefinition(area.enemyArchetype).label} ambush waits inside. Beat it for the room.`;
+    const ambush = `An elite ${getEnemyArchetypeDefinition(area.enemyArchetype).label} ambush waits inside. Beat it for the room.`;
+    return fragment ? `${ambush} Finding it is also a Character Fragment, ${fragment}.` : ambush;
   }
   if (area.rewardPowerUp === 'CharacterFragment') {
-    // A village's own fragments unlock its shinobi (characterFragments.ts).
-    const set = fragmentSetOf(area.id);
-    if (!set) {
-      return 'A Character Fragment: fills your ultimate at once, and pays extra Embers the first time.';
-    }
-    const { name } = getCharacterDefinition(set.characterId);
-    const unlocks = set.needed === 1
-      ? `finding it unlocks ${name}`
-      : `one of ${set.needed}: find them all to unlock ${name}`;
-    return `A Character Fragment of ${name}: ${unlocks}. It also fills your ultimate at once, and pays extra Embers the first time.`;
+    const line = fragment ? `A Character Fragment, ${fragment}.` : 'A Character Fragment.';
+    return `${line} It also fills your ultimate at once, and pays extra Embers the first time.`;
   }
   if (area.rewardPowerUp) {
     const theme = getCharacterPowerTheme(undefined, area.rewardPowerUp);

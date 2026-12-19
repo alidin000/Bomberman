@@ -9,7 +9,7 @@ import { createInitialState } from '../../engine/initialState';
 import { parseMapRows } from '../../engine/mapLoader';
 import { defaultMap } from '../../constants/contants';
 import { GameEngineState } from '../../engine/types';
-import { loadStoryProgress } from '../../story/progress';
+import { loadStoryProgress, recordCampaignDiscoveries } from '../../story/progress';
 import { FRAGMENT_UNLOCK_BEAT_MS } from './FragmentUnlockBeat';
 
 vi.mock('./GameScene3D', () => ({
@@ -53,17 +53,32 @@ const screenTree = () => (
   </MemoryRouter>
 );
 
-// The mission in play, with these secrets found so far.
-function found(secrets: string[]): GameEngineState {
+// The mission in play: these secrets found, and these objectives complete.
+function found(secrets: string[], complete: string[] = []): GameEngineState {
   return {
     ...mission,
     roundStartTicksRemaining: 0,
-    tick: mission.tick + secrets.length + 1,
-    campaign: { ...mission.campaign!, discoveredSecrets: secrets },
+    tick: mission.tick + secrets.length + complete.length + 1,
+    campaign: {
+      ...mission.campaign!,
+      discoveredSecrets: secrets,
+      objectives: mission.campaign!.objectives.map((objective) => (
+        complete.includes(objective.kind) ? { ...objective, status: 'complete' as const } : objective
+      )),
+    },
   };
 }
 
-describe('GameScreen: a shinobi\'s last fragment found mid-mission', () => {
+// Four of Itachi's five, found on earlier attempts.
+function savedFour(): void {
+  recordCampaignDiscoveries(
+    'hiddenMist',
+    ['hiddenMist-archive-fragment', 'hiddenMist-zetsu-burrow'],
+    ['hiddenMist-fragment-event', 'hiddenMist-fragment-request']
+  );
+}
+
+describe('GameScreen: a village\'s last fragment found mid-mission', () => {
   beforeEach(() => {
     localStorage.clear();
     localStorage.setItem('shinobiControlsGuideSeen', 'true');
@@ -75,18 +90,20 @@ describe('GameScreen: a shinobi\'s last fragment found mid-mission', () => {
     vi.useRealTimers();
   });
 
-  it('unlocks them at once and shows their plate for a few seconds', () => {
+  it('unlocks the shinobi at the fifth, the mini-boss, and shows their plate for a few seconds', () => {
+    savedFour();
     const { rerender } = render(screenTree());
     expect(screen.queryByText('Itachi unlocked')).not.toBeInTheDocument();
 
-    currentState = found(['hiddenMist-archive-fragment']);
+    currentState = found([], ['miniBoss']);
     rerender(screenTree());
 
     expect(loadStoryProgress().unlockedCharacters).toContain('itachi');
+    expect(loadStoryProgress().foundFragments).toContain('hiddenMist-fragment-mini-boss');
     expect(screen.getByText('Itachi unlocked')).toBeInTheDocument();
-    expect(screen.getByText('Character fragment found in Hidden Mist')).toBeInTheDocument();
+    expect(screen.getByText('All 5 character fragments found in Hidden Mist')).toBeInTheDocument();
     expect(screen.getAllByRole('status').map((node) => node.textContent))
-      .toContain('Itachi unlocked. Character fragment found in Hidden Mist.');
+      .toContain('Itachi unlocked. All 5 character fragments found in Hidden Mist.');
 
     act(() => {
       vi.advanceTimersByTime(FRAGMENT_UNLOCK_BEAT_MS);
@@ -94,13 +111,15 @@ describe('GameScreen: a shinobi\'s last fragment found mid-mission', () => {
     expect(screen.queryByText('Itachi unlocked')).not.toBeInTheDocument();
   });
 
-  it('shows nothing for a secret that unlocks no one', () => {
+  it('saves a fragment short of five with no plate, and shows nothing for other secrets', () => {
     const { rerender } = render(screenTree());
-    currentState = found(['hiddenMist-scroll-cache']);
+    currentState = found(['hiddenMist-scroll-cache', 'hiddenMist-archive-fragment'], ['defense']);
     rerender(screenTree());
 
-    expect(loadStoryProgress().discoveredSecrets).toEqual(['hiddenMist-scroll-cache']);
-    expect(loadStoryProgress().unlockedCharacters).toEqual(['deidara']);
+    const progress = loadStoryProgress();
+    expect(progress.discoveredSecrets).toEqual(['hiddenMist-scroll-cache', 'hiddenMist-archive-fragment']);
+    expect(progress.foundFragments).toEqual(['hiddenMist-archive-fragment', 'hiddenMist-fragment-event']);
+    expect(progress.unlockedCharacters).toEqual(['deidara']);
     expect(screen.queryByText(/unlocked$/)).not.toBeInTheDocument();
   });
 });

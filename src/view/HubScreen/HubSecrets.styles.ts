@@ -367,7 +367,8 @@ export const UnlockNotice = styled.section`
   }
 `;
 
-// One shinobi per row in the fragment roster: name, count, then status.
+// One village per row in the fragment roster: whose, count, status, then
+// the fragments still to find on a line of their own.
 export const FragmentRoster = styled.ul`
   display: grid;
   gap: 4px;
@@ -386,5 +387,10 @@ export const FragmentRoster = styled.ul`
   & strong {
     color: var(--anime-ink);
     font-weight: 600;
+  }
+
+  & small {
+    flex-basis: 100%;
+    font-size: inherit;
   }
 `;

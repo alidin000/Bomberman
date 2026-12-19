@@ -946,7 +946,7 @@ export const ConfigScreen = () => {
                       const unlockedBy = UNLOCKED_BY.get(character.id);
                       // A locked shinobi also unlocks by their fragments.
                       const fragments = locked
-                        ? characterFragmentProgress(character.id, storyProgress.discoveredSecrets)
+                        ? characterFragmentProgress(character.id, storyProgress.foundFragments)
                         : null;
                       const lockId = `shinobi-lock-${character.id}`;
                       // The badge's lines, as one sentence for a screen reader.

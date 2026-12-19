@@ -43,7 +43,7 @@ import {
   GameConfig, GameEngineState, loadMapFromStorage, parseMapRows,
 } from '../../engine';
 import {
-  CharacterId, DEFAULT_CHARACTER_ID, DEFAULT_STAGE_ID, GameMode, StageId, getCharacterDefinition,
+  DEFAULT_CHARACTER_ID, DEFAULT_STAGE_ID, GameMode, StageId, getCharacterDefinition,
 } from '../../content';
 import {
   ArenaMapEntry, arenaMapForConfig, arenaMapRows, getArenaMap, isArenaMode,
@@ -530,12 +530,16 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
   ), [hubReturn, navigate]);
 
   const { discoveries } = view;
-  // A shinobi's last fragment unlocks them at once: their plate shows.
-  const [fragmentUnlock, setFragmentUnlock] = useState<CharacterId | null>(null);
+  // A village's last fragment gives its reward at once: its plate shows.
+  const [fragmentUnlock, setFragmentUnlock] = useState<StageId | null>(null);
   const endFragmentUnlock = useCallback(() => setFragmentUnlock(null), []);
   useEffect(() => {
-    if (discoveries && discoveries.secrets.length > 0) {
-      const { unlocked } = recordCampaignDiscoveries(discoveries.stageId, [...discoveries.secrets]);
+    if (discoveries && (discoveries.secrets.length > 0 || discoveries.fragments.length > 0)) {
+      const { unlocked } = recordCampaignDiscoveries(
+        discoveries.stageId,
+        discoveries.secrets,
+        discoveries.fragments
+      );
       if (unlocked.length > 0) setFragmentUnlock(unlocked[0]);
     }
   }, [discoveries]);
@@ -901,7 +905,7 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
       {bossIntro && !isPaused && <BossTitleCard store={store} hudScale={preferences.hudScale} />}
       {view.campaign && (
         <FragmentUnlockBeat
-          characterId={fragmentUnlock}
+          stageId={fragmentUnlock}
           hidden={dialogOpen}
           hudScale={preferences.hudScale}
           onDone={endFragmentUnlock}
