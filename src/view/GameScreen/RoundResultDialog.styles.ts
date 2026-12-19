@@ -302,7 +302,8 @@ export const ResultIntel = styled.div`
 
 // The one main action leads at full width; the rest pair up beneath it, so
 // a finished match's five choices fit a laptop screen without scrolling. A
-// last button left on its own takes the whole row.
+// last button left on its own takes the whole row. Phones keep one column:
+// half a row there would break "Copy replay link" over two lines.
 export const ResultActions = styled.div`
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -325,7 +326,7 @@ export const ResultActions = styled.div`
     clip-path: inset(50%);
   }
 
-  @media (max-width: 359px) {
+  @media (max-width: 599px) {
     grid-template-columns: minmax(0, 1fr);
   }
 `;
