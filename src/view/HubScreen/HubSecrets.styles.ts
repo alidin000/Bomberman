@@ -282,6 +282,11 @@ export const ScarfButton = styled.button`
   cursor: pointer;
   transition: ${transition(['transform'], ['background-color', 'border-color', 'box-shadow', 'color'])};
 
+  /* A thumb needs 44 px (Apple's minimum touch target). */
+  html[data-touch="on"] & {
+    min-height: 44px;
+  }
+
   &:hover {
     background: color-mix(in srgb, var(--anime-orange) 16%, var(--anime-paper-light));
     border-color: var(--anime-ink);
