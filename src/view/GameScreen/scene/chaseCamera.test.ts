@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { Direction, GameConfig } from '../../../engine/types';
 import {
-  CHASE, ChaseFrame, ChaseView, LAZY, chaseKeysForward, chasePose, chaseRigFor, chasedSeat,
-  lazyHeading, sightHeightBehind, startChaseView, startHeading, stepChaseView,
+  CHASE, CHASE_PIVOT_Y, ChaseFrame, ChaseView, LAZY, chaseKeysForward, chasePose, chaseRigFor,
+  chasedSeat, lazyHeading, sightHeightBehind, startChaseView, startHeading, stepChaseView,
 } from './chaseCamera';
 import {
   FOG_NEAR_PAD, KEY_LIGHT_POSITION, ShadowBox, farCornerViewDepth, farEdgeViewDepth, groundAim,
@@ -158,6 +158,44 @@ describe('the chase camera rig', () => {
     expect(eye[0]).toBeCloseTo(2 - CHASE.back);
     expect(eye[2]).toBeCloseTo(3);
     expect(aim[0]).toBeCloseTo(2 + CHASE.ahead);
+  });
+
+  describe('at the board\'s edge', () => {
+    // A 15 x 13 board's slab (world units); the fighter on the first row,
+    // looking down the board, with the border row and the trees behind them.
+    const bounds = {
+      minX: -7.55, maxX: 7.55, minZ: -5.05, maxZ: 7.55,
+    };
+    const [x, z] = [-6, -3.5];
+    /** The angle between where the camera looks and the fighter's chest. */
+    const chestOffAxis = ({ eye, aim }: { eye: number[]; aim: number[] }) => {
+      const view = new THREE.Vector3(aim[0] - eye[0], aim[1] - eye[1], aim[2] - eye[2]);
+      const chest = new THREE.Vector3(x - eye[0], CHASE_PIVOT_Y - eye[1], z - eye[2]);
+      return view.angleTo(chest);
+    };
+
+    it('keeps the eye over the board at full height, and the fighter where it was on screen', () => {
+      [16 / 9, 0.45].forEach((aspect) => {
+        const rig = chaseRigFor(aspect);
+        const full = chasePose(x, z, Math.PI, rig);
+        const kept = chasePose(x, z, Math.PI, rig, bounds);
+        // The full boom hung the eye past the slab, over the scenery round it.
+        expect(full.eye[2]).toBeLessThan(bounds.minZ);
+        expect(kept.eye[2]).toBeCloseTo(bounds.minZ);
+        expect(kept.eye[1]).toBe(rig.height);
+        expect(chestOffAxis(kept)).toBeCloseTo(chestOffAxis(full), 6);
+        // Looking over the border row: a cell behind the fighter, the line
+        // to the chest is well above the full boom's.
+        const over = (pose: { eye: number[] }) => CHASE_PIVOT_Y
+          + ((pose.eye[1] - CHASE_PIVOT_Y) * 1) / (z - pose.eye[2]);
+        expect(over(kept)).toBeGreaterThan(over(full) + 0.8);
+      });
+    });
+
+    it('leaves the boom whole away from the edge', () => {
+      expect(chasePose(0, 2, Math.PI, chaseRigFor(16 / 9), bounds))
+        .toEqual(chasePose(0, 2, Math.PI, chaseRigFor(16 / 9)));
+    });
   });
 
   it('sees the fighter over a wall right behind them, on wide and tall screens', () => {

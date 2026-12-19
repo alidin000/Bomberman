@@ -248,18 +248,58 @@ export type ChasePose = {
   aim: [number, number, number];
 };
 
-/** The camera for a fighter at world (x, z), looking along `yaw`. */
+/** The ground rectangle (world units) the chase camera's eye stays over: the board's slab. */
+export type ChaseBounds = { minX: number; maxX: number; minZ: number; maxZ: number };
+
+/** The fighter's chest: a shortened boom keeps it where it was on screen. */
+export const CHASE_PIVOT_Y = 0.6;
+/** The boom never shortens below this share of its length. */
+export const CHASE_MIN_BOOM = 0.3;
+
+/**
+ * The share of the boom that keeps the eye over `bounds` (1 when it is
+ * already over them), for a fighter at (x, z) and a boom reaching (dx, dz)
+ * behind them on the ground.
+ */
+function boomInside(x: number, z: number, dx: number, dz: number, bounds: ChaseBounds): number {
+  let share = 1;
+  if (x + dx < bounds.minX) share = Math.min(share, (bounds.minX - x) / dx);
+  if (x + dx > bounds.maxX) share = Math.min(share, (bounds.maxX - x) / dx);
+  if (z + dz < bounds.minZ) share = Math.min(share, (bounds.minZ - z) / dz);
+  if (z + dz > bounds.maxZ) share = Math.min(share, (bounds.maxZ - z) / dz);
+  return Math.max(CHASE_MIN_BOOM, share);
+}
+
+/**
+ * The camera for a fighter at world (x, z), looking along `yaw`. With
+ * `bounds`, the eye stays over the board. Near its edge the full boom hung
+ * the eye over the trees and houses round the board (and the tall border
+ * row itself), which stood between it and the fighter at most round
+ * starts. There the boom shortens and the eye keeps its height, so it looks
+ * down over that border, and the view tips down by as much as the line to
+ * the fighter's chest steepened: the fighter keeps its place on screen.
+ * Nothing is lowered or hidden.
+ */
 export function chasePose(
   x: number,
   z: number,
   yaw: number,
-  rig: ChaseRig = chaseRigFor(16 / 9)
+  rig: ChaseRig = chaseRigFor(16 / 9),
+  bounds?: ChaseBounds
 ): ChasePose {
   const forwardX = Math.sin(yaw);
   const forwardZ = -Math.cos(yaw);
+  const share = bounds ? boomInside(x, z, -forwardX * rig.back, -forwardZ * rig.back, bounds) : 1;
+  const back = rig.back * share;
+  // How far below the view's centre the chest sits with the full boom.
+  const chestBelow = Math.atan2(rig.height - CHASE_PIVOT_Y, rig.back)
+    - Math.atan2(rig.height - CHASE.aimY, rig.back + CHASE.ahead);
+  const pitch = Math.atan2(rig.height - CHASE_PIVOT_Y, back) - chestBelow;
+  // From the eye to the aim, along the ground (back + ahead for the full boom).
+  const reach = (rig.height - CHASE.aimY) / Math.tan(pitch);
   return {
-    eye: [x - forwardX * rig.back, rig.height, z - forwardZ * rig.back],
-    aim: [x + forwardX * CHASE.ahead, CHASE.aimY, z + forwardZ * CHASE.ahead],
+    eye: [x - forwardX * back, rig.height, z - forwardZ * back],
+    aim: [x + forwardX * (reach - back), CHASE.aimY, z + forwardZ * (reach - back)],
   };
 }
 

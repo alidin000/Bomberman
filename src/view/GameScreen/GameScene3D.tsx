@@ -66,8 +66,8 @@ import {
 } from './scene/cameraFraming';
 import { probeCamera } from './scene/cameraProbe';
 import {
-  CHASE, ChasePose, ChaseView, chaseKeysForward, chasePose, chaseRigFor, chaseSight, chasedSeat,
-  startChaseView, stepChaseView,
+  CHASE, ChaseBounds, ChasePose, ChaseView, chaseKeysForward, chasePose, chaseRigFor, chaseSight,
+  chasedSeat, startChaseView, stepChaseView,
 } from './scene/chaseCamera';
 import { getChaseSteering, setChaseSteering } from '../../input/chaseSteering';
 import { getVisibleAbilityWarnings } from './scene/abilityWarnings';
@@ -2477,6 +2477,14 @@ function CameraRig({
     const insets = overviewInsets(frame.insets, size.height, device.safe.bottom);
     return boardOverview(boardWidth, boardHeight, frame.aspect, insets);
   }, [boardHeight, boardWidth, device, frame, overview, size.height]);
+  // The ground the chase camera's eye stays over: the board's slab.
+  const chaseBounds = useMemo<ChaseBounds>(() => {
+    const [minX, , minZ] = toWorld(-BOARD_LIP, -BOARD_LIP);
+    const [maxX, , maxZ] = toWorld(boardWidth - 1 + BOARD_LIP, boardHeight - 1 + BOARD_LIP);
+    return {
+      minX, maxX, minZ, maxZ,
+    };
+  }, [boardHeight, boardWidth]);
 
   useFrame(({ clock }, delta) => {
     const fallbackCenter = getMapWorldCenter(
@@ -2678,7 +2686,7 @@ function CameraRig({
         reducedMotion: preferences.reducedMotion,
       });
       const [chasedX, , chasedZ] = toWorld(chasedAt.x, chasedAt.y);
-      chase.pose = chasePose(chasedX, chasedZ, chase.view.yaw, chaseRigFor(aspect));
+      chase.pose = chasePose(chasedX, chasedZ, chase.view.yaw, chaseRigFor(aspect), chaseBounds);
     }
     const chaseTarget = chased?.alive && !steered ? 1 : 0;
     chase.weight = preferences.reducedMotion
