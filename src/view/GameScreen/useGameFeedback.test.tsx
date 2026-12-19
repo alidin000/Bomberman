@@ -104,11 +104,27 @@ describe('useGameFeedback', () => {
     rerender({ state: first });
     // Deidara's take on +1 bomb, credited to the slot that picked it up.
     expect(result.current.caption).toBe('P1 Clay Pouch');
+    // Phones show a pickup on the chip, off the arena (MatchAnnouncer).
+    expect(result.current.pickupOnly).toBe(true);
     const firstEventId = result.current.eventId;
 
     rerender({ state: { ...first, tick: 30, pickupMessages: [message('30-player1-AddBomb-1')] } });
     expect(result.current.eventId).toBeGreaterThan(firstEventId);
     expect(result.current.caption).toBe('P1 Clay Pouch');
+
+    // A knockout in the same tick keeps the caption on every screen.
+    rerender({
+      state: {
+        ...first,
+        tick: 60,
+        pickupMessages: [message('60-player1-AddBomb-2')],
+        players: first.players.map((player, index) => (
+          index === 1 ? { ...player, alive: false } : player
+        )),
+      },
+    });
+    expect(result.current.caption).toMatch(/^P2 /);
+    expect(result.current.pickupOnly).toBe(false);
   });
 
   it('names whose blast ended the round', () => {

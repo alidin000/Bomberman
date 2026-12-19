@@ -1228,6 +1228,27 @@ export const ChipOut = styled('strong')({
   textTransform: 'uppercase',
 });
 
+// A pickup on a phone: the power's short name over the end of the chip's
+// stats, in the power's colour, for as long as a caption shows (GameHUD
+// ChipPickupFlash). It stands in for the caption over the arena.
+export const ChipPickup = styled('strong', {
+  shouldForwardProp: (prop) => prop !== 'color',
+})<{ color: string }>(({ color }) => ({
+  ...CAPTION,
+  position: 'absolute',
+  top: space[25],
+  right: space[25],
+  bottom: space[50],
+  display: 'inline-flex',
+  alignItems: 'center',
+  padding: `0 ${space[50]}px`,
+  color: 'var(--anime-ink)',
+  background: `color-mix(in srgb, ${color} 28%, var(--anime-paper-light))`,
+  border: `1px solid ${color}`,
+  textTransform: 'uppercase',
+  whiteSpace: 'nowrap',
+}));
+
 // The ultimate's charge along the chip's foot; mustard when ready.
 export const ChipUltimate = styled(LinearProgress, {
   shouldForwardProp: (prop) => prop !== 'ready',

@@ -1,6 +1,8 @@
 import React from 'react';
 import { vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import {
+  act, render, screen, within,
+} from '@testing-library/react';
 import { ThemeProvider } from '@mui/material/styles';
 import theme from '../../theme/InstructionsTheme';
 import { GameHUD } from './GameHUD';
@@ -13,6 +15,8 @@ import {
   campaignState, piece, reachPuzzle, stepOnto,
 } from '../../engine/campaignPuzzles.testutil';
 import { recordCampaignDiscoveries } from '../../story/progress';
+import { setTouchMode } from '../../input/touchMode';
+import { getCharacterPowerTheme } from '../../content/characterPowerups';
 
 // Counts player-card renders: each card looks its character up once per render.
 const characterLookups = vi.hoisted(() => ({ count: 0 }));
@@ -285,6 +289,32 @@ describe('GameHUD', () => {
     expect(screen.queryByLabelText('mission objectives')).not.toBeInTheDocument();
     // The gate collapses to its padlock, named for screen readers.
     expect(screen.getByRole('img', { name: 'Gate locked' })).toBeInTheDocument();
+  });
+
+  it('flashes a pickup on its picker\'s chip on a phone played by touch, for as long as a caption', () => {
+    // There the caption over the arena skips pickups (GameScreen.styles).
+    vi.useFakeTimers();
+    setViewport(390, 844);
+    setTouchMode(true);
+    try {
+      const state = versusState();
+      const [picker] = state.players;
+      renderHud({
+        ...state,
+        pickupMessages: [{
+          id: '1-player1-BlastRangeUp-0', playerId: picker.id, power: 'BlastRangeUp', ticksRemaining: 3600,
+        }],
+      });
+      const { shortLabel } = getCharacterPowerTheme(picker.characterId, 'BlastRangeUp');
+      const chip = screen.getByRole('group', { name: /^P1 / });
+      expect(within(chip).getByText(shortLabel)).toBeInTheDocument();
+      expect(within(screen.getByRole('group', { name: /^P2 / })).queryByText(shortLabel)).toBeNull();
+      act(() => { vi.advanceTimersByTime(1400); });
+      expect(within(chip).queryByText(shortLabel)).toBeNull();
+    } finally {
+      setTouchMode(false);
+      vi.useRealTimers();
+    }
   });
 
   it('shows route puzzle progress and its rule on the objective line', () => {

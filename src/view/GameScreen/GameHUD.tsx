@@ -1,5 +1,5 @@
 /* eslint-disable object-curly-newline, comma-dangle */
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CampaignObjectiveState,
   CampaignObjectiveStatus,
@@ -64,6 +64,7 @@ import {
   ChipStats,
   ChipPips,
   ChipOut,
+  ChipPickup,
   ChipUltimate,
   ClockChip,
   SuddenDeathChip,
@@ -827,6 +828,7 @@ type PlayerChipModel = {
   maxHealth: number;
   bombRange: number;
   ultimateCharge: number;
+  pickup: PlayerCardModel['pickup'];
 };
 
 function toPlayerChipModel(card: PlayerCardModel): PlayerChipModel {
@@ -844,7 +846,23 @@ function toPlayerChipModel(card: PlayerCardModel): PlayerChipModel {
     maxBombs: card.maxBombs,
     bombRange: card.bombRange,
     ultimateCharge: card.ultimateCharge,
+    pickup: card.pickup,
   };
+}
+
+// As long as the caption it stands in for (useGameFeedback); then the
+// chip's stats again. Keyed by the pickup, so the next one starts afresh.
+const PICKUP_FLASH_MS = 1400;
+
+function ChipPickupFlash({ characterId, power }: { characterId: CharacterId; power: Power }) {
+  const [shown, setShown] = useState(true);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setShown(false), PICKUP_FLASH_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (!shown) return null;
+  const theme = getCharacterPowerTheme(characterId, power);
+  return <ChipPickup color={theme.color} aria-hidden>{theme.shortLabel}</ChipPickup>;
 }
 
 // The slot badge, then health, bombs ready, win pips and blast reach as far
@@ -900,6 +918,13 @@ const PlayerChipView = React.memo(({ model }: { model: PlayerChipModel }) => {
           </ChipStat>
         )}
       </ChipStats>
+      {model.alive && model.pickup && (
+        <ChipPickupFlash
+          key={model.pickup.id}
+          characterId={model.characterId}
+          power={model.pickup.power}
+        />
+      )}
       {model.alive && (
         <ChipUltimate
           aria-label={`${displayName} ultimate`}

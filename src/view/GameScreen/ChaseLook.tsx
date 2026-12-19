@@ -7,6 +7,7 @@ import { useChaseLook } from '../../input/chaseLook';
 import { useTouchMode } from '../../input/touchMode';
 import { radius, space, textStyles } from '../../theme/tokens';
 import { ChaseRecenterButton } from './ChaseRecenterButton';
+import { PHONE_OR_SHORT, compactLine } from './GameScreen.styles';
 
 /** The one-line hints over the arena (one at a time). */
 export const CHASE_LOOK_PROMPTS = {
@@ -26,8 +27,14 @@ const viewState = (): ViewState => {
 };
 
 // Bottom centre, over the touch controls' band where they have one; it never
-// takes a press, so it can never steal a click, a tap or a drag.
-const Prompt = styled.p({
+// takes a press, so it can never steal a click, a tap or a drag. On a phone
+// played by touch the chase view stands the fighter low, just over that
+// band: there the hint is one short line under the top row instead, the
+// line under the caption's (GameScreen.styles compactLine).
+const COMPACT_PROMPT = 'html[data-touch="on"] &';
+const Prompt = styled('p', {
+  shouldForwardProp: (prop) => prop !== 'hudScale',
+})<{ hudScale: number }>(({ hudScale }) => ({
   position: 'fixed',
   zIndex: 17,
   bottom: `calc(var(--touch-bottom, 0px) + env(safe-area-inset-bottom, 0px) + ${space[300]}px)`,
@@ -44,10 +51,25 @@ const Prompt = styled.p({
   ...textStyles.caption1,
   textAlign: 'center',
   pointerEvents: 'none',
-});
+  [PHONE_OR_SHORT]: {
+    [COMPACT_PROMPT]: {
+      ...textStyles.caption3,
+      bottom: 'auto',
+      padding: `${space[25]}px ${space[100]}px`,
+      border: '1px solid var(--anime-ink)',
+      boxShadow: 'none',
+      overflow: 'hidden',
+      whiteSpace: 'nowrap',
+      textOverflow: 'ellipsis',
+    },
+  },
+  ...compactLine(hudScale, 1, COMPACT_PROMPT),
+}));
 
 type ChaseLookProps = {
   enabled: boolean;
+  /** The HUD's size in percent (Preferences.hudScale): the top row's height. */
+  hudScale: number;
   /** The round's countdown is on: no hints over it. */
   counting: boolean;
   /** Look speed, 1 is 100%. */
@@ -72,7 +94,7 @@ type ChaseLookProps = {
  * button.
  */
 export function ChaseLook({
-  enabled, counting, speed, onLockLost, online = false,
+  enabled, hudScale, counting, speed, onLockLost, online = false,
 }: ChaseLookProps) {
   const locked = useChaseLook({ enabled, speed, onLockLost });
   const touch = useTouchMode();
@@ -107,7 +129,9 @@ export function ChaseLook({
   return (
     <>
       {touch && free && <ChaseRecenterButton online={online} />}
-      <Prompt role="status" data-chase-prompt="" hidden={prompt === null}>{prompt}</Prompt>
+      <Prompt role="status" data-chase-prompt="" hidden={prompt === null} hudScale={hudScale}>
+        {prompt}
+      </Prompt>
     </>
   );
 }

@@ -138,6 +138,7 @@ export const ReplayViewer = ({
         store={store}
         caption={feedback.caption}
         eventId={feedback.eventId}
+        pickupOnly={feedback.pickupOnly}
         roundOver={banner}
         held={paused || banner !== null}
         hudScale={preferences.hudScale}

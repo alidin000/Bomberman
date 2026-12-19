@@ -447,11 +447,53 @@ export const PlayerKits = styled.ul({
   },
 });
 
-const PHONE_OR_SHORT = '@media (max-width: 640px), (max-height: 560px) and (min-width: 641px)';
+export const PHONE_OR_SHORT = '@media (max-width: 640px), (max-height: 560px) and (min-width: 641px)';
 // Up from the bottom edge over the touch band (portrait) and the safe area.
 const ON_TOUCH_BAND = 'var(--touch-bottom, 0px) + env(safe-area-inset-bottom, 0px)';
+// A phone played by touch (scene/cameraFraming compactHud), upright or on
+// its side; and the caption there, local or online.
+const COMPACT_UPRIGHT = '@media (max-width: 640px) and (orientation: portrait)';
+const COMPACT_SIDEWAYS = '@media (max-width: 640px) and (orientation: landscape), '
+  + '(max-height: 560px) and (min-width: 641px)';
+const COMPACT_CAPTION = 'html[data-touch="on"] &, html[data-touch="on"] [data-match-bar] &';
+// One line of caption3 text (16 px) with 2 px above and below, and 4 px air.
+const COMPACT_LINE_PX = space[300];
 
-export const FeedbackCaption = styled.div({
+type CompactLine = Record<string, Record<string, Record<string, string>>>;
+
+/**
+ * Where a one-line note that stands in for a plate over the arena (the
+ * caption, the chase view's look hint) goes on a phone played by touch:
+ * under the top row, `line` lines down. Upright that is under the chips (64
+ * px down, one 32 px chip tall at the HUD's size: phones are never zoomed
+ * past it, hudZoom), from the left edge and clear of the chase map's
+ * column (ChaseMinimap: at most 27% of the width, and 24 px more); on its
+ * side under the row (8 px down, 44 px tall), centred between the thumbs'
+ * columns. `selector` picks the note out under the touch switch on <html>.
+ */
+export function compactLine(hudScale: number, line: number, selector: string): CompactLine {
+  const down = `${line * COMPACT_LINE_PX}px + env(safe-area-inset-top, 0px)`;
+  return {
+    [COMPACT_UPRIGHT]: {
+      [selector]: {
+        top: `calc(${space[700]}px + ${space[400]}px * ${hudScale / 100} + ${space[50]}px + ${down})`,
+        left: `calc(${space[75]}px + env(safe-area-inset-left, 0px))`,
+        transform: 'none',
+        maxWidth: `calc(73% - ${space[500]}px)`,
+      },
+    },
+    [COMPACT_SIDEWAYS]: {
+      [selector]: {
+        top: `calc(${space[75] + 44 + space[50]}px + ${down})`,
+        maxWidth: 'calc(100% - 40px - 2 * var(--touch-side, 0px))',
+      },
+    },
+  };
+}
+
+export const FeedbackCaption = styled('div', {
+  shouldForwardProp: (prop) => prop !== 'hudScale',
+})<{ hudScale: number }>(({ hudScale }) => ({
   ...textStyles.body4,
   position: 'absolute',
   left: '50%',
@@ -514,13 +556,25 @@ export const FeedbackCaption = styled.div({
     '[data-match-bar] &': {
       bottom: `calc(${space[800]}px + ${space[600]}px)`,
     },
-    // Played by touch the match bar is in the top-right corner
-    // (OnlineScreen.styles), so the caption stands as in a local match.
-    'html[data-touch="on"] [data-match-bar] &': {
-      bottom: `calc(${space[700]}px + ${ON_TOUCH_BAND})`,
+    // A phone played by touch: not a plate over the arena but one short
+    // line under the top row (compactLine), online too (the match bar is
+    // in the top-right corner). A pickup shows on its picker's chip instead
+    // (GameHUD ChipPickup), and while a plate holds the top the line stays
+    // out of sight. The live region reads every caption either way.
+    [COMPACT_CAPTION]: {
+      ...textStyles.caption3,
+      bottom: 'auto',
+      minWidth: 0,
+      padding: `${space[25]}px ${space[100]}px`,
+      overflow: 'hidden',
+      whiteSpace: 'nowrap',
+      textOverflow: 'ellipsis',
+      '&::before': { borderWidth: 1 },
+      '&[data-pickup], &[data-plate]': { display: 'none' },
     },
   },
-});
+  ...compactLine(hudScale, 0, COMPACT_CAPTION),
+}));
 
 // Screen readers only announce changes to a live region that already exists,
 // so the caption text is mirrored into one that stays mounted.

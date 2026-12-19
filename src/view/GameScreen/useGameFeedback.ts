@@ -80,7 +80,14 @@ function playTone(
   oscillator.stop(now + duration);
 }
 
-type GameFeedback = { caption: string; impact: number; eventId: number };
+/**
+ * `pickupOnly`: the caption names pickups and nothing else. Phones show
+ * those on the picker's chip (GameHUD) and keep the caption for the live
+ * region, off the arena.
+ */
+type GameFeedback = {
+  caption: string; impact: number; eventId: number; pickupOnly: boolean;
+};
 
 /** Compares each state it is shown with the one before and plays what happened. */
 function useFeedbackCore(
@@ -89,6 +96,7 @@ function useFeedbackCore(
   const previousRef = useRef<FeedbackSnapshot | null>(null);
   const audioRef = useRef<AudioContext | null>(null);
   const [caption, setCaption] = useState('');
+  const [pickupOnly, setPickupOnly] = useState(false);
   const [impact, setImpact] = useState(0);
   const [eventId, setEventId] = useState(0);
   // Read when an event plays, so a volume change does not re-run anything.
@@ -236,6 +244,7 @@ function useFeedbackCore(
     }
     if (captions.length > 0) {
       setCaption(composeCaption(captions));
+      setPickupOnly(pickup && captions.length === 1);
       setEventId((currentId) => currentId + 1);
     }
   }, []);
@@ -254,7 +263,9 @@ function useFeedbackCore(
 
   return {
     observe,
-    feedback: { caption: preferences.captions ? caption : '', impact, eventId },
+    feedback: {
+      caption: preferences.captions ? caption : '', impact, eventId, pickupOnly,
+    },
   };
 }
 

@@ -971,6 +971,7 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
         store={store}
         caption={feedback.caption}
         eventId={feedback.eventId}
+        pickupOnly={feedback.pickupOnly}
         roundOver={roundOver}
         // The boss's entrance freezes the tick that times "GO!": no beat over it.
         held={isPaused || dialogOpen || bossIntro}

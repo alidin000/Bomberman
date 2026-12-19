@@ -115,6 +115,7 @@ export function MatchScene({
           />
           <ChaseLook
             enabled={lookEnabled}
+            hudScale={preferences.hudScale}
             counting={counting}
             speed={preferences.chaseLookSpeed / 100}
             onLockLost={onLookLost}
@@ -145,6 +146,9 @@ type MatchAnnouncerProps = {
   /** Online: the match bar on the bottom edge (MatchBeatOverlay keeps its plates over it). */
   // eslint-disable-next-line react/require-default-props -- defaulted to false in the signature
   matchBar?: boolean;
+  /** The caption names pickups only (useGameFeedback): phones show them on the chips. */
+  // eslint-disable-next-line react/require-default-props -- defaulted to false in the signature
+  pickupOnly?: boolean;
 };
 
 /**
@@ -152,9 +156,12 @@ type MatchAnnouncerProps = {
  * region that reads them. The live region reads the round line with the
  * first number, then "2, 1, Go!" (nothing else happens while the arena is
  * frozen), then captions. Re-renders per countdown number, not per tick.
+ * On a phone played by touch the caption is a short line under the top
+ * row, kept out of sight while a plate holds the top (GameScreen.styles).
  */
 export function MatchAnnouncer({
   store, caption, eventId, roundOver, held, hudScale, campaign, overview = false, matchBar = false,
+  pickupOnly = false,
 }: MatchAnnouncerProps) {
   const selectBeat = useMemo(createRoundBeatSelector, []);
   const beat = useEngineSelector(store, selectBeat);
@@ -176,7 +183,13 @@ export function MatchAnnouncer({
         {announcement}
       </CaptionLiveRegion>
       {caption && (
-        <FeedbackCaption key={eventId} aria-hidden="true">
+        <FeedbackCaption
+          key={eventId}
+          aria-hidden="true"
+          hudScale={hudScale}
+          data-pickup={pickupOnly ? '' : undefined}
+          data-plate={countdown || go || roundOver || held ? '' : undefined}
+        >
           {caption}
         </FeedbackCaption>
       )}
