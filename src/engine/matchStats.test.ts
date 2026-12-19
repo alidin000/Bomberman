@@ -101,7 +101,8 @@ describe('match event log', () => {
     let state = place(liveRound(), 'player2', { x: 9, y: 6 });
     state = place(state, 'player3', { x: 12, y: 8 });
     state = tick(state, 20);
-    // P1 falls to their own bomb at tick 21, P2 at tick 41; P3 wins.
+    // P1 falls to their own bomb in tick 21, P2 in tick 41; P3 wins, so
+    // outlasts P2 by the tick that ended the round.
     state = lit(place(state, 'player1', { x: 3, y: 3 }), 'player1', 3, 3, TICK_MS);
     state = tick(state, 20);
     state = lit(place(state, 'player2', { x: 9, y: 6 }), 'player2', 9, 6, TICK_MS);
@@ -109,17 +110,18 @@ describe('match event log', () => {
     expect(state.phase).toBe('round_end');
 
     const ticksLived = (id: string) => state.matchStats!.players[id].survivalTicks;
-    expect(ticksLived('player1')).toBe(21);
-    expect(ticksLived('player2')).toBe(41);
+    expect(ticksLived('player1')).toBe(20);
+    expect(ticksLived('player2')).toBe(40);
     expect(ticksLived('player3')).toBe(41);
     expect(state.matchStats!.roundStartTick).toBe(41);
 
-    // The next round counts from where this one ended, and keeps the log.
+    // The next round counts from where this one ended (P1 falls in its
+    // first tick, living none of it), and keeps the log.
     let next = gameReducer(state, { type: 'DISMISS_DIALOG' })!;
     next = { ...next, roundStartTicksRemaining: 0 };
     next = lit(place(next, 'player1', { x: 3, y: 3 }), 'player1', 3, 3, TICK_MS);
     next = tick(next);
-    expect(next.matchStats!.players.player1.survivalTicks).toBe(22);
+    expect(next.matchStats!.players.player1.survivalTicks).toBe(20);
     expect(next.matchStats!.players.player1.selfEliminations).toBe(2);
   });
 

@@ -148,7 +148,9 @@ export function trackMatchEvents(
       const by = player.deathCause?.byPlayerId;
       const fallen = playerStats(edit(), player.id);
       fallen.falls += 1;
-      fallen.survivalTicks += after.tick - startTick();
+      // Alive through the ticks before this step. Rounds end only on a
+      // tick, so whoever outlives this step outlasts them.
+      fallen.survivalTicks += before.tick - startTick();
       if (by === player.id) fallen.selfEliminations += 1;
       else if (by && after.players.some((other) => other.id === by)) {
         playerStats(edit(), by).eliminations += 1;
