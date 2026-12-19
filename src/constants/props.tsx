@@ -1,4 +1,3 @@
-import { Player } from '../model/player';
 import { GamePreferences } from '../view/GameScreen/gamePreferences';
 
 export interface SettingsScreenProps {
@@ -8,11 +7,6 @@ export interface SettingsScreenProps {
   onModifyControls?: () => void;
   preferences: GamePreferences;
   onPreferencesChange: (preferences: GamePreferences) => void;
-}
-
-export type PlayerStatusProps = {
-  player: Player;
-  index: number;
 }
 
 export interface KeyBindings {

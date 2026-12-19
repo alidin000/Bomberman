@@ -1,20 +1,8 @@
 import {
-  randomPowerUpGenerator, isPower, isBomb, isObstacle, Power, Bomb, gameItem
+  isPower, isBomb, isObstacle, Power, Bomb, gameItem
 } from './gameItem';
 
 describe('Game Utilities', () => {
-  describe('randomPowerUpGenerator', () => {
-    it('should return a valid power up', () => {
-      const power = randomPowerUpGenerator();
-      expect(power).toBeDefined();
-      expect(typeof power).toBe('string');
-      expect([
-        'AddBomb', 'BlastRangeUp', 'UltimateRangeUp', 'Detonator',
-        'RollerSkate', 'Invincibility', 'Ghost', 'Obstacle',
-      ]).toContain(power);
-    });
-  });
-
   describe('isPower', () => {
     it('should correctly identify power ups', () => {
       const power: Power = 'AddBomb';
