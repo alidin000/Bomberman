@@ -134,13 +134,15 @@ export const MissionStrip = styled(Box)({
   position: 'absolute',
   top: space[100],
   // Centred, but slides left before it would reach the top controls.
-  // design-system: allow centres the 360 px line clear of the HUD corners
-  left: `max(12px, min(50% - 180px, 100% - 360px - ${CONTROLS_CLEARANCE}))`,
+  // design-system: allow centres the 300 px line clear of the HUD corners
+  left: `max(12px, min(50% - 150px, 100% - 300px - ${CONTROLS_CLEARANCE}))`,
   zIndex: 3,
-  width: `min(360px, 100% - 24px - ${CONTROLS_CLEARANCE})`,
+  width: `min(300px, 100% - 24px - ${CONTROLS_CLEARANCE})`,
   minHeight: 54,
   display: 'grid',
-  gridTemplateColumns: 'minmax(0, 1.25fr) minmax(0, 0.7fr) minmax(0, 1.05fr)',
+  // The round (or the village), then the clock or the gate at their own
+  // width, so the sudden-death banner has the room for "Sudden death in 5".
+  gridTemplateColumns: 'minmax(0, 1fr) auto',
   gap: space[25],
   padding: space[25],
   border: '2px solid var(--anime-ink)',
@@ -273,11 +275,10 @@ export const ClockNode = styled(MissionNode, {
   },
 }));
 
-// Last 5 s of the clock and sudden death itself: the status and threats
-// cells give way to one banner, led by a striped hazard sign so it reads as
-// a warning by shape as well as colour. Static: no animation or flash.
+// Last 5 s of the clock and sudden death itself: the status cell gives way
+// to a banner, led by a striped hazard sign so it reads as a warning by
+// shape as well as colour. Static: no animation or flash.
 export const SuddenDeathCell = styled(Box)({
-  gridColumn: '1 / 3',
   minWidth: 0,
   display: 'flex',
   alignItems: 'center',

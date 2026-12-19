@@ -87,11 +87,11 @@ function spawnViewPoint(
 }
 
 /**
- * The HUD's match bar at 1366x768 (GameHUD.styles MissionStrip: 360 px wide,
+ * The HUD's match bar at 1366x768 (GameHUD.styles MissionStrip: 300 px wide,
  * centred, over the top edge) and the line under the top controls where the
  * seat cards start: whatever stands in the bar's column above it is hidden.
  */
-const MATCH_BAR = { left: VIEW.width / 2 - 180, right: VIEW.width / 2 + 180, bottom: 84 };
+const MATCH_BAR = { left: VIEW.width / 2 - 150, right: VIEW.width / 2 + 150, bottom: 84 };
 
 type Rect = { left: number; right: number; top: number; bottom: number };
 
@@ -124,11 +124,11 @@ function hudPanels(screen: Screen): Rect[] {
     };
     return [controls, bottomBand, clock, cards];
   }
-  // 360 px wide and 62 tall (as measured in Chromium), centred, but sliding
+  // 300 px wide and 62 tall (as measured in Chromium), centred, but sliding
   // left before it would reach the controls.
-  const barLeft = zoom * Math.max(12, Math.min(w / zoom / 2 - 180, w / zoom - 360 - 290 / zoom));
+  const barLeft = zoom * Math.max(12, Math.min(w / zoom / 2 - 150, w / zoom - 300 - 290 / zoom));
   const bar = {
-    left: barLeft, right: barLeft + 360 * zoom, top: 12 * zoom, bottom: 74 * zoom,
+    left: barLeft, right: barLeft + 300 * zoom, top: 12 * zoom, bottom: 74 * zoom,
   };
   const cards = {
     left: 0, right: w, top: cardsTop, bottom: cardsTop + 80 * zoom,

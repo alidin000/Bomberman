@@ -15,7 +15,6 @@ import {
   HudRoot,
   MissionStrip,
   MissionStatus,
-  MissionNode,
   ClockNode,
   SuddenDeathCell,
   PhoneSuddenDeathBanner,
@@ -393,7 +392,6 @@ type MissionModel = {
   layout: HudLayout;
   statusLabel: string;
   statusText: string;
-  threatCount: number;
   // Only the formatted clock is part of the model, so it changes once a second.
   clock: { value: string; urgent: boolean; phoneLabel: string } | null;
   gateOpen: boolean;
@@ -425,7 +423,6 @@ function toMissionModel(state: GameEngineState, layout: HudLayout): MissionModel
     layout,
     statusLabel,
     statusText,
-    threatCount: state.monsters.length + (state.boss && state.boss.health > 0 ? 1 : 0),
     clock,
     // A raid's gates stay shut: the arena is sealed until the boss falls.
     gateOpen: !!campaign?.bossUnlocked && !isBossRaid(state.config),
@@ -434,8 +431,8 @@ function toMissionModel(state: GameEngineState, layout: HudLayout): MissionModel
   };
 }
 
-// Versus: "Round 2 · First to 2", threats and the clock. In the last 5 s
-// and during sudden death the first two cells become one warning banner.
+// Versus: "Round 2 · First to 2" and the clock. In the last 5 s and during
+// sudden death the first cell becomes a warning banner.
 // Phones keep only the clock cell (never truncated: it has the strip's
 // whole width and drops its caption to "R2"); their banner sits at the
 // bottom edge instead.
@@ -455,19 +452,13 @@ const MissionSummary = React.memo(({ model }: { model: MissionModel }) => {
           </SuddenDeathCell>
         )}
         {!phone && !model.suddenDeath && (
-          <>
-            <MissionStatus>
-              <strong>{model.statusLabel}</strong>
-              <span>
-                <span className="visually-hidden">{' · '}</span>
-                {model.statusText}
-              </span>
-            </MissionStatus>
-            <MissionNode>
-              <span>Threats</span>
-              <strong>{model.threatCount}</strong>
-            </MissionNode>
-          </>
+          <MissionStatus>
+            <strong>{model.statusLabel}</strong>
+            <span>
+              <span className="visually-hidden">{' · '}</span>
+              {model.statusText}
+            </span>
+          </MissionStatus>
         )}
         {model.clock ? (
           // role="timer" is implicitly aria-live="off": screen readers are not

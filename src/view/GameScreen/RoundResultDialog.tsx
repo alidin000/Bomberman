@@ -105,7 +105,7 @@ export const RoundResultDialog = (
   const completedObjectives = state.campaign?.objectives.filter(
     (objective) => objective.status === 'complete'
   ).length ?? 0;
-  // Same count as the HUD's Threats node: a boss still standing is a threat.
+  // The monsters left, and a boss still standing.
   const threatsLeft = state.monsters.length + (state.boss && state.boss.health > 0 ? 1 : 0);
   const won = !versus && tone === 'victory' && Boolean(onVillageHub);
   const hubButton = onVillageHub && hubLabel ? (
