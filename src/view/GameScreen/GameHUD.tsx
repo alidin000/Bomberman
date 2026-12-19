@@ -57,7 +57,7 @@ import {
 } from './GameHUD.styles';
 import { getCharacterDefinition } from '../../content';
 import { getCharacterPowerTheme } from '../../content/characterPowerups';
-import { isFragmentSecret } from '../../content/hubShop';
+import { fragmentProgress, fragmentsFoundIn, getFragmentSet } from '../../content/characterFragments';
 import { loadStoryProgress } from '../../story/progress';
 import RosterBoard from '../../assets/ninja-bomber-roster-hud.webp';
 import { CharacterId } from '../../content/types';
@@ -532,7 +532,8 @@ type CampaignModel = {
   stageReputation: number;
   secretsFound: number;
   secretsTotal: number;
-  fragmentCount: number;
+  // This village's character fragments: "2/5" (none outside the campaign's sets).
+  fragments: string | null;
   objectives: {
     id: string;
     label: string;
@@ -562,6 +563,18 @@ function livesText(campaign: NonNullable<GameEngineState['campaign']>): string |
     : null;
 }
 
+// This village's five, the save's and this mission's: the save may lag a
+// tick behind the match.
+function villageFragments(
+  campaign: NonNullable<GameEngineState['campaign']>,
+  saved: readonly string[]
+): string | null {
+  const set = getFragmentSet(campaign.stageId);
+  if (!set) return null;
+  const { found, needed } = fragmentProgress(set, [...saved, ...fragmentsFoundIn(campaign)]);
+  return `${found}/${needed}`;
+}
+
 function toCampaignModel(
   state: GameEngineState,
   storyProgress: ReturnType<typeof loadStoryProgress>,
@@ -582,11 +595,7 @@ function toCampaignModel(
     stageReputation: storyProgress.reputation[campaign.stageId] ?? 0,
     secretsFound: campaign.discoveredSecrets.length,
     secretsTotal: campaign.hiddenAreas.length,
-    // Every archive fragment found, this mission's too. The save counts a
-    // fragment for the shinobi it unlocks, so its per-shinobi counts leave
-    // out the ones that unlock no one.
-    fragmentCount: new Set([...storyProgress.discoveredSecrets, ...campaign.discoveredSecrets]
-      .filter(isFragmentSecret)).size,
+    fragments: villageFragments(campaign, storyProgress.foundFragments),
     objectives: campaign.objectives.map((objective) => ({
       id: objective.id,
       label: objective.label,
@@ -657,11 +666,13 @@ const CampaignSummary = React.memo(({ model }: { model: CampaignModel }) => (
           {' '}
           Secrets
         </span>
-        <span>
-          <strong>{model.fragmentCount}</strong>
-          {' '}
-          Fragments
-        </span>
+        {model.fragments && (
+          <span>
+            <strong>{model.fragments}</strong>
+            {' '}
+            Fragments
+          </span>
+        )}
       </IntelLine>
     )}
     {model.patrols.length > 0 && (

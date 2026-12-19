@@ -1,6 +1,7 @@
 // The scarves a shinobi can wear (VillageVisitConfig.scarf): the ember-thread
-// scarf from Honored standing, and one per village for claiming its three
-// secrets. Names and colours for the hub's picker and the 3D scarf.
+// scarf from Honored standing, one per village for claiming its three
+// secrets, and the One Banner from the war's five character fragments.
+// Names and colours for the hub's picker and the 3D scarf.
 import type { ScarfId } from './villageSquare';
 
 export interface ScarfLook {
@@ -18,4 +19,10 @@ export const SCARF_LOOKS: Record<ScarfId, ScarfLook> = {
   hiddenStone: { name: 'Stone scarf', colors: ['#8c5a3c', '#c9a26b'] },
   akatsukiHideout: { name: 'Red-cloud scarf', colors: ['#141418', '#c4161c'] },
   greatShinobiWar: { name: 'Alliance scarf', colors: ['#1f2937', '#e5e7eb'] },
+  oneBanner: { name: 'One Banner scarf', colors: ['#2b3a67', '#f2c14e'] },
 };
+
+/** A scarf id a save or a stored setup may name. */
+export function isScarfId(value: unknown): value is ScarfId {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(SCARF_LOOKS, value);
+}

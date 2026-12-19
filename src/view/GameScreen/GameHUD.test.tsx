@@ -12,6 +12,7 @@ import * as content from '../../content';
 import {
   campaignState, piece, reachPuzzle, stepOnto,
 } from '../../engine/campaignPuzzles.testutil';
+import { recordCampaignDiscoveries } from '../../story/progress';
 
 // Counts player-card renders: each card looks its character up once per render.
 const characterLookups = vi.hoisted(() => ({ count: 0 }));
@@ -92,6 +93,37 @@ describe('GameHUD', () => {
     expect(screen.getByText('Reputation')).toBeInTheDocument();
     expect(screen.getByText('Secrets')).toBeInTheDocument();
     expect(screen.getByText('Fragments')).toBeInTheDocument();
+  });
+
+  it('counts this village\'s five fragments, the saved ones and this mission\'s', () => {
+    recordCampaignDiscoveries('hiddenLeaf', ['hiddenLeaf-archive-fragment']);
+    const mission = createInitialState({
+      mode: 'solo',
+      numPlayers: 1,
+      totalRounds: 1,
+      selectedMap: 'hiddenLeaf',
+      stageId: 'hiddenLeaf',
+      selectedCharacters: ['deidara'],
+      map: parseMapRows(defaultMap),
+    });
+    // The defense held in this mission, not saved yet.
+    const state = {
+      ...mission,
+      campaign: {
+        ...mission.campaign!,
+        objectives: mission.campaign!.objectives.map((objective) => (
+          objective.kind === 'defense' ? { ...objective, status: 'complete' as const } : objective
+        )),
+      },
+    };
+
+    render(
+      <ThemeProvider theme={theme}>
+        <GameHUD state={state} scale={100} />
+      </ThemeProvider>
+    );
+
+    expect(screen.getByText('2/5').parentElement).toHaveTextContent('2/5 Fragments');
   });
 
   it('shows a boss raid as its beast and shared lives, with no village intel', () => {

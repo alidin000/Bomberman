@@ -145,7 +145,9 @@ describe('story progress v4 (village hub)', () => {
     expect(progress.unlockedCharacters).toEqual(['deidara', 'naruto', 'gaara']);
     expect(progress.lastStage).toBe('hiddenMist');
     expect(progress.lastCharacter).toBe('gaara');
-    expect(progress.fragments).toEqual({ naruto: 1 });
+    // The Leaf's archive fragment, and each cleared village's mini-boss and
+    // event fragments (v7 counts five per village).
+    expect(progress.fragments).toEqual({ naruto: 3, gaara: 2 });
     expect(progress.reputation.hiddenLeaf).toBe(12);
     expect(progress.rareScrolls).toEqual(['hiddenLeaf-scroll-cache']);
     // Two cleared villages (50 + 4 objectives x 6 each) and a scroll (10)

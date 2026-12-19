@@ -1,5 +1,6 @@
 import { GameEngineState, isBossIntroRunning } from '../../engine';
 import { CharacterId, StageId } from '../../content/types';
+import { fragmentsFoundIn } from '../../content/characterFragments';
 import type { EngineSelector } from '../../hooks/engineStore';
 import { roundStartLine } from './matchCopy';
 
@@ -21,6 +22,8 @@ export type MatchView = {
     stageId: StageId;
     leadCharacterId: CharacterId;
     secrets: readonly string[];
+    // Character fragments found this mission (content/characterFragments).
+    fragments: readonly string[];
   } | null;
   /**
    * The latest state in which nothing ticks (paused, a round over), for the
@@ -65,13 +68,18 @@ function discoveriesOf(state: GameEngineState, previous: MatchView['discoveries'
   const lead = state.players[0]?.characterId;
   if (state.config.mode !== 'solo' || !state.campaign || !lead) return null;
   const { stageId, discoveredSecrets } = state.campaign;
+  // A handful of checks: the secrets, two objectives and a request.
+  const fragments = fragmentsFoundIn(state.campaign);
   if (
     previous
     && previous.stageId === stageId
     && previous.leadCharacterId === lead
     && sameList(previous.secrets, discoveredSecrets)
+    && sameList(previous.fragments, fragments)
   ) return previous;
-  return { stageId, leadCharacterId: lead, secrets: discoveredSecrets };
+  return {
+    stageId, leadCharacterId: lead, secrets: discoveredSecrets, fragments,
+  };
 }
 
 export const selectMatchView: EngineSelector<MatchView> = (state, previous) => {

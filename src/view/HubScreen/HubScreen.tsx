@@ -609,8 +609,8 @@ export const HubScreen = () => {
               {report.earnings.total > 0 && ` · ${earningsBreakdown(report.earnings)}`}
             </HubReport>
           )}
-          {arrivalUnlocks.map((characterId) => (
-            <FragmentUnlockNotice key={characterId} characterId={characterId} />
+          {arrivalUnlocks.map((unlockedIn) => (
+            <FragmentUnlockNotice key={unlockedIn} stageId={unlockedIn} />
           ))}
           <ToggleButtonGroup
             value={section}
