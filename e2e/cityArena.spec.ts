@@ -187,8 +187,9 @@ test('Budapest\'s boats and bollards: settings toggled mid-match compile no shad
   expect(live.calls, 'Budapest draws').toBeGreaterThan(0);
 
   await test.step('pause, toggle scenery, motion and contrast, then resume', async () => {
-    // Opening settings pauses the match.
-    await page.getByRole('button', { name: 'open settings' }).click();
+    // Settings are in the pause menu.
+    await page.getByRole('button', { name: 'pause game' }).click();
+    await page.getByRole('dialog', { name: /Paused/ }).getByRole('button', { name: 'Settings' }).click();
     const switches = ['Stage scenery', 'Stage scenery', 'Reduce motion', 'High contrast'];
     for (let index = 0; index < switches.length; index += 1) {
       const toggle = page.getByLabel(switches[index], { exact: true });

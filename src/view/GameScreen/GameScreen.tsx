@@ -9,13 +9,11 @@ import React, {
 } from 'react';
 import CloseIcon from '@mui/icons-material/Close';
 import ExitToAppIcon from '@mui/icons-material/ExitToApp';
-import KeyboardIcon from '@mui/icons-material/Keyboard';
 import SettingsIcon from '@mui/icons-material/Settings';
 import PauseIcon from '@mui/icons-material/Pause';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import RestartAltIcon from '@mui/icons-material/RestartAlt';
 import SkipNextIcon from '@mui/icons-material/SkipNext';
-import TouchAppIcon from '@mui/icons-material/TouchApp';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import { Tooltip } from '@mui/material';
@@ -57,15 +55,13 @@ import { settleCampaignMission } from '../../story/hubEconomy';
 import {
   GameSceneContainer,
   TopControls,
-  CompactTopControls,
-  CompactPauseButton,
+  PauseButton,
   LoadingArena,
   LoadingCard,
   LoadingControls,
   LoadingScreen,
   LoadingStrip,
   GameBackground,
-  ControlButton,
   PauseOverlay,
   PauseMenuCard,
   PauseMenuTitle,
@@ -94,8 +90,6 @@ import { usePadGameSurface } from '../../input/MenuPad';
 import { PAD_START_EVENT } from '../../input/padNavigator';
 import { getPlayerBindings } from '../../input/humanController';
 import { useTouchMode } from '../../input/touchMode';
-import { compactHud } from './scene/cameraFraming';
-import { useViewportSize } from './useViewportSize';
 import {
   getTouchPreferences, setTouchPreferences, useTouchPreferences,
 } from '../../input/touchPreferences';
@@ -242,93 +236,44 @@ export const RESULT_HOLD_MS = 1200;
 
 type GameTopControlsProps = {
   isPaused: boolean;
-  /** Touch controls are up: the guide button shows the touch guide. */
+  /** Touch controls are up: no keyboard to name in the tooltip. */
   touch: boolean;
-  /**
-   * A phone played by touch (cameraFraming compactHud): only Pause, in the
-   * corner; Settings, the touch guide and Hide HUD are in the pause menu.
-   */
-  compact: boolean;
-  /** A menu is up: the bar is inert, so only that menu takes input. */
+  /** A menu is up: the button is inert, so only that menu takes input. */
   locked: boolean;
-  showHud: boolean;
   onPauseToggle: () => void;
-  onOpenSettings: () => void;
-  onShowControls: () => void;
-  onToggleHud: () => void;
 };
 
-// Memoised so the tooltips and icon buttons do not re-render with the rest
-// of the screen. An open MUI Tooltip rebuilds its popper.js instance on each
-// render (its default PopperProps object is new every time), which forces a
-// style recalc and layout per render while the pointer rests on a button.
-// Restart is not here: it wipes the match, so it lives behind the pause
-// menu's confirm instead of one stray click away from Pause.
+// Pause stands alone in the top-right corner on every screen: Settings, the
+// controls and Hide HUD are in the pause menu, and Esc (Start on a pad)
+// opens it. Restart is not here either: it wipes the match, so it lives
+// behind the pause menu's confirm. Memoised so its tooltip does not
+// re-render with the rest of the screen: an open MUI Tooltip rebuilds its
+// popper.js instance on each render, which forces a style recalc and layout
+// per render while the pointer rests on the button.
 const GameTopControls = React.memo(({
   isPaused,
   touch,
-  compact,
   locked,
-  showHud,
   onPauseToggle,
-  onOpenSettings,
-  onShowControls,
-  onToggleHud,
 }: GameTopControlsProps) => {
   const barRef = useRef<HTMLDivElement>(null);
   // React 18 has no `inert` prop; the attribute is what browsers honour.
   useLayoutEffect(() => {
     barRef.current?.toggleAttribute('inert', locked);
-  }, [locked, compact]);
-  if (compact) {
-    return (
-      <CompactTopControls ref={barRef} data-match-controls="">
-        <CompactPauseButton
-          aria-label={isPaused ? 'resume game' : 'pause game'}
-          // The touch tips ring this button (TouchCoachMarks).
-          data-control="pause"
-          onClick={onPauseToggle}
-        >
-          {isPaused ? <PlayArrowIcon /> : <PauseIcon />}
-        </CompactPauseButton>
-      </CompactTopControls>
-    );
-  }
+  }, [locked]);
+  let tip = '';
+  if (!touch) tip = isPaused ? 'Resume (Esc)' : 'Pause (Esc)';
   return (
     <TopControls ref={barRef} data-match-controls="">
-      <Tooltip title={isPaused ? 'Resume' : 'Pause'}>
-        <ControlButton
+      <Tooltip title={tip}>
+        <PauseButton
           aria-label={isPaused ? 'resume game' : 'pause game'}
           // The touch tips ring this button (TouchCoachMarks).
           data-control="pause"
           onClick={onPauseToggle}
         >
           {isPaused ? <PlayArrowIcon /> : <PauseIcon />}
-        </ControlButton>
-      </Tooltip>
-      <Tooltip title="Settings">
-        <ControlButton
-          aria-label="open settings"
-          onClick={onOpenSettings}
-        >
-          <SettingsIcon />
-        </ControlButton>
-      </Tooltip>
-      <Tooltip title="Controls">
-        <ControlButton
-          aria-label="show controls"
-          onClick={onShowControls}
-        >
-          {touch ? <TouchAppIcon /> : <KeyboardIcon />}
-        </ControlButton>
-      </Tooltip>
-      <Tooltip title={showHud ? 'Hide HUD' : 'Show HUD'}>
-        <ControlButton
-          aria-label={showHud ? 'hide HUD' : 'show HUD'}
-          onClick={onToggleHud}
-        >
-          {showHud ? <VisibilityOffIcon /> : <VisibilityIcon />}
-        </ControlButton>
+        </PauseButton>
       </Tooltip>
     </TopControls>
   );
@@ -527,8 +472,6 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
   useMatchMusic(store, preferences);
   // A phone is one player: the touch controls play the first human seat.
   const touchMode = useTouchMode();
-  const viewport = useViewportSize();
-  const compactTouch = compactHud(viewport.width, viewport.height, touchMode) !== null;
   const { leftHanded, tipsSeen } = useTouchPreferences();
   const touchSlot = useMemo(() => {
     if (!config) return null;
@@ -642,9 +585,9 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
   const skipOverview = useCallback(() => setSkippedOverview(overviewKey), [overviewKey]);
   useEffect(() => {
     if (!overviewShowing) return undefined;
-    // Pads press keys on the window (input/padHub), so this is every input,
-    // but the top controls': pausing, the settings or hiding the HUD (for a
-    // screenshot of the map) leave the overview up.
+    // Pads press keys on the window (input/padHub), so this is every input
+    // but Pause's: the overview waits under the pause menu, where Settings
+    // and Hide HUD (for a screenshot of the map) are.
     const skipUnlessControls = (event: Event) => {
       if (event.target instanceof Element && event.target.closest('[data-match-controls]')) return;
       skipOverview();
@@ -761,14 +704,6 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
       resume();
     }
   }, [resume]);
-
-  const handleShowControlsGuide = useCallback(() => {
-    // Already open: the guide paused the game itself, so keep its resume flag.
-    if (showControlsGuide) return;
-    controlsGuidePausedGame.current = !isPaused;
-    setShowControlsGuide(true);
-    if (!isPaused) pause();
-  }, [isPaused, pause, showControlsGuide]);
 
   useEffect(() => {
     if (
@@ -1002,13 +937,8 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
       <GameTopControls
         isPaused={isPaused}
         touch={touchMode}
-        compact={compactTouch}
         locked={isPaused && !showControlsGuide}
-        showHud={showHud}
         onPauseToggle={showControlsGuide ? handleDismissControlsGuide : handleTogglePause}
-        onOpenSettings={handleOpenSettings}
-        onShowControls={handleShowControlsGuide}
-        onToggleHud={handleToggleHud}
       />
       <GameSceneContainer>
         <MatchScene
@@ -1132,16 +1062,14 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
                 >
                   Settings
                 </PauseMenuButton>
-                {compactTouch && (
-                  // The corner holds only Pause on a phone: the HUD toggle is here.
-                  <PauseMenuButton
-                    variant="outlined"
-                    startIcon={showHud ? <VisibilityOffIcon /> : <VisibilityIcon />}
-                    onClick={handleToggleHud}
-                  >
-                    {showHud ? 'Hide HUD' : 'Show HUD'}
-                  </PauseMenuButton>
-                )}
+                {/* The corner holds only Pause: the HUD toggle is here. */}
+                <PauseMenuButton
+                  variant="outlined"
+                  startIcon={showHud ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                  onClick={handleToggleHud}
+                >
+                  {showHud ? 'Hide HUD' : 'Show HUD'}
+                </PauseMenuButton>
                 <PauseMenuButton
                   variant="outlined"
                   color="warning"

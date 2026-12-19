@@ -124,7 +124,8 @@ describe('touch tips on the first touch match', () => {
     touchScreen();
     expect(tips()).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'open settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'pause game' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     fireEvent.click(screen.getByRole('button', { name: 'Show Touch Tips Again' }));
     expect(screen.getByRole('button', { name: 'Touch Tips Will Show' })).toBeDisabled();
     expect(loadTouchPreferences().tipsSeen).toBe(false);

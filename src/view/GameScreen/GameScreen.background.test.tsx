@@ -91,9 +91,10 @@ describe('a local match when the app goes to the background', () => {
     expect(live().tick).toBeGreaterThan(tick);
   });
 
-  it('leaves Settings where they were: closing them still returns to play', () => {
+  it('leaves Settings where they were, with no pause menu over them', () => {
     startMatch();
-    fireEvent.click(screen.getByRole('button', { name: 'open settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'pause game' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     expect(live().paused).toBe(true);
     setVisibility('hidden');
     setVisibility('visible');

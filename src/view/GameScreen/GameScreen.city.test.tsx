@@ -56,8 +56,8 @@ vi.mock('../../hooks/useGameEngine', async () => {
 
 const leafRows = arenaMapRows('hiddenLeaf');
 
-function openMatch(path: string) {
-  return render(
+function matchTree(path: string) {
+  return (
     <MemoryRouter initialEntries={[path]}>
       <ThemeProvider theme={theme}>
         <Routes>
@@ -66,6 +66,10 @@ function openMatch(path: string) {
       </ThemeProvider>
     </MemoryRouter>
   );
+}
+
+function openMatch(path: string) {
+  return render(matchTree(path));
 }
 
 function store(setup: object, rows: string[][] = leafRows) {
@@ -220,14 +224,21 @@ describe('the round-start overview plate', () => {
   });
 
   it('stays up when the HUD is hidden, showing only the countdown and the OSM credit', () => {
-    cityMatch({}, 'budapest');
-    const hide = screen.getByRole('button', { name: 'hide HUD' });
-    // The click's own pointerdown and a keyboard press on the button skip nothing.
+    const { rerender } = cityMatch({}, 'budapest');
+    const setPaused = (paused: boolean) => {
+      engine.state = { ...engine.state!, paused };
+      rerender(matchTree('/game/2/1/budapest'));
+    };
+    // Pause's own pointerdown and a keyboard press on it skip nothing: the
+    // plate waits under the pause menu, which holds Hide HUD.
+    const pause = screen.getByRole('button', { name: 'pause game' });
     act(() => {
-      fireEvent.pointerDown(hide);
-      fireEvent.keyDown(hide, { key: 'Enter' });
-      fireEvent.click(hide);
+      fireEvent.pointerDown(pause);
+      fireEvent.keyDown(pause, { key: 'Enter' });
     });
+    setPaused(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Hide HUD' }));
+    setPaused(false);
     const plate = overviewPlate()!;
     expect(plate).toBeInTheDocument();
     expect(scene.overviewSkipped).toBe(false);
@@ -235,7 +246,9 @@ describe('the round-start overview plate', () => {
     expect(plate).toHaveTextContent(/^3© OpenStreetMap contributors$/);
     expect(within(plate).queryByRole('button')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'show HUD' }));
+    setPaused(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Show HUD' }));
+    setPaused(false);
     expect(within(overviewPlate()!).getByText('Budapest')).toBeInTheDocument();
   });
 

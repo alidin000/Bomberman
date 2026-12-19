@@ -227,7 +227,7 @@ describe('GameScreen', () => {
     expect(engineMocks.resume).toHaveBeenCalledTimes(1);
   });
 
-  it('returns to the pause menu when controls were opened from pause', () => {
+  it('hides and restores the HUD from the pause menu without changing game state', () => {
     localStorage.setItem('shinobiControlsGuideSeen', 'true');
     currentMockState = { ...mockState, paused: true };
     render(
@@ -238,33 +238,18 @@ describe('GameScreen', () => {
       </MemoryRouter>
     );
 
-    fireEvent.click(screen.getByLabelText('show controls'));
-    fireEvent.click(screen.getByLabelText('hide controls guide'));
-
-    expect(screen.getByText('Paused')).toBeInTheDocument();
-    expect(engineMocks.resume).not.toHaveBeenCalled();
-  });
-
-  it('can hide and restore the HUD without changing game state', () => {
-    localStorage.setItem('shinobiControlsGuideSeen', 'true');
-    render(
-      <MemoryRouter initialEntries={['/game/2/1/map1']}>
-        <ThemeProvider theme={theme}>
-          <GameScreen />
-        </ThemeProvider>
-      </MemoryRouter>
-    );
-
     expect(screen.getByLabelText('match status')).toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText('hide HUD'));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide HUD' }));
     expect(screen.queryByLabelText('match status')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByLabelText('show HUD'));
+    fireEvent.click(screen.getByRole('button', { name: 'Show HUD' }));
     expect(screen.getByLabelText('match status')).toBeInTheDocument();
     expect(engineMocks.pause).not.toHaveBeenCalled();
+    expect(engineMocks.resume).not.toHaveBeenCalled();
   });
 
   it('hands off from settings to controls without stacking dialogs', async () => {
     localStorage.setItem('shinobiControlsGuideSeen', 'true');
+    currentMockState = { ...mockState, paused: true };
     render(
       <MemoryRouter initialEntries={['/game/2/1/map1']}>
         <ThemeProvider theme={theme}>
@@ -273,7 +258,7 @@ describe('GameScreen', () => {
       </MemoryRouter>
     );
 
-    fireEvent.click(screen.getByLabelText('open settings'));
+    fireEvent.click(screen.getByRole('button', { name: /^settings$/i }));
     expect(screen.getByText('Match Command')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /modify controls/i }));
 
@@ -286,8 +271,9 @@ describe('GameScreen', () => {
     });
   });
 
-  it('applies saved controls and resumes even when browser storage rejects the write', async () => {
+  it('applies saved controls even when browser storage rejects the write', async () => {
     localStorage.setItem('shinobiControlsGuideSeen', 'true');
+    currentMockState = { ...mockState, paused: true };
     render(
       <MemoryRouter initialEntries={['/game/2/1/map1']}>
         <ThemeProvider theme={theme}>
@@ -295,10 +281,9 @@ describe('GameScreen', () => {
         </ThemeProvider>
       </MemoryRouter>
     );
-    fireEvent.click(screen.getByLabelText('open settings'));
+    fireEvent.click(screen.getByRole('button', { name: /^settings$/i }));
     fireEvent.click(screen.getByRole('button', { name: /modify controls/i }));
     fireEvent.keyDown(screen.getByLabelText('player 1 bomb key'), { key: 'b' });
-    engineMocks.resume.mockClear();
 
     const setItem = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('Storage is full', 'QuotaExceededError');
@@ -312,8 +297,7 @@ describe('GameScreen', () => {
     await waitFor(() => {
       expect(screen.queryByRole('heading', { name: 'Modify Controls' })).not.toBeInTheDocument();
     });
-    expect(engineMocks.resume).toHaveBeenCalled();
-    fireEvent.click(screen.getByLabelText('show controls'));
+    // Back on the pause menu, whose key table shows the new key.
     expect(controlKey(screen.getByRole('table', { name: 'controls' }), 'P1', 'Bomb')).toBe('B');
   });
 
@@ -333,29 +317,6 @@ describe('GameScreen', () => {
     const controls = screen.getByRole('table', { name: 'controls' });
     expect(controlKey(controls, 'P1', 'Move')).toBe('W A S D');
     expect(controlKey(controls, 'P1', 'Bomb')).toBe('2');
-  });
-
-  it('still resumes after the guide when the controls button is pressed twice mid-match', () => {
-    localStorage.setItem('shinobiControlsGuideSeen', 'true');
-    const screenTree = () => (
-      <MemoryRouter initialEntries={['/game/2/1/map1']}>
-        <ThemeProvider theme={theme}>
-          <GameScreen />
-        </ThemeProvider>
-      </MemoryRouter>
-    );
-    const { rerender } = render(screenTree());
-
-    fireEvent.click(screen.getByLabelText('show controls'));
-    expect(engineMocks.pause).toHaveBeenCalled();
-    currentMockState = { ...mockState, paused: true };
-    rerender(screenTree());
-    expect(screen.getByLabelText('resume game')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByLabelText('show controls'));
-    fireEvent.click(screen.getByLabelText('hide controls guide'));
-
-    expect(engineMocks.resume).toHaveBeenCalledTimes(1);
   });
 
   it('announces captions through a live region that exists before the first event', () => {

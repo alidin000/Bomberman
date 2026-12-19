@@ -70,25 +70,6 @@ export const GameSceneContainer = styled.div({
   inset: ARENA_FRAME_PX,
 });
 
-// 16 px in from the corner and 62 px tall (44 px touch buttons: 70 px), so
-// the HUD's clearance under it (84 px, scene/cameraFraming) still holds.
-export const TopControls = styled.div({
-  position: 'absolute',
-  top: `calc(${space[200]}px + env(safe-area-inset-top, 0px))`,
-  right: `calc(${space[200]}px + env(safe-area-inset-right, 0px))`,
-  zIndex: 20,
-  display: 'flex',
-  flexWrap: 'wrap',
-  justifyContent: 'flex-end',
-  maxWidth: 258,
-  gap: space[75],
-  padding: space[75],
-  background: 'rgba(255,248,231,0.94)',
-  border: '2px solid var(--anime-ink)',
-  borderRadius: radius.sm,
-  boxShadow: '4px 4px 0 var(--anime-ink)',
-});
-
 // A status line on the paper background (StyledBackground), so ink, not
 // paper-light: the online screen's "Joining online match..." and its errors.
 export const LoadingMessage = styled.div({
@@ -130,10 +111,10 @@ export const LoadingStrip = styled.div({
 });
 
 export const LoadingControls = styled.div({
-  top: space[200],
-  right: space[200],
-  width: 212,
-  height: 62,
+  top: space[75],
+  right: space[75],
+  width: 44,
+  height: 44,
 });
 
 // Where the HUD puts them: under the top controls (scene/cameraFraming's
@@ -195,15 +176,29 @@ const ICON_BUTTON_STATES = {
   },
 };
 
-// Square inside the bar (its radius less the 8 px gap is under 2 px).
-// Orange is the house action: ink on it, never vermilion (danger only).
-export const ControlButton = styled(IconButton)({
-  width: 42,
-  height: 42,
+// Pause alone in the top-right corner, on every screen, 8 px in from the
+// safe area, with no plate around it: Settings, the controls and Hide HUD
+// are in the pause menu. 44 px, Apple's touch minimum, and not zoomed with
+// the HUD (scene/cameraFraming keeps the cards and the fighters clear of
+// it; input/touchLayout's TOP_BUTTON_PX is its width).
+export const TopControls = styled.div({
+  position: 'absolute',
+  top: `calc(${space[75]}px + env(safe-area-inset-top, 0px))`,
+  right: `calc(${space[75]}px + env(safe-area-inset-right, 0px))`,
+  zIndex: 20,
+  display: 'flex',
+});
+
+// Square and ink-edged like the HUD's panels. Orange is the house action:
+// ink on it, never vermilion (danger only).
+export const PauseButton = styled(IconButton)({
+  width: 44,
+  height: 44,
   color: 'var(--anime-ink)',
-  border: '1px solid var(--anime-ink)',
+  border: '2px solid var(--anime-ink)',
   borderRadius: radius.none,
   background: 'var(--anime-paper-light)',
+  boxShadow: '2px 2px 0 rgba(23, 18, 15, 0.9)',
   ...ICON_BUTTON_STATES,
   '&:hover': {
     color: 'var(--on-action)',
@@ -212,25 +207,7 @@ export const ControlButton = styled(IconButton)({
   },
 });
 
-// A phone played by touch: Pause alone in the top-right corner, 8 px in
-// from the safe area, with no plate around it (scene/cameraFraming's
-// compact bands keep the fighters below it). 44 px, Apple's touch minimum.
-export const CompactTopControls = styled.div({
-  position: 'absolute',
-  top: `calc(${space[75]}px + env(safe-area-inset-top, 0px))`,
-  right: `calc(${space[75]}px + env(safe-area-inset-right, 0px))`,
-  zIndex: 20,
-  display: 'flex',
-});
-
-export const CompactPauseButton = styled(ControlButton)({
-  width: 44,
-  height: 44,
-  border: '2px solid var(--anime-ink)',
-  boxShadow: '2px 2px 0 rgba(23, 18, 15, 0.9)',
-});
-
-// Above TopControls (20): the menu is modal, and the bar under its scrim is
+// Above TopControls (20): the menu is modal, and Pause under its scrim is
 // inert while it is up.
 export const PauseOverlay = styled.div({
   position: 'absolute',
@@ -241,7 +218,7 @@ export const PauseOverlay = styled.div({
   justifyContent: 'center',
   padding: space[300],
   // A tall card (three players on a phone) scrolls instead of being cut off
-  // above the viewport; on phones it also starts below the top controls.
+  // above the viewport; on phones it also starts below Pause.
   overflowY: 'auto',
   // A flat ink scrim over the frozen arena, with static hard-edged speed
   // lines toward the card.
@@ -251,11 +228,8 @@ export const PauseOverlay = styled.div({
   color: 'var(--anime-ink)',
   [PHONE]: {
     padding: space[200],
-    paddingTop: space[900],
-    // Touch: only the 44 px pause button stands in the corner.
-    'html[data-touch="on"] &': {
-      paddingTop: space[700],
-    },
+    // Under the 44 px pause button, 8 px from the top.
+    paddingTop: space[700],
   },
 });
 
