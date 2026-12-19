@@ -103,7 +103,7 @@ export const DailyBestLine = styled('p')({
   padding: '8px 12px',
   color: 'var(--anime-ink)',
   background: 'rgba(245,130,31,0.12)',
-  borderLeft: '4px solid var(--anime-orange)',
+  border: '2px solid var(--anime-orange)',
 });
 
 export const DailyHistory = styled('section')({
@@ -129,6 +129,7 @@ export const DailyHistory = styled('section')({
     gap: 12,
     padding: '4px 0',
     color: 'var(--ink-2)',
+    // design-system: allow a divider between the days' rows
     borderBottom: '1px solid rgba(33, 29, 26, 0.16)',
   },
   '& li strong': {
