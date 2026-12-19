@@ -132,6 +132,8 @@ type Seat = {
   fallbackDirection: Direction | null;
   moveAccumulatorMs: number;
   needsFullSnapshot: boolean;
+  /** The socket's backlog right after the last whole state (SnapshotDelivery). */
+  fullBytes?: number;
   /** When the seat's socket went away; null while it is connected. */
   awaySince: number | null;
   /** The ack of the last snapshot this seat was sent. */
@@ -217,7 +219,15 @@ export type OnlineServerOptions = Partial<OnlineServerLimits> & {
   resumeDelayMs?: number;
 };
 
-type SnapshotDelivery = { needsFullSnapshot: boolean };
+type SnapshotDelivery = {
+  needsFullSnapshot: boolean;
+  /**
+   * What the socket held right after the last whole state was queued (with
+   * a match's `start`, which carries the map too). ws counts a message it is
+   * still compressing as buffered, so this is the server's own backlog.
+   */
+  fullBytes?: number;
+};
 
 function roomCode(): string {
   return Array.from({ length: ROOM_CODE_LENGTH }, () => (
@@ -232,6 +242,17 @@ function seatToken(bootId: string): string {
 
 function send(socket: WebSocket | null, message: ServerMessage): void {
   if (socket?.readyState === WebSocket.OPEN) socket.send(serializeMessage(message));
+}
+
+/** Sends a snapshot, and after a whole state what the socket holds (see snapshotForDelivery). */
+function sendSnapshot(
+  seat: SnapshotDelivery & { socket: WebSocket | null },
+  message: Extract<ServerMessage, { type: 'snapshot' }>
+): void {
+  const { socket } = seat;
+  if (socket?.readyState !== WebSocket.OPEN) return;
+  socket.send(serializeMessage(message));
+  if (message.state) seat.fullBytes = socket.bufferedAmount;
 }
 
 function roomPlayers(room: Room): OnlinePlayer[] {
@@ -301,10 +322,15 @@ export function snapshotForDelivery(
   maxBufferedBytes: number,
   forceFull = false
 ): Extract<ServerMessage, { type: 'snapshot' }> | null {
-  if (bufferedBytes > maxBufferedBytes) {
+  // A whole state still compressing is the server's own backlog, not a
+  // reader falling behind. Counted as one, the next step was dropped and
+  // answered with another whole state, and under a small CPU quota that
+  // repeated until every snapshot was one.
+  if (bufferedBytes > maxBufferedBytes + (delivery.fullBytes ?? 0)) {
     delivery.needsFullSnapshot = true;
     return null;
   }
+  if (bufferedBytes <= maxBufferedBytes) delivery.fullBytes = 0;
   const sendFull = forceFull || delivery.needsFullSnapshot || !before;
   delivery.needsFullSnapshot = false;
   if (sendFull) {
@@ -616,7 +642,7 @@ export async function startOnlineServer(
         && !message.cells
         && message.ack === seat.sentAck
       ) return;
-      send(seat.socket, message);
+      sendSnapshot(seat, message);
       seat.sentAck = message.ack;
       if (message.state && seat.droppedSnapshots > 0) {
         counters.resyncs += 1;
@@ -754,6 +780,9 @@ export async function startOnlineServer(
       send(seat.socket, {
         type: 'start', roomId: room.id, playerId: seat.playerId, config: room.config!,
       });
+      // `start` carries the map, so it may still be compressing when the
+      // first state goes out: the server's own backlog, not a slow reader.
+      seat.fullBytes = seat.socket?.bufferedAmount ?? 0;
     });
     publishState(room, null, true);
     // A rematch restarts the tick that finishing the last match stopped.
@@ -874,7 +903,7 @@ export async function startOnlineServer(
       send(socket, {
         type: 'start', roomId: room.id, playerId: seat.playerId, config: room.config,
       });
-      send(socket, {
+      sendSnapshot(seat, {
         type: 'snapshot', tick: room.state.tick, ack: seat.lastAppliedSeq, state: room.state,
       });
       seat.needsFullSnapshot = false;

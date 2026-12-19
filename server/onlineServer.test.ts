@@ -118,6 +118,34 @@ describe('online room server', () => {
     expect(incremental).toMatchObject({ type: 'snapshot', ack: 3, patch: {} });
   });
 
+  it('does not count a whole state it is still sending as a reader falling behind', () => {
+    const state = gameReducer(null, {
+      type: 'INIT',
+      config: {
+        mode: 'onlinePreview',
+        numPlayers: 2,
+        totalRounds: 3,
+        selectedMap: 'online-arena',
+        stageId: 'hiddenLeaf',
+        map: defaultMap.map((row) => row.map((cell): gameItem => (cell === 'W' ? 'Wall' : 'Empty'))),
+      },
+    })!;
+    // Just sent a 40 KB whole state, which ws still holds while it compresses.
+    const delivery = { needsFullSnapshot: false, fullBytes: 40_000 };
+
+    expect(snapshotForDelivery(delivery, state, state, 1, 41_000, 16_000))
+      .toMatchObject({ patch: {} });
+    expect(delivery.needsFullSnapshot).toBe(false);
+    // More than that whole state behind: this reader is slow.
+    expect(snapshotForDelivery(delivery, state, state, 2, 57_000, 16_000)).toBeNull();
+    expect(delivery.needsFullSnapshot).toBe(true);
+
+    // Once the socket drained, only the usual limit counts again.
+    const drained = { needsFullSnapshot: false, fullBytes: 40_000 };
+    expect(snapshotForDelivery(drained, state, state, 3, 0, 16_000)).not.toBeNull();
+    expect(snapshotForDelivery(drained, state, state, 4, 17_000, 16_000)).toBeNull();
+  });
+
   it('runs one authoritative match for two clients', async () => {
     const server = await startOnlineServer({ port: 0 });
     const first = await connect(server.port);
