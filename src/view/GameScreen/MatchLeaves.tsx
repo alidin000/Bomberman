@@ -48,6 +48,9 @@ type MatchSceneProps = {
   /** A city's round-start overview was skipped: the camera stays on the players. */
   // eslint-disable-next-line react/require-default-props -- defaulted to false in the signature
   overviewSkipped?: boolean;
+  /** More of the scene from the match's caller (the daily's ghost); keep it stable. */
+  // eslint-disable-next-line react/require-default-props -- defaulted to null in the signature
+  extras?: React.ReactNode;
 };
 
 /** The 3D arena: re-renders when something on the board changes, never for clocks. */
@@ -61,6 +64,7 @@ export function MatchScene({
   idle,
   localSeat = null,
   overviewSkipped = false,
+  extras = null,
 }: MatchSceneProps) {
   const select = useMemo(() => sceneStateSelector(motion), [motion]);
   const state = useEngineSelector(store, select);
@@ -75,6 +79,7 @@ export function MatchScene({
       idle={idle}
       localSeat={localSeat}
       overviewSkipped={overviewSkipped}
+      extras={extras}
     />
   );
 }

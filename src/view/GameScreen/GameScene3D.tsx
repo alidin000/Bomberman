@@ -3174,6 +3174,11 @@ type GameScene3DProps = {
   localSeat?: number | null;
   /** A city's round-start overview was skipped: the camera stays on the players. */
   overviewSkipped?: boolean;
+  /**
+   * More of the scene from the match's caller (the daily's ghost), drawn
+   * from its own data. Keep the element stable: a new one redraws.
+   */
+  extras?: React.ReactNode;
 };
 
 /**
@@ -3270,10 +3275,12 @@ type SceneCanvasProps = {
   sky: string;
   localSeat: number | null;
   overviewSkipped: boolean;
+  extras: React.ReactNode;
 };
 
 const SceneCanvas = React.memo(({
   store, readState, preferences, impact, motion, idle, bombClock, sky, localSeat, overviewSkipped,
+  extras,
 }: SceneCanvasProps) => {
   const viewport = useViewportSize();
   const lowEnd = useMemo(() => isLikelyLowEndDevice(), []);
@@ -3327,6 +3334,7 @@ const SceneCanvas = React.memo(({
           </MotionContext.Provider>
         </SceneryContext.Provider>
       </ReducedMotionContext.Provider>
+      {extras}
       {PERF_PROBE_ENABLED && <PerfProbe />}
     </Canvas>
   );
@@ -3343,6 +3351,7 @@ export function GameScene3D({
   idle,
   localSeat = null,
   overviewSkipped = false,
+  extras = null,
 }: GameScene3DProps) {
   const { mode, selectedMap, stageId } = state.config;
   const sky = useMemo(
@@ -3376,6 +3385,7 @@ export function GameScene3D({
       sky={sky}
       localSeat={localSeat}
       overviewSkipped={overviewSkipped}
+      extras={extras}
     />
   );
 }
