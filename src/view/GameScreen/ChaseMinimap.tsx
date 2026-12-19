@@ -20,8 +20,12 @@ import { EASE_OUT, radius } from '../../theme/tokens';
 // drawn on a 2D canvas a few times a second, off the 3D scene.
 
 const MAP_PX = 132;
-/** On a narrow screen the map takes at most this share of its width. */
-const MAX_WIDTH_SHARE = 0.27;
+/**
+ * On a narrow screen the map takes at most this share of its width: 27% of
+ * the box it had inside the arena frame, 16 px narrower, now that a phone
+ * played by touch has none, so the map's footprint stays as it was.
+ */
+const MAX_WIDTH_SHARE = 0.258;
 const DRAW_EVERY_MS = 80;
 
 // The house's night, stone, wood and mustard for the board; threats keep
