@@ -82,7 +82,7 @@ describe('online protocol', () => {
       totalRounds: 3,
       ...extra,
     });
-    expect(PROTOCOL_VERSION).toBe(5);
+    expect(PROTOCOL_VERSION).toBe(6);
     expect(ONLINE_CITY_MAPS).toEqual(['rome', 'barcelona', 'budapest']);
     expect(parseClientMessage(create({ arenaMapId: 'rome' }))).toMatchObject({ arenaMapId: 'rome' });
     expect(parseClientMessage(create({ arenaMapId: 'hiddenMist' }))).toMatchObject({
@@ -173,5 +173,25 @@ describe('online protocol', () => {
     expect(parseServerMessage(JSON.stringify({
       type: 'snapshot', tick: 2, ack: 4,
     }))).toBeNull();
+  });
+
+  it('reads edits to a held state, and asks for a whole one with nothing else in it', () => {
+    const edits = {
+      type: 'snapshot',
+      tick: 3,
+      ack: 4,
+      patch: { tick: 3 },
+      base: 2,
+      changes: [[['players', 0, 'x'], 2.5]],
+      cells: [[4, 5, 'Empty']],
+    };
+    expect(parseServerMessage(JSON.stringify(edits))).toEqual(edits);
+    // The edits' contents are checked where they apply; their shape here.
+    expect(parseServerMessage(JSON.stringify({ ...edits, cells: { 4: 'Empty' } }))).toBeNull();
+    expect(parseServerMessage(JSON.stringify({ ...edits, changes: 'x' }))).toBeNull();
+    expect(parseServerMessage(JSON.stringify({ ...edits, base: 'x' }))).toBeNull();
+
+    expect(parseClientMessage(JSON.stringify({ type: 'resync' }))).toEqual({ type: 'resync' });
+    expect(parseClientMessage(JSON.stringify({ type: 'resync', seat: 1 }))).toBeNull();
   });
 });

@@ -8,6 +8,7 @@ import { CAMPAIGN_STAGE_LAYOUTS } from '../src/content/campaignLayouts';
 import {
   PROTOCOL_VERSION, SIMULATION_VERSION, ServerMessage,
 } from '../src/network/protocol';
+import { applyStateDiff } from '../src/network/stateDiff';
 
 type Client = {
   socket: WebSocket;
@@ -149,23 +150,23 @@ describe('online room server', () => {
         .toEqual(['First', 'Second']);
 
       send(first, { type: 'input', seq: 0, direction: 'right' });
+      // Each later snapshot edits the state before it, as in the browser.
+      let held = initial.type === 'snapshot' ? initial.state ?? null : null;
       let moved: Extract<ServerMessage, { type: 'snapshot' }> | null = null;
       for (let attempt = 0; attempt < 80; attempt += 1) {
         // Snapshots are an ordered stream, so this loop must consume them serially.
         // eslint-disable-next-line no-await-in-loop
         const snapshot = await first.next('snapshot');
-        if (
-          snapshot.type === 'snapshot'
-          && snapshot.ack >= 0
-          && (snapshot.patch?.players?.[0]?.x ?? 0) > 1
-        ) {
+        if (snapshot.type !== 'snapshot' || !held) break;
+        held = snapshot.state ?? applyStateDiff(held, snapshot);
+        if (snapshot.ack >= 0 && (held?.players[0].x ?? 0) > 1) {
           moved = snapshot;
           break;
         }
       }
       expect(moved?.ack).toBe(0);
-      expect(moved?.patch?.players?.[0].x).toBeGreaterThan(1);
-      expect(moved?.patch?.players?.[1].x).toBe(13);
+      expect(held?.players[0].x).toBeGreaterThan(1);
+      expect(held?.players[1].x).toBe(13);
     } finally {
       first.socket.close();
       second.socket.close();

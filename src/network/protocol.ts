@@ -1,12 +1,16 @@
 import { CharacterId, StageId } from '../content/types';
 import { Direction, GameConfig, GameEngineState } from '../engine/types';
 import { REPLAY_VERSION } from './replay';
+import { MapCellChange, StateChange } from './stateDiff';
 
 // 4: arena rooms name their map (`arenaMapId`), so a room can play a city.
 // 5: one bump for the December 2026 changes, which ship together:
 // - boss raid rooms (`roomMode: 'raid'`), which an older client cannot show;
 // - `ping`/`pong`, so a seated browser can measure its round trip.
-export const PROTOCOL_VERSION = 5;
+// 6: snapshots send changed map cells and deeper edits (`cells`, `changes`,
+// network/stateDiff.ts) on top of `patch`, and the browser can ask for a
+// whole state again (`resync`) when one does not fit.
+export const PROTOCOL_VERSION = 6;
 export const SIMULATION_VERSION = REPLAY_VERSION;
 export const MAX_CLIENT_MESSAGE_BYTES = 1024;
 export const ONLINE_ROOM_CAPACITY = 4;
@@ -74,7 +78,9 @@ export type ClientMessage =
   | { type: 'rematch'; ready: boolean }
   | { type: 'leave' }
   /** Answered at once with a `pong` carrying the same id; never counts as play. */
-  | { type: 'ping'; id: number };
+  | { type: 'ping'; id: number }
+  /** The last snapshot did not fit this tab's state: send a whole one. */
+  | { type: 'resync' };
 
 export type ServerMessage =
   | { type: 'welcome'; roomId: string; seat: number; playerId: string; token: string }
@@ -89,6 +95,10 @@ export type ServerMessage =
   | {
     type: 'snapshot'; tick: number; ack: number;
     state?: GameEngineState; patch?: Partial<GameEngineState>;
+    /** The tick of the state `patch`, `changes` and `cells` apply to. */
+    base?: number;
+    changes?: StateChange[];
+    cells?: MapCellChange[];
   }
   | { type: 'peer'; seat: number; connected: boolean; graceMsLeft?: number }
   | { type: 'pong'; id: number }
@@ -232,6 +242,8 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return hasOnlyKeys(value, ['type', 'id'])
         && Number.isSafeInteger(value.id) && (value.id as number) >= 0
         ? value as ClientMessage : null;
+    case 'resync':
+      return hasOnlyKeys(value, ['type']) ? value as ClientMessage : null;
     default:
       return null;
   }
@@ -260,8 +272,12 @@ export function parseServerMessage(raw: string): ServerMessage | null {
       return isRoomId(value.roomId) && isRecord(value.config)
         && typeof value.playerId === 'string' ? value as ServerMessage : null;
     case 'snapshot':
+      // The edits' contents are checked where they apply (applyStateDiff).
       return Number.isFinite(value.tick) && Number.isFinite(value.ack)
         && (isRecord(value.state) || isRecord(value.patch))
+        && (value.base === undefined || Number.isFinite(value.base))
+        && (value.changes === undefined || Array.isArray(value.changes))
+        && (value.cells === undefined || Array.isArray(value.cells))
         ? value as ServerMessage : null;
     case 'peer':
       return Number.isInteger(value.seat) && typeof value.connected === 'boolean'

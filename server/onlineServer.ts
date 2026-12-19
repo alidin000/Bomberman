@@ -32,6 +32,7 @@ import {
   parseClientMessage,
   serializeMessage,
 } from '../src/network/protocol';
+import { diffState, StateDiff } from '../src/network/stateDiff';
 import {
   ClientIpSource, Peer, PeerTable, addressKey, clientAddress, isLocalhostOrigin,
   normalizeOrigin, parseClientIpSource, siteKey,
@@ -54,6 +55,9 @@ const FAST_MOVE_REPEAT_MS = 18;
 const MIN_ROOM_PLAYERS = 2;
 const SWEEP_INTERVAL_MS = 1000;
 const RESUME_DELAY_MS = 2000;
+// A seat gets at most one whole state a second on request: each costs the
+// server a full serialisation and compression, so asking must not flood it.
+const RESYNC_COOLDOWN_MS = 1000;
 // A closed room's code keeps answering resumes with why it closed.
 const TOMBSTONE_MS = 10 * 60_000;
 const MAX_TOMBSTONES = 1000;
@@ -134,6 +138,8 @@ type Seat = {
   sentAck: number | null;
   /** Snapshots skipped since this reader fell behind. */
   droppedSnapshots: number;
+  /** When this seat last asked for a whole state (`resync`). */
+  resyncAt: number | null;
 };
 
 type Room = {
@@ -273,15 +279,16 @@ function actionFor(playerId: string, action: OnlineAction): GameAction {
   return { type: 'PLACE_OBSTACLE', playerId };
 }
 
-function statePatch(
-  before: GameEngineState,
-  after: GameEngineState
-): Partial<GameEngineState> {
-  const patch: Partial<GameEngineState> = {};
-  (Object.keys(after) as (keyof GameEngineState)[]).forEach((key) => {
-    if (before[key] !== after[key]) Object.assign(patch, { [key]: after[key] });
-  });
-  return patch;
+// Every seat that kept up gets the same edits for a step, so they are found
+// once per step, not once per seat.
+const diffs = new WeakMap<GameEngineState, { before: GameEngineState; diff: StateDiff }>();
+
+function stepDiff(before: GameEngineState, after: GameEngineState): StateDiff {
+  const cached = diffs.get(after);
+  if (cached?.before === before) return cached.diff;
+  const diff = diffState(before, after);
+  diffs.set(after, { before, diff });
+  return diff;
 }
 
 /** @internal Exported so the backpressure/resync contract can be tested directly. */
@@ -300,11 +307,21 @@ export function snapshotForDelivery(
   }
   const sendFull = forceFull || delivery.needsFullSnapshot || !before;
   delivery.needsFullSnapshot = false;
+  if (sendFull) {
+    return {
+      type: 'snapshot', tick: state.tick, ack, state,
+    };
+  }
+  const { patch, changes, cells } = stepDiff(before, state);
   return {
     type: 'snapshot',
     tick: state.tick,
     ack,
-    ...(sendFull ? { state } : { patch: statePatch(before, state) }),
+    patch,
+    // The browser checks it holds this step's state before it edits it.
+    base: before.tick,
+    ...(changes.length > 0 ? { changes } : {}),
+    ...(cells.length > 0 ? { cells } : {}),
   };
 }
 
@@ -595,6 +612,8 @@ export async function startOnlineServer(
       if (
         message.patch
         && Object.keys(message.patch).length === 0
+        && !message.changes
+        && !message.cells
         && message.ack === seat.sentAck
       ) return;
       send(seat.socket, message);
@@ -780,6 +799,7 @@ export async function startOnlineServer(
       awaySince: null,
       sentAck: null,
       droppedSnapshots: 0,
+      resyncAt: null,
     };
     room.seats.push(seat);
     sessions.set(socket, { room, seat });
@@ -1166,6 +1186,19 @@ export async function startOnlineServer(
       if (room.state.phase === 'game_over') return;
       if (message.seq > seat.lastAppliedSeq) seat.queue.push(message);
       room.lastInputAt = Date.now();
+      return;
+    }
+    if (message.type === 'resync') {
+      const now = clock();
+      const tooSoon = seat.resyncAt !== null && now - seat.resyncAt < RESYNC_COOLDOWN_MS;
+      if (!room.state || tooSoon) return;
+      seat.resyncAt = now;
+      seat.needsFullSnapshot = true;
+      logThrottled(peer, 'snapshot_resync_request', 'resync', {
+        room: room.ref, seat: seat.seat, ip: peer.tag,
+      });
+      // Sent now, not at the next step: a finished room no longer steps.
+      publishState(room, room.state);
       return;
     }
     if (message.type === 'rematch' && room.state?.phase === 'game_over') {
