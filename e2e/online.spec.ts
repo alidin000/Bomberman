@@ -311,3 +311,74 @@ test('the own fighter moves at the key press, a round trip before the server sho
     await guestContext.close();
   }
 });
+
+test('a dropped bomb reaches the browser as one map cell, and every edit fits its state', async ({ browser, page }, testInfo) => {
+  // Watches the host's socket: what the server sends, and whether the tab
+  // ever had to ask for a whole state again (protocol 6).
+  const fromServer: string[] = [];
+  const fromTab: string[] = [];
+  await page.routeWebSocket((url) => url.port === '8787', (socket) => {
+    const server = socket.connectToServer();
+    socket.onMessage((message) => {
+      fromTab.push(String(message));
+      server.send(message);
+    });
+    server.onMessage((message) => {
+      fromServer.push(String(message));
+      socket.send(message);
+    });
+  });
+  const guestContext = await browser.newContext();
+  const guest = await guestContext.newPage();
+  try {
+    await page.goto('/online');
+    await page.getByLabel('display name').fill('Host');
+    await page.getByRole('button', { name: /Online Arena/i }).click();
+    await page.getByRole('combobox', { name: 'arena' }).click();
+    await page.getByRole('option', { name: 'Rome' }).click();
+    await page.getByRole('button', { name: 'Create room' }).click();
+    const codeElement = page.locator('strong').filter({ hasText: /^[A-HJ-NP-Z2-9]{6}$/ });
+    await expect(codeElement).toBeVisible();
+    const roomCode = (await codeElement.textContent()) ?? '';
+
+    await guest.goto(new URL(`/online/${roomCode}`, page.url()).toString());
+    await guest.getByLabel('display name').fill('Guest');
+    await guest.getByRole('button', { name: 'Join room' }).click();
+    await expect(page.getByText('P2 · Guest')).toBeVisible();
+    await page.getByRole('button', { name: 'Ready' }).click();
+    await guest.getByRole('button', { name: 'Ready' }).click();
+    await page.getByRole('button', { name: 'Start battle' }).click();
+    const countdown = page.getByLabel('round countdown');
+    await expect(countdown).toBeVisible({ timeout: 45_000 });
+    await expect(countdown).toBeHidden({ timeout: 45_000 });
+
+    const since = fromServer.length;
+    await page.keyboard.press('2');
+    type Snapshot = { type: string; state?: unknown; cells?: [number, number, unknown][] };
+    const snapshots = () => fromServer.slice(since)
+      .map((raw) => JSON.parse(raw) as Snapshot)
+      .filter((message) => message.type === 'snapshot');
+    await expect.poll(
+      () => snapshots().flatMap((snapshot) => snapshot.cells ?? [])
+        .filter(([, , cell]) => (cell as { ownerId?: string }).ownerId === 'player1').length,
+      { timeout: 15_000 }
+    ).toBe(1);
+    // The fuse burns and the blast clears its cell: more edits to apply.
+    await expect.poll(
+      () => snapshots().filter((snapshot) => snapshot.cells).length,
+      { timeout: 15_000 }
+    ).toBeGreaterThanOrEqual(2);
+    await expect(page.getByLabel('online match status')).toContainText('Connected');
+
+    const edits = fromServer.slice(since).filter((raw) => raw.includes('"type":"snapshot"'))
+      .filter((raw) => !raw.includes('"state":'));
+    testInfo.annotations.push({
+      type: 'snapshots',
+      description: `${edits.length} edit snapshots, largest ${Math.max(...edits.map((raw) => raw.length))} characters`,
+    });
+    expect(Math.max(...edits.map((raw) => raw.length))).toBeLessThan(4096);
+    expect(fromTab.filter((raw) => raw.includes('"type":"resync"'))).toEqual([]);
+  } finally {
+    await guestContext.close();
+  }
+});
