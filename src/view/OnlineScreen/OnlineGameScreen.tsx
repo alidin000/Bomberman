@@ -33,6 +33,7 @@ import {
 import { JOINING_MATCH_MESSAGE, describeOnlineError, findOnlineProblem } from './onlineCopy';
 import { NetworkQuality } from './NetworkQuality';
 import { WakingServerNote } from './WakingServerNote';
+import { MatchHighlights } from '../GameScreen/MatchHighlights';
 
 type OnlineMatchStatus = (
   Pick<GameEngineState, 'phase' | 'paused' | 'resultMessage'> & { campaign: boolean }
@@ -64,6 +65,16 @@ const selectOnlineMatchStatus: EngineSelector<OnlineMatchStatus> = (state, previ
   };
 };
 
+// The final state, for the result's highlights. Snapshots keep arriving
+// after the match ends; only a change to the stats or players redraws it.
+const selectFinalState: EngineSelector<GameEngineState | null> = (state, previous) => {
+  if (!state || state.phase !== 'game_over') return null;
+  if (previous && previous.matchStats === state.matchStats && previous.players === state.players) {
+    return previous;
+  }
+  return state;
+};
+
 type SquareUse = { playerId: string; item: VillageInteractable };
 
 export function OnlineGameScreen() {
@@ -74,6 +85,7 @@ export function OnlineGameScreen() {
   const engine = useOnlineEngine(session);
   const [preferences] = useState(loadGamePreferences);
   const state = useEngineSelector(engine.store, selectOnlineMatchStatus);
+  const finalState = useEngineSelector(engine.store, selectFinalState);
   const feedback = useEngineFeedback(engine.store, preferences);
   useMatchMusic(engine.store, preferences);
   // A city room opens on the board's overview, as Local Arena does: the
@@ -254,6 +266,9 @@ export function OnlineGameScreen() {
         <ConnectionCurtain>
           <ResultPanel role="dialog" aria-label="online match result">
             <h2>{state.resultMessage || 'Match over'}</h2>
+            {/* Versus shows every highlight; a co-op mission or boss raid only
+                the team ones (matchHighlights). */}
+            {finalState && <MatchHighlights state={finalState} onNight />}
             <p>Every player must request a rematch.</p>
             {/* Who the rematch waits on, counted down to when the room closes. */}
             {online.error && <p role="status">{curtainProblem?.title ?? online.error}</p>}

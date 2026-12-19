@@ -97,6 +97,34 @@ describe('match highlights', () => {
     expect(matchHighlights(state).map((highlight) => highlight.id)).toEqual(['chain', 'powerUps']);
   });
 
+  it('shows a boss raid only the team highlights, and a lone mission none', () => {
+    const mission = (numPlayers: number, bossRaid = false) => createInitialState({
+      mode: 'solo',
+      numPlayers,
+      totalRounds: 1,
+      selectedMap: 'hiddenLeaf',
+      stageId: 'hiddenLeaf',
+      selectedCharacters: (['naruto', 'gaara', 'sasuke'] as CharacterId[]).slice(0, numPlayers),
+      map: parseMapRows(defaultMap),
+      ...(bossRaid ? { bossRaid } : {}),
+    });
+    const players = {
+      // P2's bomb took P1 out: friendly fire, not a feat.
+      player1: stats({ survivalTicks: 400, powerUps: 2 }),
+      player2: stats({
+        eliminations: 1, survivalTicks: 900, biggestChain: 3, closestEscape: 0.1, closeEscapes: 1,
+      }),
+    };
+
+    const raid = withStats(mission(2, true), players);
+    expect(raid.campaign).toBeDefined();
+    expect(matchHighlights(raid).map((highlight) => highlight.id))
+      .toEqual(['chain', 'escape', 'powerUps']);
+    expect(matchHighlights(withStats(mission(2), players)).map((highlight) => highlight.id))
+      .toEqual(['chain', 'escape', 'powerUps']);
+    expect(matchHighlights(withStats(mission(1), { player1: players.player2 }))).toEqual([]);
+  });
+
   it('shows nothing for a match without an event log', () => {
     expect(matchHighlights(versus(['naruto', 'gaara']))).toEqual([]);
   });

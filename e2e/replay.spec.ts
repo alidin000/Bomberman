@@ -3,7 +3,8 @@ import {
 } from './fixtures';
 
 // A Local Arena match ends on its highlights, keeps its replay, and plays it
-// back in the arena with pause, 2x speed and a way back to the result.
+// back in the arena with pause, 2x speed and a way back to the result. Once
+// the result is gone, the title screen's Replays list still has it.
 test('a finished CPU battle shows its highlights and plays its replay back', async ({ page }) => {
   await test.step('play: P1 stands on their own bomb until the result', async () => {
     await openCpuBattle(page);
@@ -53,5 +54,50 @@ test('a finished CPU battle shows its highlights and plays its replay back', asy
     await expect(controls).toBeHidden();
     await expect(page.getByRole('button', { name: 'Rematch' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Match highlights' })).toBeVisible();
+  });
+
+  await test.step('after leaving the result, the title screen\'s Replays list keeps it', async () => {
+    // An older build's recording, which this one cannot play.
+    await page.evaluate(() => {
+      const list = JSON.parse(localStorage.getItem('shinobiReplays') ?? '[]');
+      const [match] = list;
+      list.push({
+        ...match, id: 'older', savedAt: 1, replay: { ...match.replay, version: 1 },
+      });
+      localStorage.setItem('shinobiReplays', JSON.stringify(list));
+    });
+    const mainMenu = page.getByRole('button', { name: 'Main menu' });
+    await expect(async () => {
+      if (await mainMenu.isVisible()) await mainMenu.click({ timeout: 2_000 });
+      await expect(page.getByRole('heading', { level: 1, name: 'Explosive Shinobi Arena' }))
+        .toBeVisible({ timeout: 2_000 });
+    }).toPass({ timeout: 15_000 });
+    await page.getByRole('button', { name: 'Replays' }).click();
+
+    const list = page.getByRole('list', { name: 'saved replays' });
+    await expect(list.getByRole('listitem')).toHaveCount(2);
+    const [kept, older] = [list.getByRole('listitem').first(), list.getByRole('listitem').last()];
+    await expect(kept).toContainText('(CPU');
+    await expect(older).toContainText('Unplayable: an older version recorded it');
+    await expect(older.getByRole('button', { name: /^Watch/ })).toHaveCount(0);
+  });
+
+  await test.step('an unplayable one is deleted after a confirmation', async () => {
+    const list = page.getByRole('list', { name: 'saved replays' });
+    await list.getByRole('listitem').last().getByRole('button', { name: /^Delete replay/ }).click();
+    await page.getByRole('button', { name: 'Delete Replay' }).click();
+    await expect(list.getByRole('listitem')).toHaveCount(1);
+  });
+
+  await test.step('the kept one plays from the list, and Esc comes back to it', async () => {
+    const watch = page.getByRole('list', { name: 'saved replays' })
+      .getByRole('button', { name: /^Watch replay/ });
+    await watch.click();
+    const progress = controls.getByRole('progressbar', { name: 'replay progress' });
+    await expect(progress).not.toHaveAttribute('aria-valuenow', '0', { timeout: 30_000 });
+    await expect(controls.getByRole('button', { name: 'Back to replays' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(controls).toBeHidden();
+    await expect(watch).toBeFocused();
   });
 });

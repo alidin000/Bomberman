@@ -6,6 +6,8 @@ import FocusTrap from '@mui/material/Unstable_TrapFocus';
 import { GameEngineState } from '../../engine';
 import { PackedReplay } from '../../network/replay';
 import { useEngineSelector } from '../../hooks/engineStore';
+import { usePadGameSurface } from '../../input/MenuPad';
+import { PAD_START_EVENT } from '../../input/padNavigator';
 import { ReplaySpeed, useReplayPlayback } from '../../hooks/useReplayPlayback';
 import { MatchAnnouncer, MatchHud, MatchScene } from './MatchLeaves';
 import { GamePreferences } from './gamePreferences';
@@ -62,6 +64,8 @@ type ReplayViewerProps = {
 /**
  * Plays a recorded match back through the reducer in the normal 3D scene,
  * with pause, 1x or 2x speed, and a way back. Esc goes back; Space pauses.
+ * A pad moves between the keys and presses them, B goes back, and Start
+ * pauses or plays (or watches again from the end card); it never leaves.
  */
 export const ReplayViewer = ({
   replay, preferences, onExit, exitLabel = 'Back to results',
@@ -72,6 +76,9 @@ export const ReplayViewer = ({
   } = playback;
   const feedback = useEngineFeedback(store, preferences);
   const banner = useEngineSelector(store, selectBanner);
+  // A game screen for the pads: they steer only the controls below (a pad
+  // layer), never the page or menu behind, and Start comes here.
+  usePadGameSurface(true);
 
   const [ended, setEnded] = useState(false);
   useEffect(() => {
@@ -96,9 +103,19 @@ export const ReplayViewer = ({
         togglePause();
       }
     };
+    // Taken, so the pad does not fall back to Escape (which goes back).
+    const handlePadStart = (event: Event) => {
+      event.preventDefault();
+      if (ended) restart();
+      else togglePause();
+    };
     window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [ended, onExit, togglePause]);
+    window.addEventListener(PAD_START_EVENT, handlePadStart);
+    return () => {
+      window.removeEventListener('keydown', handleKey);
+      window.removeEventListener(PAD_START_EVENT, handlePadStart);
+    };
+  }, [ended, onExit, restart, togglePause]);
 
   const fraction = totalSeconds > 0 ? Math.min(1, progress.seconds / totalSeconds) : 0;
   const time = `${formatClock(progress.seconds * 1000)} / ${formatClock(totalSeconds * 1000)}`;
@@ -126,7 +143,7 @@ export const ReplayViewer = ({
         hudScale={preferences.hudScale}
         campaign={false}
       />
-      <ReplayControls role="toolbar" aria-label="replay controls">
+      <ReplayControls role="toolbar" aria-label="replay controls" data-pad-layer="">
         <ReplayStatus>
           <strong>Replay</strong>
           <span>{time}</span>
