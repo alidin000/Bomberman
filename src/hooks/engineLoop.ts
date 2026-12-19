@@ -24,6 +24,7 @@ import {
   steerCpuPlayer,
   thinkCpuPlayer,
 } from '../ai/cpuPlayer';
+import { MatchRecorder, recordMatchStep } from './matchRecorder';
 
 export const MAX_FRAME_DELTA_MS = 100;
 export const MAX_TICK_STEPS_PER_FRAME = 4;
@@ -56,6 +57,8 @@ export type EngineLoop = {
   motion: MotionStore;
   // CPU players of the current match (null when every slot is human).
   cpu: CpuSquad | null;
+  // Records the match for its replay (null: not recorded).
+  recorder: MatchRecorder | null;
 };
 
 export function createEngineLoop(): EngineLoop {
@@ -65,7 +68,18 @@ export function createEngineLoop(): EngineLoop {
     activeMovement: {},
     motion: createMotionStore(),
     cpu: null,
+    recorder: null,
   };
+}
+
+// Every reducer call of the loop goes through here, so the recorder sees
+// each action the match was played with.
+function reduceStep(loop: EngineLoop, action: GameAction): GameEngineState | null {
+  const before = loop.state;
+  const after = gameReducer(before, action);
+  loop.state = after;
+  if (loop.recorder) recordMatchStep(loop.recorder, before, after, action);
+  return after;
 }
 
 export function getMoveRepeatMs(player: PlayerState): number {
@@ -83,8 +97,7 @@ const RESET_ACTIONS = new Set<GameAction['type']>(['INIT', 'RESTART', 'DISMISS_D
 /** Applies one action outside the frame loop (keyboard, menus, setup). */
 export function applyEngineAction(loop: EngineLoop, action: GameAction): void {
   const before = loop.state;
-  const after = gameReducer(before, action);
-  loop.state = after;
+  const after = reduceStep(loop, action);
   const { cues } = loop.motion;
   if (!before || !after || RESET_ACTIONS.has(action.type)) {
     clearMotion(loop.motion);
@@ -183,8 +196,7 @@ export function advanceEngineFrame(loop: EngineLoop, frameDeltaMs: number): bool
   while (loop.accumulatorMs >= TICK_MS && tickSteps < MAX_TICK_STEPS_PER_FRAME) {
     tickSteps += 1;
     const before = loop.state;
-    const after = gameReducer(before, { type: 'TICK', deltaMs: TICK_MS });
-    loop.state = after;
+    const after = reduceStep(loop, { type: 'TICK', deltaMs: TICK_MS });
     loop.accumulatorMs -= TICK_MS;
     if (before && after) {
       const dueMs = frameStartMs + tickSteps * TICK_MS - tickAccumulatorAtStart;
@@ -216,10 +228,9 @@ export function advanceEngineFrame(loop: EngineLoop, frameDeltaMs: number): bool
       : undefined;
     for (let step = 1; step <= moveSteps; step += 1) {
       const before = loop.state;
-      const after = gameReducer(before, {
+      const after = reduceStep(loop, {
         type: 'MOVE', playerId, direction: active.direction, fallbackDirection,
       });
-      loop.state = after;
       if (before && after && before !== after) {
         const dueMs = frameStartMs + step * repeatMs - active.accumulatorMs;
         recordPlayerStep(loop.motion, before, after, playerId, dueMs, repeatMs);

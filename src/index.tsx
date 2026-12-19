@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { App } from './App';
 import { installStaleChunkReload } from './view/routeChunks';
 import { applyDocumentPreferences, loadGamePreferences } from './view/GameScreen/gamePreferences';
+import { wakeGameServer } from './network/serverWake';
 
 import './index.css';
 
@@ -21,3 +22,7 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
     </BrowserRouter>
   </React.StrictMode>
 );
+
+// A sleeping free-plan game server starts booting now, not when the player
+// opens Online.
+wakeGameServer();

@@ -1,5 +1,6 @@
 import {
   BossId,
+  CHARACTER_DEFINITIONS,
   CampaignFlowStepId,
   CharacterId,
   STAGE_DEFINITIONS,
@@ -21,6 +22,15 @@ import {
 } from '../content/hubShop';
 import { DifficultyId, isDifficultyId } from '../engine/difficulty';
 import { HONORED_COSMETIC_TIER, type ScarfId } from '../content/villageSquare';
+import { isScarfId } from '../content/scarves';
+import {
+  completeFragmentSets,
+  countCharacterFragments,
+  fragmentSetOf,
+  fragmentsInSave,
+  fragmentsOfClear,
+  getFragmentSet,
+} from '../content/characterFragments';
 import { reputationTier, totalReputation } from './reputation';
 
 export type StoryUpgradeId =
@@ -57,12 +67,12 @@ export interface StallSpendRecord {
   amount: number;
 }
 
-export const STORY_PROGRESS_VERSION = 6;
+export const STORY_PROGRESS_VERSION = 7;
 // v4 brought the hub economy; older saves get its back pay.
 const HUB_SAVE_VERSION = 4;
 
 export interface StoryProgress {
-  version: 6;
+  version: 7;
   completedBosses: BossId[];
   completedStages: StageId[];
   unlockedCharacters: CharacterId[];
@@ -78,6 +88,8 @@ export interface StoryProgress {
     status: string;
   }>;
   missionResults: Partial<Record<StageId, 'success' | 'failed'>>;
+  // v7: each owner's character fragments found (content/characterFragments),
+  // counted from foundFragments. Before v7 it counted per finder.
   fragments: Partial<Record<CharacterId, number>>;
   reputation: Partial<Record<StageId, number>>;
   discoveredSecrets: string[];
@@ -101,6 +113,13 @@ export interface StoryProgress {
   claimedSecretSets: StageId[];
   scarf: ScarfId | null;
   seenScenes: string[];
+  // v7: every character fragment found, by source id (five per village).
+  foundFragments: string[];
+  // v7: villages whose five fragments just gave their reward (a shinobi,
+  // Deidara's charm, the war's scarf) and whose card the hub has not shown.
+  unlockNotices: StageId[];
+  // v7: shinobi unlocked since the Mission Deck last showed them: "New".
+  newShinobi: CharacterId[];
 }
 
 export interface StoryUpgradeDefinition {
@@ -140,7 +159,7 @@ export const STORY_UPGRADES: StoryUpgradeDefinition[] = [
 export const STORY_PROGRESS_KEY = 'shinobiArenaStoryProgress';
 
 export const DEFAULT_STORY_PROGRESS: StoryProgress = {
-  version: 6,
+  version: 7,
   completedBosses: [],
   completedStages: [],
   unlockedCharacters: ['deidara'],
@@ -168,6 +187,9 @@ export const DEFAULT_STORY_PROGRESS: StoryProgress = {
   claimedSecretSets: [],
   scarf: null,
   seenScenes: [],
+  foundFragments: [],
+  unlockNotices: [],
+  newShinobi: [],
 };
 
 const STAGE_IDS = new Set<string>(STAGE_DEFINITIONS.map((stage) => stage.id));
@@ -286,10 +308,6 @@ function migrateHub(
   };
 }
 
-function isScarfId(value: unknown): value is ScarfId {
-  return value === 'ember' || (typeof value === 'string' && STAGE_IDS.has(value));
-}
-
 /**
  * The v6 fields. A v5 save that already reached Honored keeps wearing the
  * ember scarf it wore before the scarf became a choice, and the scenes of
@@ -319,11 +337,78 @@ function migrateStory(
   };
 }
 
+/** What a discovery or a load unlocked by fragments, and the save after it. */
+export interface FragmentUnlockResult {
+  progress: StoryProgress;
+  // Villages whose fragments gave their reward just now, in campaign order
+  // (none if every reward was already had).
+  unlocked: StageId[];
+}
+
+/**
+ * Saves the fragments found (`found`, and the secret rooms and finished
+ * requests the save already holds), and gives the reward of every village
+ * whose five are now all found: its shinobi, Deidara's charm or the war's
+ * scarf. Each one given gets the hub's card, and a shinobi the deck's "New".
+ * Clearing the village gives the same shinobi or charm
+ * (completeCampaignStage): whichever comes first. Nothing is ever taken
+ * back, so a shinobi unlocked with fewer fragments stays unlocked.
+ */
+export function applyFragmentUnlocks(
+  progress: StoryProgress,
+  found: readonly string[] = []
+): FragmentUnlockResult {
+  const foundFragments = Array.from(new Set([
+    ...progress.foundFragments,
+    ...fragmentsInSave(progress.discoveredSecrets, progress.completedRequests),
+    ...found.filter((id) => fragmentSetOf(id)),
+  ]));
+  const wasComplete = new Set(completeFragmentSets(progress.foundFragments)
+    .map((set) => set.stageId));
+  const given = completeFragmentSets(foundFragments).filter(({ stageId, reward }) => {
+    if (reward.kind === 'shinobi') return !progress.unlockedCharacters.includes(reward.characterId);
+    if (reward.kind === 'upgrade') return !progress.unlockedUpgrades.includes(reward.upgradeId);
+    // The scarf is only ever the fragments' reward.
+    return !wasComplete.has(stageId);
+  });
+  const shinobi = given.flatMap(({ reward }) => (reward.kind === 'shinobi' ? [reward.characterId] : []));
+  const upgrades = given.flatMap(({ reward }) => (reward.kind === 'upgrade' ? [reward.upgradeId] : []));
+  const unlocked = given.map((set) => set.stageId);
+  return {
+    unlocked,
+    progress: {
+      ...progress,
+      foundFragments,
+      fragments: countCharacterFragments(foundFragments),
+      unlockedCharacters: shinobi.length
+        ? [...progress.unlockedCharacters, ...shinobi]
+        : progress.unlockedCharacters,
+      unlockedUpgrades: upgrades.length
+        ? [...progress.unlockedUpgrades, ...upgrades]
+        : progress.unlockedUpgrades,
+      unlockNotices: unlocked.length
+        ? Array.from(new Set([...progress.unlockNotices, ...unlocked]))
+        : progress.unlockNotices,
+      newShinobi: shinobi.length
+        ? Array.from(new Set([...progress.newShinobi, ...shinobi]))
+        : progress.newShinobi,
+    },
+  };
+}
+
+const CHARACTER_IDS = new Set<string>(CHARACTER_DEFINITIONS.map((character) => character.id));
+
+function characterList(value: unknown): CharacterId[] {
+  return Array.isArray(value)
+    ? Array.from(new Set(value.filter((id): id is CharacterId => CHARACTER_IDS.has(id))))
+    : [];
+}
+
 function migrateStoryProgress(stored: Partial<StoryProgress>): StoryProgress {
   const migrated: StoryProgress = {
     ...DEFAULT_STORY_PROGRESS,
     ...stored,
-    version: 6,
+    version: 7,
     completedBosses: stored.completedBosses ?? DEFAULT_STORY_PROGRESS.completedBosses,
     completedStages: stored.completedStages ?? DEFAULT_STORY_PROGRESS.completedStages,
     unlockedCharacters: stored.unlockedCharacters
@@ -338,15 +423,23 @@ function migrateStoryProgress(stored: Partial<StoryProgress>): StoryProgress {
     rareScrolls: stored.rareScrolls ?? [],
     storyCompleted: stored.storyCompleted ?? false,
   };
-  return {
+  // v7: fragments count for the shinobi they unlock, not for the finder, and
+  // each village has five. An older save keeps the ones it can prove: its
+  // secret rooms and finished requests, and the mini-boss and event of each
+  // village it cleared. One whose five are all found gets the reward now.
+  const fragmentSave = typeof stored.version === 'number' && stored.version >= 7;
+  return applyFragmentUnlocks({
     ...migrated,
-    version: 6,
+    version: 7,
     ...migrateHub(stored, migrated),
     // v4 and older saves start the village square with no requests done.
     completedRequests: stringList(stored.completedRequests),
     stallSpend: readStallSpend(stored.stallSpend),
     ...migrateStory(stored, migrated),
-  };
+    foundFragments: stringList(stored.foundFragments).filter((id) => fragmentSetOf(id)),
+    unlockNotices: stageList(stored.unlockNotices).filter((id) => getFragmentSet(id)),
+    newShinobi: characterList(stored.newShinobi),
+  }, fragmentSave ? [] : stageList(migrated.completedStages).flatMap(fragmentsOfClear)).progress;
 }
 
 export function loadStoryProgress(): StoryProgress {
@@ -384,6 +477,11 @@ export function completeCampaignStage(stageId: StageId, bossId: BossId): StoryPr
   const progress = loadStoryProgress();
   const campaignVillage = getCampaignVillage(stageId);
   const nextStageId = getNextCampaignStageId(stageId);
+  const { rewardCharacter } = campaignVillage;
+  // The deck marks the shinobi "New", unless their fragments came first.
+  const newShinobi = rewardCharacter && !progress.unlockedCharacters.includes(rewardCharacter)
+    ? [rewardCharacter]
+    : [];
   const next: StoryProgress = {
     ...progress,
     completedBosses: Array.from(new Set([...progress.completedBosses, bossId])),
@@ -398,8 +496,9 @@ export function completeCampaignStage(stageId: StageId, bossId: BossId): StoryPr
     },
     unlockedCharacters: Array.from(new Set([
       ...progress.unlockedCharacters,
-      ...(campaignVillage.rewardCharacter ? [campaignVillage.rewardCharacter] : []),
+      ...(rewardCharacter ? [rewardCharacter] : []),
     ])),
+    newShinobi: Array.from(new Set([...progress.newShinobi, ...newShinobi])),
     unlockedStages: Array.from(new Set([
       ...progress.unlockedStages,
       stageId,
@@ -417,24 +516,30 @@ export function completeCampaignStage(stageId: StageId, bossId: BossId): StoryPr
   return next;
 }
 
+/**
+ * Saves the secrets and fragments a mission found (each once). A fragment
+ * counts for the shinobi it unlocks, whoever found it; finding a village's
+ * last fragment gives its reward at once, mid-mission, and `unlocked` names
+ * the village.
+ */
 export function recordCampaignDiscoveries(
   stageId: StageId,
-  characterId: CharacterId,
-  secretIds: string[]
-): StoryProgress {
+  secretIds: readonly string[],
+  fragmentIds: readonly string[] = []
+): FragmentUnlockResult {
   const progress = loadStoryProgress();
   const nextSecretIds = secretIds.filter((secretId) => (
     !progress.discoveredSecrets.includes(secretId)
   ));
-  if (nextSecretIds.length === 0) return progress;
+  const nextFragmentIds = fragmentIds.filter((id) => !progress.foundFragments.includes(id));
+  if (nextSecretIds.length === 0 && nextFragmentIds.length === 0) {
+    return { progress, unlocked: [] };
+  }
 
-  const fragmentCount = nextSecretIds.filter((secretId) => (
-    secretId.includes('archive-fragment')
-  )).length;
   const rareScrolls = nextSecretIds.filter((secretId) => (
     secretId.includes('scroll-cache')
   ));
-  const next: StoryProgress = {
+  const result = applyFragmentUnlocks({
     ...progress,
     discoveredSecrets: Array.from(new Set([
       ...progress.discoveredSecrets,
@@ -444,17 +549,32 @@ export function recordCampaignDiscoveries(
       ...progress.rareScrolls,
       ...rareScrolls,
     ])),
-    fragments: fragmentCount > 0
+    // Reputation is for the secrets; a fragment pays nothing more.
+    reputation: nextSecretIds.length > 0
       ? {
-        ...progress.fragments,
-        [characterId]: (progress.fragments[characterId] ?? 0) + fragmentCount,
+        ...progress.reputation,
+        [stageId]: (progress.reputation[stageId] ?? 0) + nextSecretIds.length,
       }
-      : progress.fragments,
-    reputation: {
-      ...progress.reputation,
-      [stageId]: (progress.reputation[stageId] ?? 0) + nextSecretIds.length,
-    },
-  };
+      : progress.reputation,
+  }, nextFragmentIds);
+  saveStoryProgress(result.progress);
+  return result;
+}
+
+/** The hub showed its unlock cards: they do not show again. */
+export function clearUnlockNotices(): StoryProgress {
+  const progress = loadStoryProgress();
+  if (progress.unlockNotices.length === 0) return progress;
+  const next: StoryProgress = { ...progress, unlockNotices: [] };
+  saveStoryProgress(next);
+  return next;
+}
+
+/** The Mission Deck showed its new shinobi: no "New" on the next visit. */
+export function clearNewShinobi(): StoryProgress {
+  const progress = loadStoryProgress();
+  if (progress.newShinobi.length === 0) return progress;
+  const next: StoryProgress = { ...progress, newShinobi: [] };
   saveStoryProgress(next);
   return next;
 }

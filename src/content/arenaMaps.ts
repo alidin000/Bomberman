@@ -92,7 +92,7 @@ export type WallMaskClass = typeof WALL_MASK_CLASSES[number];
 export type FloorMaskClass = typeof FLOOR_MASK_CLASSES[number];
 export type MaskClass = WallMaskClass | FloorMaskClass;
 
-const ROME_CAPTION = 'Roman piazzas and lanes under the Vittoriano\'s white colonnade.';
+const ROME_CAPTION = 'Roman piazzas and lanes under the brick terraces of Trajan\'s Market.';
 
 const CITY_ENTRIES: readonly ArenaMapEntry[] = [
   {
@@ -102,7 +102,7 @@ const CITY_ENTRIES: readonly ArenaMapEntry[] = [
     caption: ROME_CAPTION,
     lookId: 'rome',
     monsters: 'none',
-    skylineLandmark: 'vittoriano',
+    skylineLandmark: 'trajansMarket',
     attribution: osmCredit(),
     playtestOnly: false,
   },
@@ -141,7 +141,7 @@ const CITY_ENTRIES: readonly ArenaMapEntry[] = [
     caption: ROME_CAPTION,
     lookId: 'rome',
     monsters: 'none',
-    skylineLandmark: 'vittoriano',
+    skylineLandmark: 'trajansMarket',
     attribution: osmCredit(),
     playtestOnly: true,
   },
@@ -185,9 +185,12 @@ export function isCityArenaId(id: unknown): id is CityArenaId {
   return getArenaMap(typeof id === 'string' ? id : undefined)?.family === 'city';
 }
 
-/** Local Arena and online arena rooms play catalog maps; the campaign and the dojo do not. */
+/**
+ * Local Arena, online arena rooms and the daily challenge play catalog maps;
+ * the campaign and the dojo do not.
+ */
 export function isArenaMode(mode: GameMode | undefined): boolean {
-  return mode === 'local' || mode === 'onlinePreview';
+  return mode === 'local' || mode === 'onlinePreview' || mode === 'daily';
 }
 
 /**

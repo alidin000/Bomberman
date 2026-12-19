@@ -15,9 +15,9 @@ export interface ScarfOption {
   needs: string | null;
 }
 
-/** None, the ember scarf, then one per village in campaign order. */
+/** None, the ember scarf, one per village in campaign order, then the One Banner. */
 export function scarfOptions(
-  progress: Pick<StoryProgress, 'reputation' | 'claimedSecretSets'>
+  progress: Pick<StoryProgress, 'reputation' | 'claimedSecretSets' | 'foundFragments'>
 ): ScarfOption[] {
   const unlocked = unlockedScarves(progress);
   return [
@@ -28,6 +28,11 @@ export function scarfOptions(
       unlocked: unlocked.includes(village.stageId),
       needs: 'Find and claim all three of its secrets',
     })),
+    {
+      id: 'oneBanner',
+      unlocked: unlocked.includes('oneBanner'),
+      needs: 'Find all five Great Shinobi War character fragments',
+    },
   ];
 }
 

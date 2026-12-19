@@ -169,3 +169,5 @@ export function describeOnlineError(error: string): OnlineProblem {
 /** Shown while a socket opens; the session words its own rejoin message. */
 export const CONNECTING_MESSAGE = 'Connecting to the online server...';
 export const JOINING_MATCH_MESSAGE = 'Joining online match...';
+/** Shown once a first connection takes a few seconds: a sleeping free-plan server is booting. */
+export const WAKING_SERVER_MESSAGE = 'Waking the game server. On the free plan this can take up to a minute.';

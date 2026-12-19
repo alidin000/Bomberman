@@ -38,6 +38,7 @@ const engine = vi.hoisted(() => {
     state: null as unknown,
     motion: null as unknown,
     getState: () => hook.state,
+    getFinishedReplay: () => null,
     advanceFrame: noop,
     dispatch: noop,
     pause: noop,

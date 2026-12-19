@@ -20,6 +20,7 @@ import {
   createCampaignWaveState,
   scheduleWaveDefense,
 } from './campaignWaves';
+import { createBossRaidCampaign, isBossRaid } from './bossRaid';
 
 const RESCUE_TOUCH_DISTANCE = 0.72;
 const MINI_BOSS_TOUCH_DISTANCE = 0.82;
@@ -281,6 +282,7 @@ export function createCampaignRuntimeState(
   const mission = getCampaignMission(config.stageId);
   if (!mission) return null;
   const difficulty = getMatchDifficulty(config);
+  if (isBossRaid(config)) return createBossRaidCampaign(mission, config, difficulty);
 
   const missionObjectives: CampaignObjectiveState[] = mission.objectives.map((objective) => {
     const targets = objective.targets?.map((target) => ({

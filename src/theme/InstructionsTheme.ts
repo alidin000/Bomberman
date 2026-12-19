@@ -122,6 +122,12 @@ const theme = createTheme({
             boxShadow: '3px 3px 0 #17120f',
           },
         },
+        // MUI's own hover rule thins an outlined border to 1 px. The button
+        // then shrinks under the pointer, and at its edge it flickers
+        // between hovered and not. Keep the 2 px keyline on hover too.
+        outlined: {
+          '&:hover': { borderWidth: 2 },
+        },
         // Orange is a fill, never text on paper (2.2:1): outlined and text
         // buttons keep ink type and an ink keyline.
         outlinedPrimary: {

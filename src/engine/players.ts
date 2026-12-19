@@ -5,7 +5,7 @@ import {
   isBomb, isObstacle, isPower, Power,
 } from '../model/gameItem';
 import {
-  DeathCause, Direction, GameEngineState, PlayerState,
+  DeathCause, Direction, GameConfig, GameEngineState, PlayerState,
 } from './types';
 import {
   GHOST_POWER_MS, INVINCIBILITY_POWER_MS, POWER_FLASH_MS, SURVIVAL_GRACE_MS,
@@ -203,6 +203,16 @@ function withinOrClosing(next: number, current: number, max: number): boolean {
   return next <= max || next <= current;
 }
 
+/**
+ * Whether the match's players share one screen, so the engine keeps them
+ * within it: local matches with more than one player. A campaign mission
+ * has one local player, and an online room (`sharedScreen: false`) gives
+ * every player a camera of their own.
+ */
+export function sharesScreen(config: GameConfig): boolean {
+  return config.mode !== 'solo' && config.numPlayers > 1 && config.sharedScreen !== false;
+}
+
 // A move may never pull players further apart than the shared screen, but a
 // move that closes the gap is always allowed, so nobody gets frozen outside it.
 export function staysInsideSharedScreen(
@@ -212,7 +222,7 @@ export function staysInsideSharedScreen(
   y: number,
   scale = 1
 ): boolean {
-  if (state.config.mode === 'solo' || state.config.numPlayers <= 1) return true;
+  if (!sharesScreen(state.config)) return true;
 
   const aliveOthers = state.players.filter((player) => (
     player.id !== mover.id && player.alive

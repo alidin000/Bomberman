@@ -32,10 +32,10 @@ export type HeroLandmarkKind =
 
 /**
  * The city arenas' skyline places (scene/city/cityLandmarks.ts): stylised
- * massing of the Vittoriano, the Sagrada Família's towers and the Hungarian
+ * massing of Trajan's Market, the Sagrada Família's towers and the Hungarian
  * Parliament. No sculpture, signs or lighting.
  */
-export type CityLandmarkKind = 'vittoriano' | 'sagradaFamilia' | 'parliament';
+export type CityLandmarkKind = 'trajansMarket' | 'sagradaFamilia' | 'parliament';
 
 /**
  * Off-grid landmark shapes. Each one is a single low-poly silhouette drawn
@@ -325,7 +325,7 @@ export const STAGE_LOOKS: Record<StageId, StageLook> = Object.fromEntries(
 // content/cityColors.ts, which the menus' city cards read without this file.
 const CITY_LOOK_DATA: Record<CityLookId, StageLookData> = {
   rome: {
-    motif: 'Travertine piazzas and terracotta walls under the Vittoriano',
+    motif: 'Travertine piazzas and terracotta walls under Trajan\'s Market',
     sky: { top: '#8fb0c8', horizon: '#f1dcb8', low: '#d5b28c' },
     fog: { color: '#ecd9ba', range: 5.5 },
     ambient: { color: '#fff3e2', intensity: 0.55 },
@@ -337,8 +337,14 @@ const CITY_LOOK_DATA: Record<CityLookId, StageLookData> = {
       {
         kind: 'umbrellaPine', sector: 'far', body: '#6b5040', trim: '#4d6a3c', weight: 0.9, scale: [0.85, 1.1],
       },
+      // Trajan's Market stands about 800 m north-west of the Colosseum
+      // (bearing about 320°): past the far edge, left of the ring at x
+      // 15-28. Brick, with travertine doorframes. At x 12 its tower stands
+      // right of the HUD's match bar at round start; nearer the corner the
+      // bar hid it and left only the curved tiers, which read as a second
+      // Colosseum.
       {
-        kind: 'vittoriano', sector: 'far', body: '#efebe1', trim: '#d6cfbf', weight: 0, scale: [1, 1], anchor: { x: 6, y: -3 }, openSky: true,
+        kind: 'trajansMarket', sector: 'far', body: '#a5634a', trim: '#dbcfb5', weight: 0, scale: [1, 1], anchor: { x: 12, y: -2.75 }, openSky: true,
       },
     ],
   },

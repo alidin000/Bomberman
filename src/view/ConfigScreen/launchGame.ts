@@ -20,7 +20,11 @@ import {
 import type { CampaignLoadout } from '../../content/hubShop';
 import type { VillageVisitConfig } from '../../content/villageSquare';
 import { buildVillageVisit } from '../../story/villageVisit';
-import { PlayerSlotController, loadCampaignMapRows, loadStageMapRows } from '../../engine';
+import {
+  ArenaModifierId, PlayerSlotController, loadCampaignMapRows, loadStageMapRows,
+} from '../../engine';
+import { normalizeModifiers } from '../../engine/arenaModifiers';
+import { arenaModifierNames } from '../../content/arenaModifiers';
 import { getControllerLabel, normalizeControllers } from '../../ai/controllers';
 import { ArenaMapId, arenaMapRows, getArenaMap } from '../../content/arenaMaps';
 
@@ -58,6 +62,8 @@ export interface LaunchRequest {
   rounds?: MatchRounds;
   // Local Arena only: human or CPU per slot (missing means all human).
   controllers?: PlayerSlotController[];
+  // Local Arena only: the arena rules for the match (missing means none).
+  modifiers?: ArenaModifierId[];
 }
 
 /**
@@ -73,6 +79,7 @@ export async function launchGame(
     mode, stageId, characters, upgrade, players, keyBindings, storyProgress, controllers,
   } = request;
   const rounds = mode === 'local' ? toMatchRounds(request.rounds) : SINGLE_MATCH_ROUNDS;
+  const modifiers = mode === 'local' ? normalizeModifiers(request.modifiers) : [];
   const safeStageId = mode === 'solo' && !storyProgress.unlockedStages.includes(stageId)
     ? storyProgress.lastStage
     : stageId;
@@ -117,6 +124,7 @@ export async function launchGame(
     controllers: mode === 'local'
       ? normalizeControllers(controllers, safeCharacters.length)
       : undefined,
+    ...(modifiers.length > 0 ? { modifiers } : {}),
     loadout,
     village,
   }));
@@ -168,6 +176,8 @@ export interface QuickPlayPlan {
   players: string;
   rounds: MatchRounds;
   controllers?: PlayerSlotController[];
+  /** Local plans: the arena rules the last local battle played with. */
+  modifiers?: ArenaModifierId[];
   /** Short line that says what Quick Play starts. */
   summary: string;
 }
@@ -192,6 +202,7 @@ export function readLastLocalSetup(): {
   characters: CharacterId[];
   rounds: MatchRounds;
   controllers?: PlayerSlotController[];
+  modifiers: ArenaModifierId[];
 } | null {
   try {
     const stored = JSON.parse(localStorage.getItem(GAME_SETUP_KEY) ?? 'null');
@@ -209,6 +220,7 @@ export function readLastLocalSetup(): {
       characters,
       rounds: toMatchRounds(stored.rounds),
       controllers: normalizeControllers(stored.controllers, characters.length),
+      modifiers: normalizeModifiers(stored.modifiers),
     };
   } catch {
     return null;
@@ -261,6 +273,7 @@ export function getQuickPlayPlan(storyProgress: StoryProgress): QuickPlayPlan {
       players: String(lastLocal.characters.length),
       rounds: lastLocal.rounds,
       controllers: lastLocal.controllers,
+      modifiers: lastLocal.modifiers,
       summary: [
         'Local rematch',
         arenaName(lastLocal.arenaMapId),
@@ -271,6 +284,7 @@ export function getQuickPlayPlan(storyProgress: StoryProgress): QuickPlayPlan {
             : `${characterName(id)} (${getControllerLabel(controller)})`;
         }).join(' vs '),
         ...(lastLocal.rounds === SINGLE_MATCH_ROUNDS ? [] : [`Best of ${lastLocal.rounds}`]),
+        ...(lastLocal.modifiers.length > 0 ? [arenaModifierNames(lastLocal.modifiers)] : []),
       ].join(' · '),
     };
   }

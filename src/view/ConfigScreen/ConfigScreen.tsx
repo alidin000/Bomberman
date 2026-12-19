@@ -44,6 +44,7 @@ import {
   CardMeta,
   CardName,
   LockBadge,
+  NewBadge,
   SelectedMark,
   StagePreviewImage,
   StageStrip,
@@ -100,6 +101,7 @@ import {
   getStageDefinition,
 } from '../../content';
 import { DOJO_PATH } from '../../content/dojo';
+import { characterFragmentProgress, fragmentCountText } from '../../content/characterFragments';
 import {
   ARENA_MAPS, ArenaMapEntry, ArenaMapId, getArenaMap,
 } from '../../content/arenaMaps';
@@ -109,6 +111,7 @@ import { rememberCityPlaytest } from '../CityArena/playtestSession';
 import { STAGE_SYMBOL } from '../../content/villageSymbols';
 import { villageMarkImage } from '../../theme/VillageMark';
 import {
+  clearNewShinobi,
   loadStoryProgress,
   sceneKey,
   selectStoryLoadout,
@@ -122,8 +125,11 @@ import {
   MIN_LOCAL_PLAYERS,
   PlayerSlotsSelector,
 } from './PlayerSlotsSelector';
-import type { PlayerSlotController } from '../../engine/types';
+import type { ArenaModifierId, PlayerSlotController } from '../../engine/types';
 import { playerSlotLabel } from '../GameScreen/playerSlots';
+import { arenaModifierNames } from '../../content/arenaModifiers';
+import { ArenaRulesPicker } from './ArenaRulesPicker';
+import { DailyChallengeCard } from '../DailyScreen/DailyChallengeCard';
 
 // A village's first deploy plays its story scene; its words and portraits
 // load only then.
@@ -251,6 +257,10 @@ export const ConfigScreen = () => {
   const [controllers, setControllers] = useState<PlayerSlotController[]>(
     lastLocalSetup?.controllers ?? []
   );
+  // Local Arena: the optional arena rules, saved with the setup.
+  const [modifiers, setModifiers] = useState<ArenaModifierId[]>(
+    lastLocalSetup?.modifiers ?? []
+  );
   const [selectedUpgrade, setSelectedUpgrade] = useState<StoryUpgradeId>(
     initialStoryProgress.selectedUpgrade
   );
@@ -260,6 +270,13 @@ export const ConfigScreen = () => {
   const navigate = useNavigate();
   const [keyErrors, setKeyErrors] = useState<KeyErrors>({});
   const [storyProgress, setStoryProgress] = useState(initialStoryProgress);
+  // Shinobi unlocked since the deck last showed them wear "New" on this
+  // visit, until picked; showing them clears the save's list.
+  const [newShinobi, setNewShinobi] = useState(() => initialStoryProgress.newShinobi);
+  const shinobiShowing = mode === 'solo' && activeStep === 0;
+  useEffect(() => {
+    if (shinobiShowing) clearNewShinobi();
+  }, [shinobiShowing]);
 
   const activePlayerCount = parseInt(numOfPlayers, 10);
   const slotControllers = useMemo(() => {
@@ -409,6 +426,7 @@ export const ConfigScreen = () => {
       storyProgress,
       rounds,
       controllers: slotControllers,
+      modifiers,
     }, navigate);
     if (progress) setStoryProgress(progress);
   };
@@ -817,6 +835,7 @@ export const ConfigScreen = () => {
                       <ToggleButton value="5" aria-label="best of 5">Best of 5</ToggleButton>
                     </ToggleButtonGroup>
                   </RoundsRow>
+                  <ArenaRulesPicker value={modifiers} onChange={setModifiers} />
                 </>
               )}
 
@@ -942,7 +961,18 @@ export const ConfigScreen = () => {
                     {CHARACTER_DEFINITIONS.map((character) => {
                       const locked = !storyProgress.unlockedCharacters.includes(character.id);
                       const selected = selectedCharacters[0] === character.id;
+                      const isNew = !locked && newShinobi.includes(character.id);
                       const unlockedBy = UNLOCKED_BY.get(character.id);
+                      // A locked shinobi also unlocks by their fragments.
+                      const fragments = locked
+                        ? characterFragmentProgress(character.id, storyProgress.foundFragments)
+                        : null;
+                      const lockId = `shinobi-lock-${character.id}`;
+                      // The badge's lines, as one sentence for a screen reader.
+                      const lockHint = [
+                        unlockedBy && `Clear ${unlockedBy}`,
+                        fragments && `or find its fragments there: ${fragments.found} of ${fragments.needed} found`,
+                      ].filter(Boolean).join(', ');
                       return (
                         <SelectionCard
                           key={character.id}
@@ -950,11 +980,18 @@ export const ConfigScreen = () => {
                           selected={selected}
                           accent={character.secondaryColor}
                           disabled={locked}
-                          onClick={() => handleCharacterSelect(0, character.id)}
-                          aria-label={`${character.name} player 1${locked ? ', locked' : ''}`}
+                          onClick={() => {
+                            handleCharacterSelect(0, character.id);
+                            if (isNew) {
+                              setNewShinobi((ids) => ids.filter((id) => id !== character.id));
+                            }
+                          }}
+                          aria-label={`${character.name} player 1${locked ? ', locked' : ''}${isNew ? ', new' : ''}`}
+                          aria-describedby={locked && lockHint ? lockId : undefined}
                           aria-pressed={selected}
                         >
                           {selected && <SelectedMark aria-hidden="true">✓</SelectedMark>}
+                          {isNew && <NewBadge aria-hidden="true">New</NewBadge>}
                           <CharacterPortrait className="card-art compact">
                             <CharacterPortraitImage
                               image={RosterBoard}
@@ -970,6 +1007,8 @@ export const ConfigScreen = () => {
                               <LockOutlinedIcon aria-hidden="true" />
                               <span>Locked</span>
                               {unlockedBy && <small>{`Clear ${unlockedBy}`}</small>}
+                              {fragments && <small>{`or ${fragmentCountText(fragments)}`}</small>}
+                              {lockHint && <span id={lockId} className="visually-hidden">{`${lockHint}.`}</span>}
                             </LockBadge>
                           )}
                         </SelectionCard>
@@ -978,6 +1017,7 @@ export const ConfigScreen = () => {
                   </SelectionGrid>
                 </>
               )}
+              <DailyChallengeCard />
             </StepContent>
           )}
           {activeStep === 1 && mode === 'solo' && (
@@ -1046,6 +1086,12 @@ export const ConfigScreen = () => {
                   <SummaryItem accent="#2dd4bf">
                     <span>Upgrade</span>
                     <strong>{battleSummary.upgrade.name}</strong>
+                  </SummaryItem>
+                )}
+                {mode === 'local' && modifiers.length > 0 && (
+                  <SummaryItem accent="#f97316">
+                    <span>Rules</span>
+                    <strong>{arenaModifierNames(modifiers)}</strong>
                   </SummaryItem>
                 )}
               </SummaryStrip>

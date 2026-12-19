@@ -7,10 +7,12 @@ import { GameHUD } from './GameHUD';
 import { createInitialState } from '../../engine/initialState';
 import { parseMapRows } from '../../engine/mapLoader';
 import { defaultMap } from '../../constants/contants';
+import { createDailyChallenge, createDailyConfig } from '../../content/dailyChallenge';
 import * as content from '../../content';
 import {
   campaignState, piece, reachPuzzle, stepOnto,
 } from '../../engine/campaignPuzzles.testutil';
+import { recordCampaignDiscoveries } from '../../story/progress';
 
 // Counts player-card renders: each card looks its character up once per render.
 const characterLookups = vi.hoisted(() => ({ count: 0 }));
@@ -91,6 +93,59 @@ describe('GameHUD', () => {
     expect(screen.getByText('Reputation')).toBeInTheDocument();
     expect(screen.getByText('Secrets')).toBeInTheDocument();
     expect(screen.getByText('Fragments')).toBeInTheDocument();
+  });
+
+  it('counts this village\'s five fragments, the saved ones and this mission\'s', () => {
+    recordCampaignDiscoveries('hiddenLeaf', ['hiddenLeaf-archive-fragment']);
+    const mission = createInitialState({
+      mode: 'solo',
+      numPlayers: 1,
+      totalRounds: 1,
+      selectedMap: 'hiddenLeaf',
+      stageId: 'hiddenLeaf',
+      selectedCharacters: ['deidara'],
+      map: parseMapRows(defaultMap),
+    });
+    // The defense held in this mission, not saved yet.
+    const state = {
+      ...mission,
+      campaign: {
+        ...mission.campaign!,
+        objectives: mission.campaign!.objectives.map((objective) => (
+          objective.kind === 'defense' ? { ...objective, status: 'complete' as const } : objective
+        )),
+      },
+    };
+
+    render(
+      <ThemeProvider theme={theme}>
+        <GameHUD state={state} scale={100} />
+      </ThemeProvider>
+    );
+
+    expect(screen.getByText('2/5').parentElement).toHaveTextContent('2/5 Fragments');
+  });
+
+  it('shows a boss raid as its beast and shared lives, with no village intel', () => {
+    const state = createInitialState({
+      mode: 'solo',
+      numPlayers: 2,
+      totalRounds: 1,
+      selectedMap: 'hiddenLeaf',
+      stageId: 'hiddenLeaf',
+      selectedCharacters: ['deidara', 'naruto'],
+      map: parseMapRows(defaultMap),
+      bossRaid: true,
+    });
+    renderHud(state);
+
+    const panel = screen.getByLabelText('mission objectives');
+    expect(within(panel).getByRole('heading')).toHaveTextContent('Kurama Raid · Lives 3/3');
+    expect(screen.getByLabelText('Kurama boss status')).toHaveTextContent('840/840 HP');
+    // The arena is sealed until the boss falls.
+    expect(screen.getByRole('img', { name: 'Gate locked' })).toBeInTheDocument();
+    expect(screen.queryByText('Secrets')).not.toBeInTheDocument();
+    expect(screen.queryByText('Nine Tails Alert')).not.toBeInTheDocument();
   });
 
   it('counts down the versus round clock and then announces sudden death', () => {
@@ -440,5 +495,21 @@ describe('GameHUD', () => {
     const clock = screen.getByRole('timer', { name: 'round clock' });
     expect(clock).toHaveTextContent('0:10');
     expect(clock).not.toHaveAttribute('aria-live');
+  });
+
+  it('keeps a Local Arena match\'s rules on the match bar the whole match', () => {
+    const { unmount } = renderHud(versusState({ mode: 'local', modifiers: ['chainReaction'] }));
+    const bar = screen.getByLabelText('match status');
+    expect(bar).toHaveTextContent('RulesChain reaction');
+    unmount();
+
+    // Classic rules: no tag at all.
+    renderHud(versusState({ mode: 'local' }));
+    expect(screen.getByLabelText('match status')).not.toHaveTextContent('Rules');
+  });
+
+  it('gives the daily challenge\'s band the match bar\'s place', () => {
+    renderHud(createInitialState(createDailyConfig(createDailyChallenge('2026-12-18'))));
+    expect(screen.queryByLabelText('match status')).not.toBeInTheDocument();
   });
 });

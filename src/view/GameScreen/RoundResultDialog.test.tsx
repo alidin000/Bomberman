@@ -364,4 +364,110 @@ describe('RoundResultDialog', () => {
     expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Draw · 1–1');
     expect(seal()).toBeNull();
   });
+
+  it('shows the match highlights after the last versus round only, with a replay to watch', () => {
+    const versus = createInitialState({
+      numPlayers: 2,
+      totalRounds: 2,
+      selectedMap: 'map1',
+      selectedCharacters: ['gaara', 'naruto'],
+      map: parseMapRows(defaultMap),
+    });
+    const blank = {
+      eliminations: 0, selfEliminations: 0, falls: 0, powerUps: 0, closeEscapes: 0, biggestChain: 0,
+    };
+    const matchStats = {
+      roundStartTick: 0,
+      log: [],
+      players: {
+        player1: { ...blank, eliminations: 2, survivalTicks: 1200 },
+        player2: { ...blank, survivalTicks: 800, biggestChain: 3 },
+      },
+    };
+    const between = {
+      ...versus, phase: 'round_end' as const, roundWinners: ['player1'], matchStats,
+    };
+    const over = {
+      ...versus, phase: 'game_over' as const, roundWinners: ['player1', 'player1'], matchStats,
+    };
+    const handleWatch = vi.fn();
+    const show = (state: typeof between | typeof over, isGameOver: boolean) => render(
+      <MemoryRouter>
+        <RoundResultDialog
+          open
+          onClose={vi.fn()}
+          onRestart={vi.fn()}
+          resultMessage="Gaara wins."
+          isGameOver={isGameOver}
+          state={state}
+          onWatchReplay={handleWatch}
+        />
+      </MemoryRouter>
+    );
+
+    // Between rounds the stats are half-told: no highlights, no replay yet.
+    const roundEnd = show(between, false);
+    expect(screen.queryByRole('region', { name: 'Match highlights' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Watch replay' })).toBeNull();
+    roundEnd.unmount();
+
+    show(over, true);
+    const highlights = within(screen.getByRole('region', { name: 'Match highlights' }));
+    expect(highlights.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Most eliminationsP1 Gaara2 eliminations',
+      'Longest survivalP1 Gaara1:00 alive',
+      'Biggest chain reactionP2 NarutoChain of 3 bombs',
+    ]);
+    act(() => { pastLock(); });
+    fireEvent.click(screen.getByRole('button', { name: 'Watch replay' }));
+    expect(handleWatch).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the highlights off a mission result', () => {
+    const config = {
+      mode: 'solo' as const,
+      numPlayers: 1,
+      totalRounds: 1,
+      selectedMap: 'hiddenLeaf',
+      stageId: 'hiddenLeaf' as const,
+      selectedCharacters: ['deidara' as const],
+      map: parseMapRows(defaultMap),
+    };
+    const state = {
+      ...createInitialState(config),
+      phase: 'game_over' as const,
+      matchStats: {
+        roundStartTick: 0,
+        log: [],
+        players: {
+          player1: {
+            eliminations: 0,
+            selfEliminations: 0,
+            falls: 0,
+            powerUps: 3,
+            closeEscapes: 0,
+            biggestChain: 2,
+            survivalTicks: 0,
+          },
+        },
+      },
+    };
+
+    render(
+      <MemoryRouter>
+        <RoundResultDialog
+          open
+          onClose={vi.fn()}
+          onRestart={vi.fn()}
+          resultMessage="Mission complete."
+          isGameOver
+          state={state}
+        />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Match highlights' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Watch replay' })).toBeNull();
+  });
 });

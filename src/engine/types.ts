@@ -480,6 +480,65 @@ export interface TrainingSetup {
   sentries?: TrainingSentry[];
 }
 
+// Optional arena rules (engine/arenaModifiers.ts), chosen per match.
+// - volatileWalls: marked crates light themselves during the round.
+// - chainReaction: marked crates burst when a blast breaks them.
+export type ArenaModifierId = 'volatileWalls' | 'chainReaction';
+
+// Marked crates this round. Ticks are engine ticks (TICK_MS each), like the
+// campaign puzzles' windows, so the state changes only when a crate does.
+export interface ArenaRulesState {
+  // Volatile crates still standing, and the tick each one lights itself.
+  volatile: { x: number; y: number; lightTick: number }[];
+  // Powder crates still standing (chain reaction).
+  powder: Point[];
+}
+
+// The daily challenge's objective (engine/challenge.ts).
+// - hunt: defeat `target` enemies before the time runs out.
+// - demolish: break `target` crates before the time runs out.
+// - survive: be standing when the time runs out.
+export type ChallengeObjective =
+  | { kind: 'hunt'; target: number }
+  | { kind: 'demolish'; target: number }
+  | { kind: 'survive' };
+
+export interface ChallengeEnemy {
+  kind: MonsterKind;
+  name: string;
+  x: number;
+  y: number;
+}
+
+// Everything the day's seed decided that the engine plays: the map itself
+// travels in GameConfig.map, the drops follow GameConfig.seed.
+export interface ChallengeSetup {
+  // The UTC day it belongs to, "2026-12-18".
+  id: string;
+  objective: ChallengeObjective;
+  timeLimitMs: number;
+  // Bombs the player may drop with the bomb key; missing means no limit.
+  bombLimit?: number;
+  enemies: ChallengeEnemy[];
+}
+
+export type ChallengeResult = 'running' | 'cleared' | 'failed';
+
+export interface ChallengeState {
+  // Engine ticks: the clock starts at GO and the time is up at deadlineTick.
+  startTick: number;
+  deadlineTick: number;
+  enemyIds: string[];
+  defeated: number;
+  cratesAtStart: number;
+  cratesBroken: number;
+  // null without a bomb limit.
+  bombsLeft: number | null;
+  result: ChallengeResult;
+  // The tick it ended on; missing while it runs.
+  endTick?: number;
+}
+
 export interface GameConfig {
   mode?: GameMode;
   numPlayers: number;
@@ -490,6 +549,11 @@ export interface GameConfig {
   selectedCharacters?: CharacterId[];
   // Optional display names for remote seats. Local modes use character names.
   playerNames?: string[];
+  // False when every player has a screen of their own (online rooms): the
+  // camera then follows its own seat and the engine no longer keeps players
+  // within one shared screen of each other. Missing means shared, as in every
+  // local match and every recording made before the flag.
+  sharedScreen?: boolean;
   selectedUpgrade?: StoryUpgradeId;
   // Seeds the match's random draws (power-up drops). Missing means the fixed
   // default seed, so recorded configs always replay the same way.
@@ -507,6 +571,58 @@ export interface GameConfig {
   // Solo campaign only: standing, embers and requests for the village square
   // (villageSquare.ts). Missing keeps the stall and request board closed.
   village?: VillageVisitConfig;
+  // Online boss raids only (bossRaid.ts): the stage's mission starts in its
+  // boss arena with the boss out, scaled for the number of players.
+  bossRaid?: boolean;
+  // Arena rules for this match (arenaModifiers.ts). Missing means none, so
+  // older configs and replays play as they did.
+  modifiers?: ArenaModifierId[];
+  // Daily challenge only (mode 'daily'): the day's objective and enemies.
+  challenge?: ChallengeSetup;
+}
+
+// What happened in a match, recorded by the reducer from what each step
+// changed (matchStats.ts) for the post-match highlights. Nothing in the
+// simulation reads it back.
+export type MatchEvent =
+  // A player fell. `byPlayerId` is whose bomb or flame it was; equal to
+  // `playerId` for a self-kill, missing for enemies, hazards and walls.
+  | {
+    kind: 'elimination'; round: number; tick: number; playerId: string;
+    byPlayerId?: string; cause?: DeathCauseKind;
+  }
+  // One bomb's blast set off others: `length` bombs in all, the first
+  // included. `playerId` owned the first bomb (missing for a dojo charge).
+  | { kind: 'chain'; round: number; tick: number; playerId?: string; length: number }
+  // A fresh blast reached within CLOSE_ESCAPE_GAP cells of a player's burn
+  // box without touching it, and the player was still up after that step.
+  | { kind: 'closeEscape'; round: number; tick: number; playerId: string; gap: number };
+
+export interface PlayerMatchStats {
+  // Rivals who fell to this player's bombs or flames.
+  eliminations: number;
+  // Times this player fell to their own bomb or flame.
+  selfEliminations: number;
+  // Times this player fell, to anything.
+  falls: number;
+  powerUps: number;
+  closeEscapes: number;
+  // The smallest gap (cells) a close escape left; missing without one.
+  closestEscape?: number;
+  // The longest chain reaction this player's bomb started (0: none).
+  biggestChain: number;
+  // Live ticks this player was up, over the rounds played so far.
+  survivalTicks: number;
+}
+
+// Compact counters plus a short log, so an online room's snapshots stay
+// small: the reducer replaces this object only on a step with an event.
+export interface MatchStats {
+  players: Record<string, PlayerMatchStats>;
+  // The tick the current round went live at (ticks only run while live).
+  roundStartTick: number;
+  // The latest MATCH_EVENT_LOG_LIMIT events, oldest first.
+  log: MatchEvent[];
 }
 
 // The last number minted in each id family this match (entityIds.ts).
@@ -550,4 +666,11 @@ export interface GameEngineState {
   // touch each other's. Missing means none minted yet; optional keeps older
   // replays and online snapshots compatible.
   entityIds?: EntityIdCounters;
+  // Match events so far (matchStats.ts). Missing until the first one; a new
+  // match starts without, a new round keeps it.
+  matchStats?: MatchStats;
+  // This round's marked crates; missing or null without arena rules.
+  arenaRules?: ArenaRulesState | null;
+  // The daily challenge's clock and counts; missing or null outside it.
+  challenge?: ChallengeState | null;
 }

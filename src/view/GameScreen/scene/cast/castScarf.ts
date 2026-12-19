@@ -34,6 +34,7 @@ const SCARF_TIPS: Record<ScarfId, string> = {
   hiddenStone: '#c9a26b',
   akatsukiHideout: '#f8fafc',
   greatShinobiWar: '#e2e8f0',
+  oneBanner: '#d9481e',
 };
 
 export const SCARF_COLORS = Object.fromEntries(

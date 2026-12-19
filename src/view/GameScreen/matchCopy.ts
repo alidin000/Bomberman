@@ -6,6 +6,8 @@ import { getRoundTimeRemainingMs, isSuddenDeathMode } from '../../engine/suddenD
 import { getControllerLabel, getSlotController } from '../../ai/controllers';
 import { playerSlotLabel } from './playerSlots';
 import { getDojoRoomInfo, isDojoRoomId } from '../../content/dojo';
+import { arenaModifierNames } from '../../content/arenaModifiers';
+import { describeDailyObjective } from '../../content/dailyChallenge';
 
 /** Longest caption line (Xbox Accessibility Guideline 104). */
 export const CAPTION_MAX_CHARS = 40;
@@ -14,7 +16,8 @@ export const CAPTION_MAX_CHARS = 40;
 export const SUDDEN_DEATH_LEAD_MS = 5000;
 
 export function isVersus(state: GameEngineState): boolean {
-  return !state.campaign && state.config.mode !== 'solo' && state.config.mode !== 'training';
+  const { mode } = state.config;
+  return !state.campaign && mode !== 'solo' && mode !== 'training' && mode !== 'daily';
 }
 
 function trainingRoomLine(state: GameEngineState): string | null {
@@ -79,17 +82,7 @@ export function firstToText(totalRounds: number): string {
   return totalRounds > 1 ? `First to ${winsNeeded(totalRounds)}` : 'One round';
 }
 
-/**
- * The line under the countdown, set once per round: "Round 2 · P1 Gaara
- * leads 1–0", "Round 3 · Tied 1–1", or "Round 1 · First to 2".
- */
-export function roundStartLine(state: GameEngineState): string {
-  const room = trainingRoomLine(state);
-  if (room) return room;
-  if (state.campaign) {
-    const active = state.campaign.objectives.find((objective) => objective.status === 'active');
-    return active ? `${state.campaign.villageName} · ${active.label}` : state.campaign.villageName;
-  }
+function versusRoundLine(state: GameEngineState): string {
   const round = `Round ${Math.min(state.round, state.totalRounds)}`;
   if (state.totalRounds <= 1) return round;
   const wins = winsBySlot(state);
@@ -101,10 +94,37 @@ export function roundStartLine(state: GameEngineState): string {
   return `${round} · ${slotName(state, leader)} leads ${best}–${runnerUp}`;
 }
 
+/**
+ * The line under the countdown, set once per round: "Round 2 · P1 Gaara
+ * leads 1–0", "Round 3 · Tied 1–1", or "Round 1 · First to 2", then the
+ * arena rules in play ("· Volatile walls"), said again every round.
+ */
+export function roundStartLine(state: GameEngineState): string {
+  const room = trainingRoomLine(state);
+  if (room) return room;
+  if (state.config.mode === 'daily' && state.config.challenge) {
+    return `Daily · ${describeDailyObjective(state.config.challenge)}`;
+  }
+  if (state.campaign) {
+    const active = state.campaign.objectives.find((objective) => objective.status === 'active');
+    if (active) return `${state.campaign.villageName} · ${active.label}`;
+    // A boss raid has no objectives: its title names the beast.
+    return state.config.bossRaid
+      ? `${state.campaign.villageName} · ${state.campaign.title}`
+      : state.campaign.villageName;
+  }
+  const rules = arenaModifierNames(state.config.modifiers);
+  const line = versusRoundLine(state);
+  return rules ? `${line} · ${rules}` : line;
+}
+
 /** The banner held over the deciding moment, before the result dialog. */
 export function roundOverBanner(state: GameEngineState): string {
   if (state.config.mode === 'training') {
     return state.players.some((player) => player.alive) ? 'Room cleared' : 'Caught · try again';
+  }
+  if (state.config.mode === 'daily') {
+    return state.challenge?.result === 'cleared' ? 'Challenge cleared' : 'Challenge failed';
   }
   if (!isVersus(state)) {
     if (state.campaign?.missionResult === 'success' || (state.boss && state.boss.health <= 0)) {

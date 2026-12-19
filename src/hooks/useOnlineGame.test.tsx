@@ -5,7 +5,7 @@ import { vi } from 'vitest';
 import { createInitialState } from '../engine/initialState';
 import { parseMapRows } from '../engine/mapLoader';
 import { GameEngineState } from '../engine/types';
-import { OnlineSession, OnlineSessionSnapshot } from '../network/onlineSession';
+import { InputEvent, OnlineSession, OnlineSessionSnapshot } from '../network/onlineSession';
 import { useOnlineEngine, useOnlineInput, useOnlineStatusSnapshot } from './useOnlineGame';
 
 const openArena = parseMapRows([
@@ -53,6 +53,7 @@ function fakeSession(initialState: GameEngineState) {
     error: '',
   };
   const listeners = new Set<() => void>();
+  const inputListeners = new Set<(event: InputEvent) => void>();
   return {
     session: {
       getSnapshot: () => snapshot,
@@ -60,12 +61,22 @@ function fakeSession(initialState: GameEngineState) {
         listeners.add(listener);
         return () => listeners.delete(listener);
       },
+      onInput: (listener: (event: InputEvent) => void) => {
+        inputListeners.add(listener);
+        return () => inputListeners.delete(listener);
+      },
     } as unknown as OnlineSession,
     publish: (patch: Partial<OnlineSessionSnapshot>) => {
       snapshot = { ...snapshot, ...patch };
       listeners.forEach((listener) => listener());
     },
+    /** As the session reports an input that left the tab. */
+    sent: (event: InputEvent) => inputListeners.forEach((listener) => listener(event)),
   };
+}
+
+function liveGameState(): GameEngineState {
+  return { ...gameState(), roundStartTicksRemaining: 0 };
 }
 
 describe('online render subscriptions', () => {
@@ -104,6 +115,58 @@ describe('online render subscriptions', () => {
     act(() => fake.publish({ connected: false, error: 'Reconnecting' }));
     expect(renders).toBeGreaterThan(initialRenders);
     expect(result.current).toMatchObject({ connected: false, error: 'Reconnecting' });
+  });
+});
+
+describe('own fighter prediction', () => {
+  it('moves the own fighter at the key press, and draws the server\'s state for everyone else', () => {
+    const initial = liveGameState();
+    const fake = fakeSession(initial);
+    const { result } = renderHook(() => useOnlineEngine(fake.session));
+    act(() => fake.sent({
+      type: 'sent', input: { seq: 1, atMs: performance.now(), direction: 'right' },
+    }));
+
+    const drawn = result.current.store.getState()!;
+    expect(drawn.players[0]).toMatchObject({ x: 1.1, y: 1, facing: 'right' });
+    expect(drawn.players[1]).toBe(initial.players[1]);
+    expect(result.current.motion.tracks.get('player:player1')).toMatchObject({ toX: 1.1, toY: 1 });
+    // Gameplay state is the server's: the session still holds the unmoved copy.
+    expect(initial.players[0].x).toBe(1);
+  });
+
+  it('draws only server snapshots for the own fighter when prediction is off', () => {
+    const initial = liveGameState();
+    const fake = fakeSession(initial);
+    const { result } = renderHook(() => useOnlineEngine(fake.session, false));
+    act(() => fake.sent({
+      type: 'sent', input: { seq: 1, atMs: performance.now(), direction: 'right' },
+    }));
+    expect(result.current.store.getState()).toBe(initial);
+  });
+
+  it('settles the own fighter on the server\'s position once its inputs are applied', () => {
+    const initial = liveGameState();
+    const fake = fakeSession(initial);
+    const { result } = renderHook(() => useOnlineEngine(fake.session));
+    const now = performance.now();
+    act(() => {
+      fake.sent({ type: 'sent', input: { seq: 1, atMs: now, direction: 'right' } });
+      fake.sent({ type: 'sent', input: { seq: 2, atMs: now, direction: null } });
+    });
+    expect(result.current.store.getState()!.players[0].x).toBe(1.1);
+
+    // The server applied both, and its ticks moved the host one more step.
+    const server = {
+      ...initial,
+      tick: initial.tick + 1,
+      players: initial.players.map((player, index) => (
+        index === 0 ? { ...player, x: 1.2, facing: 'right' as const } : player
+      )),
+    };
+    act(() => fake.publish({ gameState: server, ack: 2 }));
+    expect(result.current.store.getState()).toBe(server);
+    expect(result.current.motion.tracks.get('player:player1')).toMatchObject({ toX: 1.2 });
   });
 });
 

@@ -9,6 +9,7 @@ import { useScenery } from '../scenery';
 import { CityBuildingGeometry, buildCityBuildings } from './cityBuildings';
 import { buildVillageBuildings } from './villageBuildings';
 import { buildCityOutskirts } from './cityOutskirts';
+import { RiverBoats, boatMatrix } from './riverProps';
 import {
   CutawayWeights, FocusCell, applyCutaway, cutawayTargets, cutawayWeights, stepCutaway,
 } from './cutaway';
@@ -70,7 +71,7 @@ export function cityBuildingGeometry(mask: TileMask | null): CityBuildingGeometr
     }
     const { contrast } = plan;
     if (contrast) {
-      [built.mass, built.detail, built.outskirts].forEach((geometry) => {
+      [built.mass, built.detail, built.outskirts, built.boats?.geometry].forEach((geometry) => {
         if (geometry) retoneForContrast(geometry, contrast);
       });
     }
@@ -130,6 +131,56 @@ function MergedLayer({
       receiveShadow
       visible={visible}
       userData={{ tileLayer: name }}
+    />
+  );
+}
+
+const BOAT_MATRIX = new THREE.Matrix4();
+
+/**
+ * The river's boats: one model, one instance per berth, on the wall layer's
+ * settings like the merged layers (so the walls' program). They rock gently
+ * only when motion is allowed, and hide with the rest of the scenery.
+ */
+function Boats({
+  boats,
+  visible,
+  reducedMotion,
+}: {
+  boats: RiverBoats;
+  visible: boolean;
+  reducedMotion: boolean;
+}) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const pose = (time: number | null) => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    boats.berths.forEach((berth, index) => {
+      mesh.setMatrixAt(index, boatMatrix(berth, time, BOAT_MATRIX));
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+  useLayoutEffect(() => {
+    const mesh = ref.current;
+    if (!mesh) return;
+    boats.berths.forEach((_berth, index) => mesh.setColorAt(index, WHITE));
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    // At rest to start, and back at rest the moment reduced motion turns on.
+    pose(null);
+    mesh.computeBoundingSphere();
+  }, [boats, reducedMotion]); // eslint-disable-line react-hooks/exhaustive-deps
+  useFrame(({ clock }) => {
+    if (reducedMotion || !visible) return;
+    pose(clock.elapsedTime);
+  });
+  return (
+    <instancedMesh
+      ref={ref}
+      args={[boats.geometry, CITY_BUILDING_MATERIAL, boats.berths.length]}
+      castShadow={false}
+      receiveShadow
+      visible={visible}
+      userData={{ tileLayer: 'cityBoats' }}
     />
   );
 }
@@ -335,6 +386,7 @@ function CityBuildingsBase({
           name="cityOutskirts"
         />
       )}
+      {built.boats && <Boats boats={built.boats} visible={scenery} reducedMotion={reducedMotion} />}
     </>
   );
 }

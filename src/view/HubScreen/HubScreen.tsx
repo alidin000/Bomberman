@@ -51,7 +51,9 @@ import {
 import { tierAtLeast } from '../../story/reputation';
 import { getVillageStanding } from '../../story/villageVisit';
 import { chooseScarf, claimSecretSet, markSceneSeen } from '../../story/villageRewards';
-import { StoryProgress, getStoryUpgrade, loadStoryProgress } from '../../story/progress';
+import {
+  StoryProgress, clearUnlockNotices, getStoryUpgrade, loadStoryProgress,
+} from '../../story/progress';
 import {
   PurchaseBlock,
   buyHubConsumable,
@@ -111,6 +113,7 @@ import { RebuildCard, ScarfPicker, StoryReplay } from './VillageCards';
 import { StoryScene } from './StoryScene';
 import { earningsBreakdown } from './MissionEarnings';
 import { BoardPreview, StandingCard } from './StandingCard';
+import { FragmentUnlockNotice, ShinobiFragmentsCard } from './ShinobiCards';
 import { hubPath } from './missionSettlement';
 import { VillageMark } from '../../theme/VillageMark';
 import { STAGE_SYMBOL } from '../../content/villageSymbols';
@@ -198,6 +201,12 @@ export const HubScreen = () => {
   const [secretsStage, setSecretsStage] = useState<StageId>(stageId);
   const [scene, setScene] = useState<SceneShowing | null>(() => arrivalScene(progress));
   const [announcement, setAnnouncement] = useState('');
+  // Shinobi their fragments unlocked since the last visit: their cards show
+  // for this visit, and the save forgets them so each shows once.
+  const [arrivalUnlocks] = useState(() => progress.unlockNotices);
+  useEffect(() => {
+    if (arrivalUnlocks.length > 0) setProgress(clearUnlockNotices());
+  }, [arrivalUnlocks]);
   const contentRef = useRef<HTMLDivElement>(null);
   const speakerRef = useRef<HTMLHeadingElement>(null);
   const lastNpcRef = useRef<string | null>(null);
@@ -454,6 +463,7 @@ export const HubScreen = () => {
         <StandingCard progress={progress} />
         <RebuildCard progress={progress} stageId={stageId} />
         <ScarfPicker progress={progress} onChoose={wear} onLocked={setAnnouncement} />
+        <ShinobiFragmentsCard progress={progress} />
         <SecretsCount>
           {`Secrets: ${secrets.found} of ${secrets.total} found. ${SECRETS_EXPLAINER}`}
         </SecretsCount>
@@ -599,6 +609,9 @@ export const HubScreen = () => {
               {report.earnings.total > 0 && ` · ${earningsBreakdown(report.earnings)}`}
             </HubReport>
           )}
+          {arrivalUnlocks.map((unlockedIn) => (
+            <FragmentUnlockNotice key={unlockedIn} stageId={unlockedIn} />
+          ))}
           <ToggleButtonGroup
             value={section}
             exclusive

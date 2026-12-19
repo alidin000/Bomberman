@@ -6,7 +6,10 @@ import {
 } from '@testing-library/react';
 import { BrowserRouter, useNavigate, NavigateFunction } from 'react-router-dom';
 import { ConfigScreen } from './ConfigScreen';
-import { STORY_PROGRESS_KEY, loadStoryProgress } from '../../story/progress';
+import { STORY_PROGRESS_KEY, loadStoryProgress, recordCampaignDiscoveries } from '../../story/progress';
+
+const MIST_ROOMS = ['hiddenMist-archive-fragment', 'hiddenMist-zetsu-burrow'];
+const MIST_MATCH = ['hiddenMist-fragment-mini-boss', 'hiddenMist-fragment-event', 'hiddenMist-fragment-request'];
 
 vi.mock('react-router-dom', async () => {
   const originalModule = await vi.importActual<typeof import('react-router-dom')>('react-router-dom');
@@ -241,8 +244,9 @@ describe('ConfigScreen', () => {
 
     expect(groups.length).toBeGreaterThanOrEqual(4);
     groups.forEach((group) => expect(tabStops(group)).toHaveLength(1));
-    // Mode, seats, stage, rounds and the three footer actions.
-    expect(tabStops(dialog).length).toBeLessThanOrEqual(8);
+    // Mode, seats, stage, rounds, arena rules, today's challenge and the
+    // three footer actions.
+    expect(tabStops(dialog).length).toBeLessThanOrEqual(10);
 
     // The stop follows the focus, so Tab returns to the last seat control used.
     const chip = screen.getByRole('button', { name: 'P2 controller: Human' });
@@ -465,6 +469,48 @@ describe('ConfigScreen', () => {
     });
   });
 
+  it('starts a local battle with arena rules, says them before the start and reopens on them', async () => {
+    setup();
+    fireEvent.click(screen.getByText('Local Arena'));
+    const rules = screen.getByRole('group', { name: 'Arena rules' });
+    expect(screen.getByText(/Off: classic rules/)).toBeInTheDocument();
+    fireEvent.click(within(rules).getByRole('button', { name: 'Volatile walls' }));
+    expect(within(rules).getByRole('button', { name: 'Volatile walls' }))
+      .toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(/Marked crates light themselves/)).toBeInTheDocument();
+
+    // The keys step's summary repeats them next to the start button.
+    fireEvent.click(screen.getByText('Next'));
+    expect(screen.getByText('Rules').nextSibling).toHaveTextContent('Volatile walls');
+    fireEvent.click(screen.getByRole('button', { name: /start battle/i }));
+    await waitFor(() => {
+      expect(JSON.parse(localStorage.getItem('gameSetup') as string)).toMatchObject({
+        mode: 'local', modifiers: ['volatileWalls'],
+      });
+    });
+  });
+
+  it('reopens a local battle on its saved arena rules', () => {
+    localStorage.setItem('gameSetup', JSON.stringify({
+      mode: 'local',
+      stageId: 'hiddenCloud',
+      selectedCharacters: ['gaara', 'itachi'],
+      modifiers: ['chainReaction', 'unknownRule'],
+    }));
+    setup();
+    const rules = screen.getByRole('group', { name: 'Arena rules' });
+    expect(within(rules).getByRole('button', { name: 'Chain reaction' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(rules).getByRole('button', { name: 'Volatile walls' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('offers today\'s daily challenge from the deck', () => {
+    setup();
+    const card = screen.getByRole('region', { name: /^(Hunt|Demolition|Survival) in / });
+    expect(card).toHaveTextContent('Today\'s best: Not played yet');
+    fireEvent.click(within(card).getByRole('button', { name: /today's challenge/i }));
+    expect(mockNavigate).toHaveBeenCalledWith('/daily');
+  });
+
   it('goes back one step on Escape instead of leaving the deck', () => {
     setup(1);
     expect(screen.getAllByText('Upgrade Arsenal').length).toBeGreaterThan(0);
@@ -491,6 +537,63 @@ describe('ConfigScreen', () => {
 
     expect(naruto).toBeDisabled();
     expect(naruto).toHaveTextContent('Clear Hidden Leaf');
+    // Or their fragments, sealed in that village.
+    expect(naruto).toHaveTextContent('or 0/5 fragments');
+    expect(naruto).toHaveAccessibleDescription(
+      'Clear Hidden Leaf, or find its fragments there: 0 of 5 found.'
+    );
+  });
+
+  it('keeps a shinobi locked at four fragments, and counts them', () => {
+    recordCampaignDiscoveries('hiddenMist', MIST_ROOMS, MIST_MATCH.slice(0, 2));
+    setup();
+
+    const itachi = screen.getByLabelText('Itachi player 1, locked');
+    expect(itachi).toBeDisabled();
+    expect(itachi).toHaveTextContent('or 4/5 fragments');
+    expect(itachi).toHaveAccessibleDescription(
+      'Clear Hidden Mist, or find its fragments there: 4 of 5 found.'
+    );
+  });
+
+  it('opens a shinobi at their fifth fragment, marked "New" until picked', () => {
+    recordCampaignDiscoveries('hiddenMist', MIST_ROOMS, MIST_MATCH);
+    setup();
+
+    const itachi = screen.getByLabelText('Itachi player 1, new');
+    expect(itachi).toBeEnabled();
+    expect(itachi).not.toHaveTextContent('Locked');
+    expect(itachi).toHaveTextContent('New');
+    // Shown once: the save forgets it as soon as the deck shows it.
+    expect(loadStoryProgress().newShinobi).toEqual([]);
+    fireEvent.click(itachi);
+    expect(itachi).toHaveAttribute('aria-pressed', 'true');
+    expect(itachi).toHaveAccessibleName('Itachi player 1');
+    expect(itachi).not.toHaveTextContent('New');
+    expect(screen.getByLabelText('Minato player 1, locked')).toHaveTextContent('or 0/5 fragments');
+  });
+
+  it('drops the "New" mark on the next visit once the deck has shown it', () => {
+    recordCampaignDiscoveries('hiddenMist', MIST_ROOMS, MIST_MATCH);
+    const first = render(
+      <BrowserRouter>
+        <ConfigScreen />
+      </BrowserRouter>
+    );
+    expect(screen.getByLabelText('Itachi player 1, new')).toBeInTheDocument();
+    first.unmount();
+
+    setup();
+    expect(screen.getByLabelText('Itachi player 1')).not.toHaveTextContent('New');
+  });
+
+  it('marks no shinobi "New" while the deck shows the Local Arena', () => {
+    localStorage.setItem('gameSetup', JSON.stringify({
+      mode: 'local', stageId: 'hiddenLeaf', selectedCharacters: ['naruto', 'gaara'],
+    }));
+    recordCampaignDiscoveries('hiddenMist', MIST_ROOMS, MIST_MATCH);
+    setup();
+    expect(loadStoryProgress().newShinobi).toEqual(['itachi']);
   });
 
   it('should save configuration and navigate to game screen on play', async () => {

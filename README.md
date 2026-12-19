@@ -19,8 +19,16 @@ browser with React, TypeScript, and Three.js.
   mid-mission. Each square rebuilds from ruins to a festival as you help.
 - Story scenes with portraits, a Secrets tracker with set rewards, standing
   tiers and village scarves.
-- Training dojo, local arena with CPU opponents, and private online co-op and
-  versus rooms.
+- Training dojo, local arena with CPU opponents, and private online co-op,
+  versus and boss raid rooms. In a raid, 2–4 players take on one tailed beast
+  that grows tougher for every player, with a shared pool of lives.
+- Optional arena rules (Volatile walls, Chain reaction) and a daily challenge
+  that is the same for every player each day. Best scores stay on the device.
+- Match highlights from the engine's event log, and replays of the last three
+  Local Arena matches, with pause, 2x speed and pad controls.
+- Five character fragments in every village unlock its shinobi early.
+- Online play moves your own fighter at the key press, corrects it from the
+  server, and shows the round trip.
 - Deterministic rules shared by browser matches, CPU play, replays, and the
   authoritative online server.
 - Anime cel-shaded characters, tailed beasts, jutsu effects and village

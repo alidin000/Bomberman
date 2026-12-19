@@ -309,6 +309,89 @@ describe('OnlineGameScreen match result', () => {
   });
 });
 
+describe('OnlineGameScreen result highlights', () => {
+  const blank = {
+    eliminations: 0, selfEliminations: 0, falls: 0, powerUps: 0, closeEscapes: 0, biggestChain: 0,
+  };
+  const matchStats = {
+    roundStartTick: 0,
+    log: [],
+    players: {
+      player1: { ...blank, survivalTicks: 300, powerUps: 2 },
+      player2: {
+        ...blank, eliminations: 2, survivalTicks: 1200, biggestChain: 3,
+      },
+    },
+  };
+
+  function showResult(state: GameEngineState, roomMode: 'arena' | 'raid') {
+    const store = createEngineStore();
+    store.publish(state);
+    mocks.engine = {
+      store, motion: null, getState: () => state, advanceFrame: vi.fn(),
+    };
+    mocks.snapshot = {
+      status: 'playing',
+      connected: true,
+      roomId: 'ABC234',
+      seat: 1,
+      playerId: 'player2',
+      token: 'resume-token',
+      players: [],
+      roomMode,
+      stageId: 'hiddenLeaf',
+      arenaMapId: 'hiddenLeaf',
+      capacity: 4,
+      totalRounds: 3,
+      gameState: state,
+      ack: 1,
+      error: '',
+    };
+    renderOnlineGame();
+    const result = screen.getByRole('dialog', { name: 'online match result' });
+    return within(within(result).getByRole('region', { name: 'Match highlights' }))
+      .getAllByRole('listitem')
+      .map((item) => item.textContent);
+  }
+
+  it('shows every highlight on a versus result', () => {
+    const state: GameEngineState = {
+      ...onlineState(), phase: 'game_over', resultMessage: 'Naruto wins the match!', matchStats,
+    };
+
+    expect(showResult(state, 'arena')).toEqual([
+      'Most eliminationsP2 Naruto2 eliminations',
+      'Longest survivalP2 Naruto1:00 alive',
+      'Biggest chain reactionP2 NarutoChain of 3 bombs',
+      'Most power-upsP1 Sasuke2 power-ups',
+    ]);
+  });
+
+  it('shows a boss raid only the team highlights', () => {
+    const start = createInitialState({
+      mode: 'solo',
+      bossRaid: true,
+      numPlayers: 2,
+      totalRounds: 1,
+      selectedMap: 'hiddenLeaf',
+      stageId: 'hiddenLeaf',
+      map: parseMapRows(loadCampaignMapRows('hiddenLeaf')),
+      selectedCharacters: ['sasuke', 'naruto'],
+      seed: 9,
+    });
+    const state: GameEngineState = {
+      ...start, phase: 'game_over', resultMessage: 'Kurama is sealed!', matchStats,
+    };
+
+    // Kills in a raid are friendly fire and the fallen regroup: no
+    // eliminations or survival.
+    expect(showResult(state, 'raid')).toEqual([
+      'Biggest chain reactionP2 NarutoChain of 3 bombs',
+      'Most power-upsP1 Sasuke2 power-ups',
+    ]);
+  });
+});
+
 describe('OnlineGameScreen when the match cannot go on', () => {
   function endedSnapshot(patch: Partial<OnlineSessionSnapshot>): OnlineSessionSnapshot {
     return {

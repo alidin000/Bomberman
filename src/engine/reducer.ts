@@ -11,7 +11,6 @@ import {
 import {
   burnInLingeringFlames,
   detonatePlayerBombs,
-  placeBomb,
   placeTeleportMarker,
   placeUltimateBomb,
   tickBombs,
@@ -37,6 +36,10 @@ import {
   withVillageCarryOver,
 } from './villageSquare';
 import { BOSS_INTRO_MS, BOSS_INTRO_SKIP_LOCK_MS } from './constants';
+import { isBossRaid, raidDefeatMessage, raidVictoryMessage } from './bossRaid';
+import { trackMatchEvents } from './matchStats';
+import { tickArenaRules } from './arenaModifiers';
+import { isChallengeConfig, placeBombWithinLimit, settleChallenge } from './challenge';
 
 function getWinnerName(state: GameEngineState, winnerId: string): string {
   return state.players.find((player) => player.id === winnerId)?.name ?? winnerId;
@@ -114,6 +117,7 @@ function advanceCampaignState(
 function checkRoundEnd(state: GameEngineState): GameEngineState {
   if (state.roundProcessed || state.phase !== 'playing') return state;
   if (isTrainingConfig(state.config)) return checkTrainingRoundEnd(state);
+  if (isChallengeConfig(state.config)) return settleChallenge(state);
 
   if (state.campaign?.missionResult === 'failed') {
     return {
@@ -126,6 +130,7 @@ function checkRoundEnd(state: GameEngineState): GameEngineState {
   }
 
   if (state.config.mode === 'solo' && state.boss && state.boss.health <= 0) {
+    const raid = isBossRaid(state.config);
     return {
       ...state,
       campaign: state.campaign
@@ -133,10 +138,14 @@ function checkRoundEnd(state: GameEngineState): GameEngineState {
           ...state.campaign,
           missionResult: 'success',
           missionStep: 'complete',
-          message: `${state.campaign.villageName} secured. Reward unlocked.`,
+          message: raid
+            ? `${state.boss.name} sealed. Raid cleared.`
+            : `${state.campaign.villageName} secured. Reward unlocked.`,
         }
         : state.campaign,
-      resultMessage: `${state.boss.name} has been sealed! New reward unlocked.`,
+      resultMessage: raid
+        ? raidVictoryMessage(state.boss.name)
+        : `${state.boss.name} has been sealed! New reward unlocked.`,
       phase: 'game_over',
       roundProcessed: true,
       paused: true,
@@ -148,7 +157,9 @@ function checkRoundEnd(state: GameEngineState): GameEngineState {
     if (alive.length > 0) return state;
     return {
       ...state,
-      resultMessage: getSoloDefeatMessage(state),
+      resultMessage: isBossRaid(state.config)
+        ? raidDefeatMessage(state)
+        : getSoloDefeatMessage(state),
       phase: 'game_over',
       roundProcessed: true,
       paused: true,
@@ -240,6 +251,7 @@ function processTick(state: GameEngineState, deltaMs: number): GameEngineState {
   next = tickPickupMessages(next, deltaMs);
   next = tickBombs(next, deltaMs);
   next = tickExplosions(next, deltaMs);
+  next = tickArenaRules(next);
   next = advanceCampaignState(next, deltaMs);
   next = tickCampaignRespawns(next, deltaMs);
   next = tickBossEncounter(next, deltaMs);
@@ -274,6 +286,8 @@ function isPlayerInDanger(state: GameEngineState, playerId: string): boolean {
 // consumables were spent on the attempt that just ended, like the embers
 // spent at the village stall.
 function withFreshMatchSeed(state: GameEngineState): GameEngineState['config'] {
+  // Every attempt at the daily challenge is the day's own match.
+  if (isChallengeConfig(state.config)) return state.config;
   return withoutConsumables(withVillageCarryOver(
     { ...state.config, seed: deriveMatchSeed(state.rngSeed) },
     state.campaign
@@ -312,7 +326,9 @@ function reduceAction(
     case 'DROP_BOMB':
       // In the village square this key talks instead: placeBomb refuses there.
       if (!isRoundLive(state)) return state;
-      return withUpdatedFogOfWar(advanceCampaignState(placeBomb(state, action.playerId)));
+      return withUpdatedFogOfWar(advanceCampaignState(
+        placeBombWithinLimit(state, action.playerId)
+      ));
 
     case 'DETONATE_BOMBS':
       if (!isRoundLive(state)) return state;
@@ -393,6 +409,7 @@ export function gameReducer(
   state: GameEngineState | null,
   action: GameAction,
 ): GameEngineState | null {
-  // Accepted village requests follow what every action and tick did.
-  return trackVillageRequests(state, reduceAction(state, action));
+  // Accepted village requests follow what every action and tick did, and
+  // so does the match's event log.
+  return trackMatchEvents(state, trackVillageRequests(state, reduceAction(state, action)), action);
 }

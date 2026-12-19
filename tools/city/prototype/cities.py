@@ -19,8 +19,8 @@ CITIES = {
         'city': 'rome',
         'title': 'Rome, Colosseum',
         'signature': {'on': 'board', 'what': 'the Colosseum as a ring with four arches', 'cells': 'ring',
-                      'skyline': 'the Vittoriano stands about 1 km north-west of the Colosseum, past the '
-                                 'far edge and to the left; it is not in this extract'},
+                      'skyline': "Trajan's Market stands about 800 m north-west of the Colosseum, past "
+                                 'the far edge and to the left; it is not in this extract'},
         'landmark': ('relation', 1834818),
         'anchor_what': 'Colosseo footprint centroid',
         'cell_m': 14.0,

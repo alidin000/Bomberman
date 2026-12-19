@@ -307,3 +307,77 @@ export const ResultActions = styled.div`
   gap: ${space[100]}px;
   margin-top: ${space[300]}px;
 `;
+
+// The match highlights under the final tally: one card per stat, the
+// earner's name after a square of their slot colour. Nothing animates in, so
+// reduced motion needs no other version. On the online result's night panel
+// the heading turns paper; the cards keep their own paper.
+export const ResultHighlights = styled('section', {
+  shouldForwardProp: (prop) => prop !== 'onNight',
+})<{ onNight?: boolean }>`
+  margin-top: ${space[200]}px;
+  text-align: left;
+
+  h3 {
+    ${textStyles.buttonMd}
+    margin: 0 0 ${space[75]}px;
+    color: ${(props) => (props.onNight ? 'var(--anime-paper-light)' : 'var(--anime-teal)')};
+  }
+
+  ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: ${space[75]}px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: grid;
+    align-content: start;
+    gap: ${space[25]}px;
+    padding: ${space[75]}px ${space[100]}px;
+    background: var(--anime-paper-light);
+    border: 2px solid var(--anime-ink);
+  }
+
+  @media (max-width: 420px) {
+    ul {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+`;
+
+export const HighlightTitle = styled.span`
+  ${textStyles.caption3}
+  color: rgba(33, 29, 26, 0.82);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+`;
+
+export const HighlightName = styled.span`
+  ${textStyles.body4}
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: ${space[50]}px;
+  color: var(--anime-ink);
+`;
+
+export const HighlightValue = styled.span`
+  ${textStyles.body6}
+  color: var(--anime-ink);
+`;
+
+// The slot's colour as a small square, as in the tally rows: the name next
+// to it says who, so colour is never the only cue.
+export const HighlightSwatch = styled('span', {
+  shouldForwardProp: (prop) => prop !== 'slotColor',
+})<{ slotColor: string }>`
+  width: 10px;
+  height: 10px;
+  flex: none;
+  background: ${(props) => props.slotColor};
+  border: 1px solid var(--anime-ink);
+`;

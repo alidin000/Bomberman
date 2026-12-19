@@ -81,7 +81,12 @@ describe('online city rooms', () => {
       const started = await guest.next('start');
       if (started.type !== 'start') throw new Error('Missing start');
       expect(started.config).toMatchObject({
-        mode: 'onlinePreview', selectedMap: 'budapest', numPlayers: 2, totalRounds: 3,
+        mode: 'onlinePreview',
+        selectedMap: 'budapest',
+        numPlayers: 2,
+        totalRounds: 3,
+        // Each seat has its own screen: no shared-screen tether.
+        sharedScreen: false,
       });
       expect(started.config.stageId).toBeUndefined();
       const grid = arenaMapRows('budapest');

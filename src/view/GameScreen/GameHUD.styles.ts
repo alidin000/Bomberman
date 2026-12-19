@@ -96,6 +96,17 @@ const SHORT = '@media (max-height: 560px) and (min-width: 641px)';
 // height (screen px, from the safe-area edges). hudInsets mirrors these.
 const TOUCH = 'html[data-touch="on"] &';
 const IN_HUD_PX = (variable: string) => `var(${variable}, 0px) / var(--hud-zoom, 1)`;
+// Online matches (data-match-bar on their page) draw the match bar along the
+// bottom edge's middle (OnlineScreen.styles MatchNetworkBar): 12 px up and
+// 58 px tall, or 62 px on top of the touch band; either way its top is 70 px
+// above where it starts. The one-line strip stands 80 px up instead, over
+// the bar (hudInsets LINE_OVER_BAR_PX).
+const MATCH_BAR = '[data-match-bar] &';
+const TOUCH_MATCH_BAR = 'html[data-touch="on"] [data-match-bar] &';
+const OVER_MATCH_BAR = 'calc(80px / var(--hud-zoom, 1))';
+const OVER_TOUCH_MATCH_BAR = `calc(${IN_HUD_PX('--touch-bottom')} + 80px / var(--hud-zoom, 1))`;
+// design-system: allow a 380 px line centred between the side columns
+const MIDDLE_380 = '50% - 190px';
 
 export const HudRoot = styled(Box, {
   shouldForwardProp: (prop) => prop !== 'hudZoom',
@@ -144,6 +155,33 @@ export const MissionStrip = styled(Box)({
     left: space[100],
     width: 'auto',
     gridTemplateColumns: 'auto',
+  },
+});
+
+// The match's arena rules, hung from the strip's bottom edge for the whole
+// match. It covers at most the arena's outer wall row.
+export const ArenaRulesTag = styled(Box)({
+  position: 'absolute',
+  top: '100%',
+  left: -2,
+  minWidth: 'calc(100% + 4px)',
+  boxSizing: 'border-box',
+  display: 'flex',
+  alignItems: 'baseline',
+  gap: space[50],
+  padding: `${space[25]}px ${space[75]}px`,
+  color: 'var(--anime-paper-light)',
+  background: 'var(--anime-ink)',
+  border: '2px solid var(--anime-ink)',
+  borderTop: 0,
+  '& span': {
+    ...CAPTION,
+    color: 'var(--anime-orange)',
+    textTransform: 'uppercase',
+  },
+  '& strong': {
+    ...CAPTION,
+    whiteSpace: 'nowrap',
   },
 });
 
@@ -285,6 +323,13 @@ const BOTTOM_LINE = {
       left: `calc(12px + ${IN_HUD_PX('--touch-side')})`,
       right: `calc(12px + ${IN_HUD_PX('--touch-side')})`,
     },
+    // Online: over the match bar, which takes the bottom edge's middle.
+    [MATCH_BAR]: {
+      bottom: OVER_MATCH_BAR,
+    },
+    [TOUCH_MATCH_BAR]: {
+      bottom: OVER_TOUCH_MATCH_BAR,
+    },
   },
   [SHORT]: {
     right: space[100],
@@ -296,6 +341,23 @@ const BOTTOM_LINE = {
       left: space[100],
       right: 'auto',
       width: 206,
+    },
+    // Online, the cards fill both side columns (P3 stands where the line
+    // would): the line takes the middle, over the match bar, and with touch
+    // controls up stays between them.
+    [MATCH_BAR]: {
+      top: 'auto',
+      bottom: OVER_MATCH_BAR,
+      left: `max(12px, ${MIDDLE_380})`,
+      right: `max(12px, ${MIDDLE_380})`,
+      width: 'auto',
+    },
+    [TOUCH_MATCH_BAR]: {
+      top: 'auto',
+      bottom: OVER_TOUCH_MATCH_BAR,
+      left: `max(12px + ${IN_HUD_PX('--touch-side')}, ${MIDDLE_380})`,
+      right: `max(12px + ${IN_HUD_PX('--touch-side')}, ${MIDDLE_380})`,
+      width: 'auto',
     },
   },
 };
@@ -374,14 +436,35 @@ export const MissionLineProgress = styled(LinearProgress, {
   },
 }));
 
-// Versus mirrors the spawns: P1/P3 on the left and P4/P2 on the right;
-// each card sets its `order`.
-// The campaign's lone card stays top-left.
-export const PlayerCards = styled(Box)({
+// P1 and P3 stand at the left of a row, P4 and P2 at the right (each card
+// sets its `order`), so cards mirror the spawns in versus and a campaign's
+// lone card stays top-left.
+// Cards on short screens with touch controls, and online ones: P1/P3 in the
+// left column, P2/P4 in the right one under the top controls, and the
+// middle stays open for the players.
+const SIDE_COLUMNS = {
+  top: BELOW_CONTROLS,
+  bottom: 'auto',
+  display: 'grid',
+  gridTemplateColumns: 'auto minmax(0, 1fr) auto',
+  gap: space[75],
+  '& > :nth-of-type(2)': { gridColumn: 3, gridRow: 1 },
+  '& > :nth-of-type(3)': { gridColumn: 1, gridRow: 2 },
+  '& > :nth-of-type(4)': { gridColumn: 3, gridRow: 2 },
+};
+
+// With the boss and mission panels up, the row of cards ends a step left of
+// their column (HudRight's width), so P2's card never lies under the boss.
+// design-system: allow the panels' column width, as HudRight sets it
+const LEFT_OF_PANELS = 'calc(24px + min(300px, 50% - 80px))';
+
+export const PlayerCards = styled(Box, {
+  shouldForwardProp: (prop) => prop !== 'besidePanels',
+})<{ besidePanels: boolean }>(({ besidePanels }) => ({
   position: 'absolute',
   top: BELOW_CONTROLS,
   left: space[100],
-  right: space[100],
+  right: besidePanels ? LEFT_OF_PANELS : space[100],
   zIndex: 2,
   display: 'flex',
   flexWrap: 'nowrap',
@@ -410,21 +493,12 @@ export const PlayerCards = styled(Box)({
   [SHORT]: {
     top: 'auto',
     bottom: space[100],
-    // With touch controls in the bottom corners the cards stand above them:
-    // P1/P3 on the left, P2/P4 on the right under the top
-    // controls, and the middle stays open for the players.
-    [TOUCH]: {
-      top: BELOW_CONTROLS,
-      bottom: 'auto',
-      display: 'grid',
-      gridTemplateColumns: 'auto minmax(0, 1fr) auto',
-      gap: space[75],
-      '& > :nth-of-type(2)': { gridColumn: 3, gridRow: 1 },
-      '& > :nth-of-type(3)': { gridColumn: 1, gridRow: 2 },
-      '& > :nth-of-type(4)': { gridColumn: 3, gridRow: 2 },
-    },
+    // With touch controls in the bottom corners the cards stand above them.
+    [TOUCH]: SIDE_COLUMNS,
+    // Online, the bottom edge's middle is the match bar's.
+    [MATCH_BAR]: SIDE_COLUMNS,
   },
-});
+}));
 
 // An ink keyline all round; the slot colour is on the "P1" badge inside.
 export const PlayerCardPaper = styled('section', {

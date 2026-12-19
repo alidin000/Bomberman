@@ -25,6 +25,9 @@ import { OVERVIEW_PLATE } from '../CityArena/overviewPlate';
 const MemoGameHUD = React.memo(GameHUD);
 const MemoGameScene3D = React.memo(GameScene3D);
 
+// One player card per player: on phones three or four push the top band down.
+const selectSeats = (state: GameEngineState | null) => state?.players.length ?? 0;
+
 /** The HUD: re-renders when something it prints changes (the clock each second). */
 export function MatchHud({ store, scale }: { store: EngineStore; scale: number }) {
   const hud = useEngineSelector(store, selectHudState);
@@ -92,6 +95,9 @@ type MatchAnnouncerProps = {
    */
   // eslint-disable-next-line react/require-default-props -- defaulted to false in the signature
   overview?: boolean;
+  /** Online: the match bar on the bottom edge (MatchBeatOverlay keeps its plates over it). */
+  // eslint-disable-next-line react/require-default-props -- defaulted to false in the signature
+  matchBar?: boolean;
 };
 
 /**
@@ -101,10 +107,11 @@ type MatchAnnouncerProps = {
  * frozen), then captions. Re-renders per countdown number, not per tick.
  */
 export function MatchAnnouncer({
-  store, caption, eventId, roundOver, held, hudScale, campaign, overview = false,
+  store, caption, eventId, roundOver, held, hudScale, campaign, overview = false, matchBar = false,
 }: MatchAnnouncerProps) {
   const selectBeat = useMemo(createRoundBeatSelector, []);
   const beat = useEngineSelector(store, selectBeat);
+  const seats = useEngineSelector(store, selectSeats);
   const countdown = held ? '' : beat.countdown;
   const go = !held && beat.go;
   const line = countdown ? beat.line : '';
@@ -133,6 +140,8 @@ export function MatchAnnouncer({
         roundOver={roundOver}
         hudScale={hudScale}
         campaign={campaign}
+        matchBar={matchBar}
+        seats={seats}
       />
     </>
   );

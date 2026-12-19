@@ -31,6 +31,9 @@ import {
   OnlineShell, ResultPanel, RoomSkeleton,
 } from './OnlineScreen.styles';
 import { JOINING_MATCH_MESSAGE, describeOnlineError, findOnlineProblem } from './onlineCopy';
+import { NetworkQuality } from './NetworkQuality';
+import { WakingServerNote } from './WakingServerNote';
+import { MatchHighlights } from '../GameScreen/MatchHighlights';
 
 type OnlineMatchStatus = (
   Pick<GameEngineState, 'phase' | 'paused' | 'resultMessage'> & { campaign: boolean }
@@ -62,6 +65,16 @@ const selectOnlineMatchStatus: EngineSelector<OnlineMatchStatus> = (state, previ
   };
 };
 
+// The final state, for the result's highlights. Snapshots keep arriving
+// after the match ends; only a change to the stats or players redraws it.
+const selectFinalState: EngineSelector<GameEngineState | null> = (state, previous) => {
+  if (!state || state.phase !== 'game_over') return null;
+  if (previous && previous.matchStats === state.matchStats && previous.players === state.players) {
+    return previous;
+  }
+  return state;
+};
+
 type SquareUse = { playerId: string; item: VillageInteractable };
 
 export function OnlineGameScreen() {
@@ -72,6 +85,7 @@ export function OnlineGameScreen() {
   const engine = useOnlineEngine(session);
   const [preferences] = useState(loadGamePreferences);
   const state = useEngineSelector(engine.store, selectOnlineMatchStatus);
+  const finalState = useEngineSelector(engine.store, selectFinalState);
   const feedback = useEngineFeedback(engine.store, preferences);
   useMatchMusic(engine.store, preferences);
   // A city room opens on the board's overview, as Local Arena does: the
@@ -169,6 +183,7 @@ export function OnlineGameScreen() {
           ) : (
             <RoomSkeleton role="status">
               <span>{rejoining && online.error ? online.error : JOINING_MATCH_MESSAGE}</span>
+              <WakingServerNote connecting={online.status === 'connecting'} />
               <div className="skeleton" aria-hidden="true" style={{ width: '100%', height: 48 }} />
               <div
                 className="skeleton"
@@ -192,12 +207,14 @@ export function OnlineGameScreen() {
   };
 
   return (
-    <GameBackground>
+    // data-match-bar: the HUD makes room for the match bar (GameHUD.styles).
+    <GameBackground data-match-bar="">
       <MatchHud store={engine.store} scale={preferences.hudScale} />
       <MatchNetworkBar aria-label="online match status">
         <strong>{online.roomId}</strong>
         <span>{online.seat === null ? '' : `P${online.seat + 1}`}</span>
         <span>{online.connected ? 'Connected' : 'Reconnecting'}</span>
+        {online.connected && <NetworkQuality rttMs={online.rttMs} />}
         <CompactButton size="small" color="inherit" startIcon={<ExitToAppIcon />} onClick={leave}>Leave</CompactButton>
       </MatchNetworkBar>
       <GameSceneContainer>
@@ -216,7 +233,7 @@ export function OnlineGameScreen() {
       {overviewShowing && cityArena && (
         <RoundOverviewPlate store={engine.store} entry={cityArena} named onSkip={skipOverview} />
       )}
-      <MatchAnnouncer store={engine.store} caption={feedback.caption} eventId={feedback.eventId} roundOver={roundOver} held={state.paused || state.phase !== 'playing'} hudScale={preferences.hudScale} campaign={state.campaign} overview={overviewShowing} />
+      <MatchAnnouncer store={engine.store} caption={feedback.caption} eventId={feedback.eventId} roundOver={roundOver} held={state.paused || state.phase !== 'playing'} hudScale={preferences.hudScale} campaign={state.campaign} overview={overviewShowing} matchBar />
       {touchMode && online.seat !== null && (
         // Online has one local control set; the server seat only selects the
         // fighter whose kit and ultimate charge the overlay displays.
@@ -250,6 +267,9 @@ export function OnlineGameScreen() {
         <ConnectionCurtain>
           <ResultPanel role="dialog" aria-label="online match result">
             <h2>{state.resultMessage || 'Match over'}</h2>
+            {/* Versus shows every highlight; a co-op mission or boss raid only
+                the team ones (matchHighlights). */}
+            {finalState && <MatchHighlights state={finalState} onNight />}
             <p>Every player must request a rematch.</p>
             {/* Who the rematch waits on, counted down to when the room closes. */}
             {online.error && <p role="status">{curtainProblem?.title ?? online.error}</p>}

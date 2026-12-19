@@ -10,6 +10,7 @@ import { Power } from '../../model/gameItem';
 import { isPowerUpActive } from '../../engine/players';
 import { getRoundTimeRemainingMs, isSuddenDeathMode } from '../../engine/suddenDeath';
 import { describePuzzleProgress } from '../../engine/campaignPuzzles';
+import { isBossRaid } from '../../engine/bossRaid';
 import {
   HudRoot,
   MissionStrip,
@@ -18,6 +19,7 @@ import {
   ClockNode,
   SuddenDeathCell,
   PhoneSuddenDeathBanner,
+  ArenaRulesTag,
   PlayerCards,
   PlayerCardPaper,
   PowerChips,
@@ -55,9 +57,11 @@ import {
 } from './GameHUD.styles';
 import { getCharacterDefinition } from '../../content';
 import { getCharacterPowerTheme } from '../../content/characterPowerups';
+import { fragmentProgress, fragmentsFoundIn, getFragmentSet } from '../../content/characterFragments';
 import { loadStoryProgress } from '../../story/progress';
 import RosterBoard from '../../assets/ninja-bomber-roster-hud.webp';
 import { CharacterId } from '../../content/types';
+import { arenaModifierNames } from '../../content/arenaModifiers';
 import { playerSlotColor, playerSlotLabel, playerSlotTextColor } from './playerSlots';
 import { HudLayout, hudLayout, hudZoom } from './scene/cameraFraming';
 import { useViewportSize } from './useViewportSize';
@@ -377,6 +381,8 @@ type MissionModel = {
   clock: { value: string; urgent: boolean; phoneLabel: string } | null;
   gateOpen: boolean;
   suddenDeath: SuddenDeathCue;
+  // The match's arena rules by name; empty for classic rules.
+  rules: string;
 };
 
 function toMissionModel(state: GameEngineState, layout: HudLayout): MissionModel {
@@ -404,8 +410,10 @@ function toMissionModel(state: GameEngineState, layout: HudLayout): MissionModel
     statusText,
     threatCount: state.monsters.length + (state.boss && state.boss.health > 0 ? 1 : 0),
     clock,
-    gateOpen: !!campaign?.bossUnlocked,
+    // A raid's gates stay shut: the arena is sealed until the boss falls.
+    gateOpen: !!campaign?.bossUnlocked && !isBossRaid(state.config),
     suddenDeath: suddenDeathCue(state),
+    rules: arenaModifierNames(state.config.modifiers),
   };
 }
 
@@ -459,6 +467,12 @@ const MissionSummary = React.memo(({ model }: { model: MissionModel }) => {
               {!phone && (model.gateOpen ? 'Open' : 'Locked')}
             </strong>
           </ClockNode>
+        )}
+        {model.rules && (
+          <ArenaRulesTag>
+            <span>Rules</span>
+            <strong>{model.rules}</strong>
+          </ArenaRulesTag>
         )}
       </MissionStrip>
       {phone && model.suddenDeath && (
@@ -518,7 +532,8 @@ type CampaignModel = {
   stageReputation: number;
   secretsFound: number;
   secretsTotal: number;
-  fragmentCount: number;
+  // This village's character fragments: "2/5" (none outside the campaign's sets).
+  fragments: string | null;
   objectives: {
     id: string;
     label: string;
@@ -548,6 +563,18 @@ function livesText(campaign: NonNullable<GameEngineState['campaign']>): string |
     : null;
 }
 
+// This village's five, the save's and this mission's: the save may lag a
+// tick behind the match.
+function villageFragments(
+  campaign: NonNullable<GameEngineState['campaign']>,
+  saved: readonly string[]
+): string | null {
+  const set = getFragmentSet(campaign.stageId);
+  if (!set) return null;
+  const { found, needed } = fragmentProgress(set, [...saved, ...fragmentsFoundIn(campaign)]);
+  return `${found}/${needed}`;
+}
+
 function toCampaignModel(
   state: GameEngineState,
   storyProgress: ReturnType<typeof loadStoryProgress>,
@@ -568,10 +595,7 @@ function toCampaignModel(
     stageReputation: storyProgress.reputation[campaign.stageId] ?? 0,
     secretsFound: campaign.discoveredSecrets.length,
     secretsTotal: campaign.hiddenAreas.length,
-    fragmentCount: Object.values(storyProgress.fragments).reduce(
-      (sum: number, count) => sum + (count ?? 0),
-      0
-    ),
+    fragments: villageFragments(campaign, storyProgress.foundFragments),
     objectives: campaign.objectives.map((objective) => ({
       id: objective.id,
       label: objective.label,
@@ -629,23 +653,28 @@ const CampaignSummary = React.memo(({ model }: { model: CampaignModel }) => (
     </ObjectiveList>
     {model.wave && <WaveLine model={model.wave} />}
     {model.requests.length > 0 && <RequestLine requests={model.requests} />}
-    <IntelLine>
-      <span>
-        <strong>{model.stageReputation}</strong>
-        {' '}
-        Reputation
-      </span>
-      <span>
-        <strong>{`${model.secretsFound}/${model.secretsTotal}`}</strong>
-        {' '}
-        Secrets
-      </span>
-      <span>
-        <strong>{model.fragmentCount}</strong>
-        {' '}
-        Fragments
-      </span>
-    </IntelLine>
+    {/* A boss raid (engine/bossRaid.ts) is only the arena: no secrets to count. */}
+    {model.secretsTotal > 0 && (
+      <IntelLine>
+        <span>
+          <strong>{model.stageReputation}</strong>
+          {' '}
+          Reputation
+        </span>
+        <span>
+          <strong>{`${model.secretsFound}/${model.secretsTotal}`}</strong>
+          {' '}
+          Secrets
+        </span>
+        {model.fragments && (
+          <span>
+            <strong>{model.fragments}</strong>
+            {' '}
+            Fragments
+          </span>
+        )}
+      </IntelLine>
+    )}
     {model.patrols.length > 0 && (
       <PatrolLine aria-label="enemy patrols">
         {model.patrols.map((group) => (
@@ -801,11 +830,11 @@ export function GameHUD({ state, scale }: GameHUDRootProps) {
 
   return (
     <HudRoot hudZoom={zoom}>
-      {/* A Training Dojo room has no round or clock: its goal line takes this place. */}
-      {state.config.mode !== 'training' && (
+      {/* A Training Dojo room and the daily have no rounds: their bands take this place. */}
+      {state.config.mode !== 'training' && state.config.mode !== 'daily' && (
         <MissionSummary model={toMissionModel(state, layout)} />
       )}
-      <PlayerCards>
+      <PlayerCards besidePanels={Boolean(bossModel || campaignModel)}>
         {state.players.map((player, index) => (
           <PlayerCard
             key={player.id}

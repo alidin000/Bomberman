@@ -100,7 +100,8 @@ code review; the rest are our estimates.
 
 ### Build Status (2026-11-23)
 
-Steps 1–4 are built. Step 5, the playtest, is next.
+Steps 1–4 are built. Step 5, the playtest, is next; record it on the
+[run sheet](CITY_PLAYTEST_SHEET.md).
 
 - **Maps:** Rome, Barcelona and Budapest come from OSM extracts fetched on
   2026-11-22. The control is Akatsuki Hideout, mirrored, so leave Akatsuki
@@ -119,9 +120,15 @@ Steps 1–4 are built. Step 5, the playtest, is next.
   link to OSM and to the method in `tools/city`.
 - **Board-size probe:** Rome cut to 25x19 kept its signature on screen for 96%
   of live time, against 69% at 35x35.
-- **Open:** Rome's skyline model is the Vittoriano, whose centre is the Altare
-  della Patria, a memorial, while this plan excludes memorials. Keep it as
-  stylised massing, or pick another landmark north-west of the Colosseum.
+- **Rome's skyline:** the Vittoriano, whose centre is the Altare della Patria,
+  a memorial, gave way to Trajan's Market and the Torre delle Milizie behind
+  it, about 800 m north-west of the Colosseum: an ancient market and a
+  medieval tower, with no memorial and no sculpture, as stylised massing.
+  It stands at x 12 on the far band, about 317° from the Colosseum's cell
+  (the real bearing is about 321°), so at round start the tower stands clear
+  of the HUD on a laptop, a 1080p screen and a Pixel 7. Nearer the corner,
+  at x 6, the match bar hid the tower and the Great Hall, and the tiers alone
+  read as a second Colosseum.
 
 ### Build Order
 
@@ -146,7 +153,7 @@ Targets for curation; the gates have the final say. Three terms used below:
 
 | Map | Crop | On the board | On the skyline |
 | --- | --- | --- | --- |
-| Rome | 14 m, north-up | The Colosseum as a ring of about 13x11 cells with arch openings, at about x 15–28, y 1–11: beside the spawn block and half inside the start view | A second landmark, for example the Vittoriano, which stands to the north-west |
+| Rome | 14 m, north-up | The Colosseum as a ring of about 13x11 cells with arch openings, at about x 15–28, y 1–11: beside the spawn block and half inside the start view | A second landmark: Trajan's Market, which stands to the north-west |
 | Barcelona | 14 m, rotated 45° | Eixample blocks hollowed into crate fields, with the chamfered corners as 2x2 squares | The Sagrada Família where it really stands: crop so it falls just past the far edge |
 | Budapest | 14 m, rotated 14.4° to the bridge axis, river cut to 5 columns | The Danube between the x=1 and x=13 spawn columns (for example x 7–11), so seats start on opposite banks; a 3-cell Chain Bridge deck inside rows 1–8; a second crossing further south | Parliament, which stands north on the Pest bank |
 | Control | A shipped village grid, mirrored | Built like the shipped arenas by definition | Rome's name, look and skyline |

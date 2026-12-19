@@ -2,7 +2,7 @@
 
 # PRODUCT REQUIREMENTS DOCUMENT (PRD)
 
-# VERSION 2.1 (status updated October 2026)
+# VERSION 2.1 (status updated December 2026)
 
 ---
 
@@ -60,7 +60,7 @@ Online multiplayer runs the same deterministic engine on an authoritative server
 
 ---
 
-# DELIVERY STATUS (OCTOBER 2026)
+# DELIVERY STATUS (DECEMBER 2026)
 
 The live game at https://bomberman-zuqb.onrender.com implements this document as follows. The sections below keep the original requirements; where the shipped design differs, the section says so.
 
@@ -68,7 +68,7 @@ The live game at https://bomberman-zuqb.onrender.com implements this document as
 | --- | --- |
 | Campaign (§3.1, §5, §8, §9) | Shipped: seven villages in order, each with its objectives, defense waves, mini-boss gate and boss. |
 | Arena (§3.2) | Shipped: local battles for 2–3 players with Human or CPU slots. |
-| Online (§3.3) | Shipped: private rooms, online co-op campaign, and arena versus for up to four players. Boss raids are not built. |
+| Online (§3.3) | Shipped: private rooms, online co-op campaign, arena versus and boss raids for up to four players. |
 | Fog of war (§6) | Shipped, with each fighter's vision radius and special vision effects. |
 | Map size (§7) | Shipped: bespoke 50x50 campaign maps with districts, secret rooms and an in-map boss arena. Arena maps stay 35x35. |
 | Enemies, Zetsu, respawns (§10–§12) | Shipped. |
@@ -77,7 +77,7 @@ The live game at https://bomberman-zuqb.onrender.com implements this document as
 | Village hub (§20) | Shipped both ways: a hub between missions, and a village square inside every mission map. |
 | Random events (§21) | Shipped: one event per village. |
 | Hidden areas (§22) | Shipped: three secrets per village, tracked on the hub's Secrets tab with a set reward. |
-| Character fragments (§23) | Partial: fragments are found and saved. Characters unlock by clearing their village, not yet by fragment count. |
+| Character fragments (§23) | Shipped: five fragments in every village's mission. Five unlock its shinobi, as clearing the village does. |
 | Reputation (§24) | Shipped: per-village reputation, standing tiers, requests, a stall discount, a new villager, and cosmetic scarves. |
 | 3D assets (§25) | Shipped another way: every model is built in code from shared recipes. See §25. |
 | Save system (§26) | Shipped: a versioned local save with migrations. |
@@ -128,7 +128,7 @@ No story progression.
 
 ## 3.3 Online Mode
 
-Status: shipped as private rooms with online co-op campaign and arena versus (up to four players). Boss raids are not built yet.
+Status: shipped as private rooms with online co-op campaign, arena versus and boss raids (up to four players). In a boss raid the host picks a tailed beast; 2–4 players start in its arena, the beast grows tougher for every player, and the team shares one pool of lives.
 
 Friend rooms.
 
@@ -918,7 +918,7 @@ Hidden Mini Bosses
 
 # 23. CHARACTER FRAGMENT SYSTEM
 
-Status: partial. Fragments are found in secret rooms and saved per character. Characters currently unlock by clearing their village; unlocking by fragment count is not built.
+Status: shipped. Every village seals five fragments in its mission: its archive room, its Zetsu burrow, its mini-boss, holding its defense through the village event, and its first board request. Five unlock the village's shinobi at once, as clearing the village does, whichever comes first. The Hideout's five unlock Deidara's Sand Guard Charm early, and the war's five weave the One Banner scarf. Progress shows in the mission HUD, the hub and the Mission Deck, and persists.
 
 Characters unlock through fragments.
 
@@ -1033,7 +1033,7 @@ Hidden Area Props
 
 # 26. SAVE SYSTEM
 
-Status: shipped as a versioned local save (version 6) that migrates older saves. Besides the list below, it keeps Embers, packed consumables and upgrades, finished requests, claimed secret sets, the chosen scarf, and the story scenes seen.
+Status: shipped as a versioned local save (version 7) that migrates older saves. Besides the list below, it keeps Embers, packed consumables and upgrades, finished requests, claimed secret sets, the chosen scarf, and the story scenes seen.
 
 Persist:
 
@@ -1059,7 +1059,7 @@ Character Progress
 
 # 27. AGENTIC AI IMPLEMENTATION PRIORITY
 
-Status: phases 1 to 4 are delivered. From phase 5, online multiplayer, friend lobbies (private rooms) and co-op campaign are delivered; boss raids remain.
+Status: phases 1 to 4 are delivered. From phase 5, online multiplayer, friend lobbies (private rooms), co-op campaign and boss raids are delivered.
 
 PHASE 1
 

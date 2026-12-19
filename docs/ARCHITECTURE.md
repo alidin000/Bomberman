@@ -133,7 +133,8 @@ is open floor drawn as a seamed false wall. An arena gate (`G`) stays a wall
 until the mini-boss gate is cleared. The first player to step into a secret
 room reveals its scroll or fragment, or wakes its elite Zetsu at the far end.
 When the boss unlocks, the reducer opens the arena gates, and the boss enters
-at the arena's centre. The renderer draws doors and gates by shape with the
+at the arena's centre. A boss raid starts with the boss out and keeps the
+gates shut. The renderer draws doors and gates by shape with the
 wall material, so they compile no new shader.
 
 ## Arena Maps and City Arenas
@@ -176,6 +177,9 @@ catalog too: the villages and the three cities, never the playtest's control.
   `scene/city/boardLandmarks.ts`): several storeys with cornices, framed
   windows, shutters, balconies, pilasters, mansards, dormers and corner
   turrets by city, chimneys and water tanks, and stone quays along the water.
+  A river's quays carry bollards, and Budapest's Danube two moored boats, in
+  an instanced mesh of their own that rocks only when motion is allowed and
+  hides with the scenery setting (`scene/city/riverProps.ts`).
   Rome's Colosseum is one oval stadium: three tiers on its north arc, two on
   its south, seating falling inward to a low wall round a sand arena.
   Every deck over the river is a chain bridge, with towers on its `m` cells
@@ -247,7 +251,8 @@ City arenas are local only for now; online rooms still play village arenas.
 ## Village Square
 
 Every campaign mission starts in its village's square: the open 10x8
-entrance district that all seven campaign maps share. The square is the hub
+entrance district that all seven campaign maps share. A boss raid has no
+square. The square is the hub
 inside the map. `content/villageSquare.ts` holds its contract and
 `engine/villageSquare.ts` its rules:
 
@@ -279,11 +284,16 @@ first cleared, then rebuilt, thriving and festival. Between missions the hub
 - **Village:** the canon villagers, standing, rebuild stage and the board.
 - **Shop:** the shop.
 - **Secrets:** each village's three secrets with a rough location and reward.
-  Finding all three pays Embers and unlocks that village's scarf.
+  Finding all three pays Embers and unlocks that village's scarf. Each
+  village also seals five character fragments
+  (`content/characterFragments.ts`): its archive room and Zetsu burrow, its
+  mini-boss, its event's defense and its first board request. All five
+  unlock its shinobi, as clearing the village does; the Hideout's unlock
+  Deidara's Sand Guard Charm and the war's the One Banner scarf.
 
 The first deploy to a village, from the hub or the Mission Deck, plays a short
 story scene with portraits. The scene can be skipped and replayed from the
-hub. The save is versioned (`STORY_PROGRESS_VERSION`, now 6) and migrates
+hub. The save is versioned (`STORY_PROGRESS_VERSION`, now 7) and migrates
 older saves forward.
 
 ## Online Room Flow
@@ -317,15 +327,41 @@ plays it: no stage, no versus monsters. The lobby reports the map, and a city
 match opens on its overview plate with the city's OSM credit, as locally. A
 co-op room keeps its village's campaign mission and names no map.
 
+A boss raid room (`roomMode: 'raid'`, protocol 5) names a village by its
+`stageId` and fights that village's tailed beast. The server sends the co-op
+mission's config with `bossRaid: true`, and `engine/bossRaid.ts` starts the
+mission at its last step: two to four seats in the corners of the walled
+boss arena, the boss out, its entrance after the countdown, and no square,
+objectives, burrows, waves, secrets or fog. The gates stay shut, and the
+mission bar shows them locked. Each seat after
+the first adds 80% to the boss's health and takes 8% off the time between
+its attacks. The team shares one pool of lives, one per player plus the
+standing one. A fallen ninja regroups in the arena corner farthest from the
+boss while the pool lasts. After that the fallen stay down, and the raid fails
+when nobody stands. A raid ends like any match: the result panel, then a
+rematch or the finished-room timer. Measured with `tools/tickCost.ts`, a
+four-seat raid step costs about 1.6 times a four-seat versus step and about
+a third of a co-op mission's, mostly for its 50x50 map in patches.
+
 The browser never sends a player ID, reducer action, or replacement state.
 `src/network/protocol.ts` validates message shape and limits. The server assigns
 seats, applies allowed intent, owns round advancement, and sends snapshots with
 sequence acknowledgements.
 
+The browser still moves the player's own fighter at the key press
+(`src/network/onlinePrediction.ts`), so a round trip does not delay it. It runs
+the engine's `MOVE` on a copy of the newest server state at the server's repeat
+rate, and on each snapshot replays the inputs the server has not acknowledged.
+When the server disagrees by more than a fifth of a cell, the fighter glides to
+the server's place, or jumps there from a cell or more away. Bombs, other
+fighters, monsters and the rest stay the server's. A `ping` every 2 s (protocol
+5) measures the round trip; the match bar shows it, and the prediction uses it
+to line snapshots up with the inputs they include. Local play predicts nothing.
+
 A short disconnect pauses the room. A reconnect token restores the seat and
 forces a full snapshot before play resumes. Rooms live in memory, so the current
 deployment must use one server instance. Matchmaking, spectators, persistent
-rooms, rollback prediction, and multi-region routing are future systems.
+rooms, full rollback prediction, and multi-region routing are future systems.
 
 ### Room Lifecycle
 
@@ -665,7 +701,7 @@ resource and rendering contracts; Playwright exercises real browser flows.
 CI runs on every push and pull request to `main`: lint, type check, unit and
 scene tests, the client build, the server build, and Playwright browser tests
 against the built client and server. Every rule change bumps
-`REPLAY_VERSION` (now 11), and `SIMULATION_VERSION` follows it. The online
+`REPLAY_VERSION` (now 12), and `SIMULATION_VERSION` follows it. The online
 server rejects clients on another simulation version, so old tabs cannot join
 rooms with different rules.
 

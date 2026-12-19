@@ -335,3 +335,62 @@ export const StoryButtons = styled.div`
   flex-wrap: wrap;
   gap: 8px;
 `;
+
+// A shinobi their fragments just unlocked, on the hub's arrival: their
+// portrait beside the news, on the mission report's mustard paper.
+export const UnlockNotice = styled.section`
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 2px 12px;
+  margin: 0 0 8px;
+  padding: 8px 12px;
+  color: var(--anime-ink);
+  background: color-mix(in srgb, var(--anime-mustard) 14%, var(--anime-paper-light));
+  border: 1px solid var(--anime-mustard);
+
+  & > svg {
+    ${PORTRAIT_FRAME}
+    grid-row: span 2;
+    width: 48px;
+    height: 56px;
+  }
+
+  & > h3 {
+    ${SECTION_HEADING}
+    margin: 0;
+  }
+
+  & > p {
+    ${textStyles.body5}
+    margin: 0;
+  }
+`;
+
+// One village per row in the fragment roster: whose, count, status, then
+// the fragments still to find on a line of their own.
+export const FragmentRoster = styled.ul`
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  & li {
+    ${textStyles.body6}
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    color: var(--ink-3);
+  }
+
+  & strong {
+    color: var(--anime-ink);
+    font-weight: 600;
+  }
+
+  & small {
+    flex-basis: 100%;
+    font-size: inherit;
+  }
+`;

@@ -78,7 +78,8 @@ export interface CampaignRequestState {
 // 0 damaged (never cleared), 1 rebuilt, 2 thriving, 3 festival.
 export type RepairStage = 0 | 1 | 2 | 3;
 
-export type ScarfId = 'ember' | StageId;
+// 'oneBanner' is woven from the war's five character fragments.
+export type ScarfId = 'ember' | 'oneBanner' | StageId;
 
 // What the app hands a solo campaign mission about the village (GameConfig
 // .village), worked out from the save before INIT so the match replays the

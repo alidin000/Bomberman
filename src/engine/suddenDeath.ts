@@ -49,9 +49,11 @@ function getPressureOrder(state: GameEngineState): Point[] {
   return order;
 }
 
-// Versus only: the campaign and the Training Dojo have no round clock.
+// Versus only: the campaign, the Training Dojo and the daily challenge (its
+// own clock, engine/challenge.ts) have no round clock.
 export function isSuddenDeathMode(state: GameEngineState): boolean {
-  return state.config.mode !== 'solo' && state.config.mode !== 'training';
+  const { mode } = state.config;
+  return mode !== 'solo' && mode !== 'training' && mode !== 'daily';
 }
 
 export function getRoundTimeRemainingMs(state: GameEngineState): number {

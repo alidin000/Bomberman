@@ -89,8 +89,35 @@ export function hudZoom(hudScale: number, width: number, height: number): number
   return (hudScale / 100) * Math.min(MAX_VIEWPORT_HUD_ZOOM, Math.max(1, fit));
 }
 
-/** Screen fractions the players must stay out of: the HUD bands. */
-export type ScreenInsets = { top: number; bottom: number; side: number };
+/**
+ * Screen fractions the players must stay out of: the HUD bands. With the
+ * boss and mission panels up (campaign and raids, row layout), `panelLeft`
+ * is where their right-hand column starts: a framed player's figure stays
+ * left of it. It is not a band: only a lone player is framed then, in the
+ * middle, which the column never reaches (GameHUD.styles HudRight).
+ */
+export type ScreenInsets = { top: number; bottom: number; side: number; panelLeft?: number };
+
+/** HUD that only some matches draw. */
+export type HudExtras = {
+  /**
+   * Online: the match bar (room, seat, link, round trip, Leave) on the
+   * bottom edge. The one-line strip stands over it, and short screens stand
+   * the cards in the side columns, as with touch controls.
+   */
+  matchBar?: boolean;
+  /**
+   * Campaign and raids: the boss and mission panels in the right-hand
+   * column, or on phones and short screens their one-line strip.
+   */
+  sidePanels?: boolean;
+  /**
+   * How many player cards the HUD shows, one per player. Phones fit one or
+   * two in one row; three in one row of narrow cards, which wrap to more
+   * lines; four in two rows (GameHUD.styles PlayerCards). Unset: one row.
+   */
+  seats?: number;
+};
 
 /**
  * The HUD bands as screen fractions, from the rectangles measured in
@@ -99,7 +126,8 @@ export type ScreenInsets = { top: number; bottom: number; side: number };
  * - row: cards from max(78z, 84) px (below the unzoomed top controls), 80z
  *   tall with win pips: 84-164 px at 1366x768, 110-220 px at 1920x1080.
  * - phone: mini cards from the same top, 99z tall; a CPU badge or the
- *   numbers wrap at a HUD size over 100%, up to 134z with three players.
+ *   numbers wrap at a HUD size over 100%, up to 134z. Three or four
+ *   players take more (PHONE_THREE_CARD_PX below).
  *   The bottom edge keeps a 43z one-line strip (the campaign objective, or
  *   the sudden-death banner) 12z above the edge.
  * - short: match bar (12z + 57z) and controls (18-76 px) on top; cards 80z
@@ -120,6 +148,21 @@ export type ScreenInsets = { top: number; bottom: number; side: number };
 const ROW_CARD_PX = 80;
 const PHONE_CARD_PX = 99;
 const PHONE_WRAPPED_CARD_PX = 134;
+/**
+ * More players on a phone, measured the same way on 412x915 and 360x780.
+ * Three narrow cards share the row and their text wraps to more lines: they
+ * end 202 px down at 100% (118 HUD px tall) and 286 px at 125% (151, with a
+ * CPU badge). Four stand in two rows of two, 8 HUD px apart: 96 HUD px each
+ * at 100% (to 284 px; the band keeps the one-row 99), and at 125% up to 115
+ * (to 396 px on 360 px wide). Four seats are online only, so no CPU badge
+ * widens them. Two rows may take more of the height than one: 0.51 of a
+ * 360x780 phone at 125%.
+ */
+const PHONE_THREE_CARD_PX = 118;
+const PHONE_THREE_WRAPPED_CARD_PX = 151;
+const PHONE_TWO_ROWS_WRAPPED_CARD_PX = 116;
+const PHONE_ROW_GAP_PX = 8;
+const PHONE_TWO_ROWS_CAP = 0.6;
 const PHONE_LINE_PX = 43;
 const SHORT_STRIP_PX = 69;
 const EDGE_PX = 12;
@@ -131,15 +174,41 @@ const NARROW_CARD_WIDTH_PX = 206;
 /** The furthest a band may reach into the screen with touch controls up. */
 const TOUCH_BAND_CAP = 0.45;
 
+/**
+ * The online match bar (OnlineScreen.styles MatchNetworkBar), measured in
+ * Chromium with its round trip readout: not zoomed with the HUD, 58 px tall
+ * round its 40 px Leave button, 62 px with touch (44 px buttons), 12 px up
+ * from the bottom edge. With touch controls in portrait it stands 8 px above
+ * them and the safe area. A band across the whole width: it is centred and
+ * up to 312 px wide, wider than the middle a phone leaves free.
+ */
+const MATCH_BAR_PX = 58;
+const TOUCH_MATCH_BAR_PX = 62;
+/**
+ * Online, the one-line strip (GameHUD.styles BOTTOM_LINE) stands this far up
+ * from the safe area and the touch band, over the match bar: on phones, and
+ * on short screens in campaigns and raids, where the cards leave it the
+ * middle of the bottom edge.
+ */
+const LINE_OVER_BAR_PX = 80;
+
+/**
+ * The boss and mission panels' column (GameHUD.styles HudRight): 12 HUD px
+ * from the right edge, min(300 px, half the HUD less 80 px) wide in HUD px.
+ */
+const PANEL_WIDTH_PX = 300;
+const PANEL_CLEAR_OF_MIDDLE_PX = 80;
+
 function belowControls(zoom: number): number {
   return Math.max(78 * zoom, 84);
 }
 
-export function hudInsets(
+function hudBands(
   hudScale: number,
   width: number,
   height: number,
-  device: HudDevice = NO_HUD_DEVICE
+  device: HudDevice,
+  extras: HudExtras
 ): ScreenInsets {
   const zoom = hudZoom(hudScale, width, height);
   const h = Math.max(height, 1);
@@ -154,23 +223,32 @@ export function hudInsets(
   const side = Math.min(TOUCH_BAND_CAP, Math.max(0.03, (safeSidePx + touchSidePx) / w));
   if (layout === 'phone') {
     // Cards wrap only above 100%; interpolate to the measured 125% worst case.
-    const cardPx = PHONE_CARD_PX
-      + Math.max(0, Math.min(1, (zoom - 1) / 0.25)) * (PHONE_WRAPPED_CARD_PX - PHONE_CARD_PX);
-    const cardsBottomPx = safe.top + belowControls(zoom) + cardPx * zoom + AIR_PX;
+    const wrap = Math.max(0, Math.min(1, (zoom - 1) / 0.25));
+    const seats = extras.seats ?? 0;
+    const cardPx = PHONE_CARD_PX + wrap * (PHONE_WRAPPED_CARD_PX - PHONE_CARD_PX);
+    let cardsPx = cardPx;
+    if (seats === 3) {
+      cardsPx = PHONE_THREE_CARD_PX + wrap * (PHONE_THREE_WRAPPED_CARD_PX - PHONE_THREE_CARD_PX);
+    } else if (seats >= 4) {
+      const rowPx = PHONE_CARD_PX + wrap * (PHONE_TWO_ROWS_WRAPPED_CARD_PX - PHONE_CARD_PX);
+      cardsPx = 2 * rowPx + PHONE_ROW_GAP_PX;
+    }
+    const cardsBottomPx = safe.top + belowControls(zoom) + cardsPx * zoom + AIR_PX;
     // The one-line strip sits on top of a touch bottom band.
     const linePx = safe.bottom + (touch?.bottom ?? 0) + (EDGE_PX + PHONE_LINE_PX) * zoom + AIR_PX;
     return {
-      top: Math.min(0.45, cardsBottomPx / h),
+      top: Math.min(seats >= 4 ? PHONE_TWO_ROWS_CAP : 0.45, cardsBottomPx / h),
       bottom: Math.min(touch ? TOUCH_BAND_CAP : 0.2, linePx / h),
       side,
     };
   }
   if (layout === 'short') {
     const topPx = safe.top + Math.max(SHORT_STRIP_PX * zoom, 76) + AIR_PX;
-    if (touch) {
-      // The cards stand in the side columns, over the controls.
+    if (touch || extras.matchBar) {
+      // The cards stand in the side columns, over the controls, and online
+      // beside the match bar.
       const cardPx = (width <= 900 ? NARROW_CARD_WIDTH_PX : CARD_WIDTH_PX) * zoom;
-      const columnPx = safeSidePx + Math.max(EDGE_PX + cardPx, touch.side) + AIR_PX;
+      const columnPx = safeSidePx + Math.max(EDGE_PX + cardPx, touch?.side ?? 0) + AIR_PX;
       return {
         top: Math.min(0.3, topPx / h),
         bottom: Math.max(0.03, (safe.bottom + EDGE_PX) / h),
@@ -187,6 +265,46 @@ export function hudInsets(
     bottom: Math.min(TOUCH_BAND_CAP, Math.max(0.03, (safe.bottom + touchBottomPx) / h)),
     side,
   };
+}
+
+/**
+ * The HUD bands, plus what only some matches draw (`extras`): the online
+ * match bar widens the bottom band, and the side panels set `panelLeft`.
+ */
+export function hudInsets(
+  hudScale: number,
+  width: number,
+  height: number,
+  device: HudDevice = NO_HUD_DEVICE,
+  extras: HudExtras = {}
+): ScreenInsets {
+  const bands = hudBands(hudScale, width, height, device, extras);
+  const h = Math.max(height, 1);
+  const w = Math.max(width, 1);
+  const { safe } = device;
+  const insets: ScreenInsets = { ...bands };
+  if (extras.matchBar) {
+    const touch = device.touch ? touchBands(device.touch, touchOrientation(width, height)) : null;
+    const barBottomPx = touch && touch.bottom > 0 ? safe.bottom + touch.bottom + AIR_PX : EDGE_PX;
+    const barTopPx = barBottomPx + (touch ? TOUCH_MATCH_BAR_PX : MATCH_BAR_PX);
+    let clearPx = barTopPx + AIR_PX;
+    const layout = hudLayout(width, height);
+    if (layout === 'phone' || (layout === 'short' && extras.sidePanels)) {
+      const zoom = hudZoom(hudScale, width, height);
+      const lineBottomPx = safe.bottom + (touch?.bottom ?? 0) + LINE_OVER_BAR_PX;
+      clearPx = Math.max(clearPx, lineBottomPx + PHONE_LINE_PX * zoom + AIR_PX);
+    }
+    insets.bottom = Math.max(bands.bottom, Math.min(TOUCH_BAND_CAP, clearPx / h));
+  }
+  if (extras.sidePanels && hudLayout(width, height) === 'row') {
+    const zoom = hudZoom(hudScale, width, height);
+    const panelPx = Math.min(
+      PANEL_WIDTH_PX * zoom,
+      (w - safe.left - safe.right) / 2 - PANEL_CLEAR_OF_MIDDLE_PX * zoom
+    );
+    insets.panelLeft = (w - safe.right - EDGE_PX * zoom - panelPx - AIR_PX) / w;
+  }
+  return insets;
 }
 
 /** Screen y (0 top, 1 bottom) of a point `dz` cells toward the camera, `h` up from the aim. */
@@ -249,7 +367,7 @@ export function groupShift(
   return low;
 }
 
-function groupFits(
+export function groupFits(
   scale: number,
   halfWidth: number,
   halfDepth: number,
@@ -305,4 +423,137 @@ export function maxFramingFor(aspect: number, insets: ScreenInsets): number {
     FAR_FRAMING
   );
   return Math.max(MAX_FRAMING, widest);
+}
+
+/** The cells a framed group spans, from its left/top player to its right/bottom one. */
+export type GroupBounds = { minX: number; maxX: number; minY: number; maxY: number };
+
+/** Where the camera aims (x across, z down the map, in cells or world units) and its zoom. */
+export type CameraAim = { x: number; z: number; scale: number };
+
+/** A player's figure: their cell, and FRAME_MARGIN.head up for the "P1" tag. */
+export const FIGURE_HALF_WIDTH = 0.5;
+
+/** Whether every player in `group` stands left of the side panels' column. */
+function clearOfPanels(aim: CameraAim, group: GroupBounds, aspect: number, panelLeft: number) {
+  const right = group.maxX - aim.x + FIGURE_HALF_WIDTH;
+  return [group.minY - FIGURE_HALF_WIDTH, group.maxY + FIGURE_HALF_WIDTH].every((y) => (
+    [0, FRAME_MARGIN.head].every((h) => (
+      screenX(aim.scale, right, y - aim.z, h, aspect) <= panelLeft + 1e-4
+    ))
+  ));
+}
+
+/**
+ * Every player in `group`, with FRAME_MARGIN round them, is clear of the HUD
+ * bands, and their figures are clear of the side panels.
+ */
+export function marginInView(
+  aim: CameraAim,
+  group: GroupBounds,
+  aspect: number,
+  insets: ScreenInsets
+): boolean {
+  const { scale } = aim;
+  const topDz = group.minY - aim.z - FRAME_MARGIN.top;
+  const bottomDz = group.maxY - aim.z + FRAME_MARGIN.bottom;
+  const left = group.minX - aim.x - FRAME_MARGIN.side;
+  const right = group.maxX - aim.x + FRAME_MARGIN.side;
+  const slack = 1e-4;
+  if (insets.panelLeft !== undefined && !clearOfPanels(aim, group, aspect, insets.panelLeft)) {
+    return false;
+  }
+  return screenY(scale, topDz, FRAME_MARGIN.head) >= insets.top - slack
+    && screenY(scale, bottomDz, 0) <= 1 - insets.bottom + slack
+    && screenX(scale, left, bottomDz, 0, aspect) >= insets.side - slack
+    && screenX(scale, left, topDz, FRAME_MARGIN.head, aspect) >= insets.side - slack
+    && screenX(scale, right, bottomDz, 0, aspect) <= 1 - insets.side + slack
+    && screenX(scale, right, topDz, FRAME_MARGIN.head, aspect) <= 1 - insets.side + slack;
+}
+
+/**
+ * The camera eases toward its target, so players running apart at full
+ * speed outrun it by about speed / follow rate: 0.6-1.1 cells, most of
+ * FRAME_MARGIN, and on phones enough to slide a character under the HUD or
+ * the touch controls. This keeps every player in `group` and their margin
+ * on screen every frame, clear of the bands and the side panels
+ * (marginInView). It zooms the eased `pose` out as far as needed, up to
+ * `maxFraming`; only when even that is not enough does it move the aim
+ * toward `target` (which fits at its own zoom), as little as needed. A
+ * group wider than this screen can ever show is centred at `maxFraming`.
+ */
+export function keepInView(
+  pose: CameraAim,
+  target: CameraAim,
+  group: GroupBounds,
+  aspect: number,
+  insets: ScreenInsets,
+  maxFraming: number
+): CameraAim {
+  const fits = (aim: CameraAim) => marginInView(aim, group, aspect, insets);
+  if (fits(pose)) return pose;
+  const widest = Math.max(pose.scale, maxFraming);
+  let low = 0;
+  let high = 1;
+  if (fits({ ...pose, scale: widest })) {
+    low = pose.scale;
+    high = widest;
+    for (let step = 0; step < 20; step += 1) {
+      const mid = (low + high) / 2;
+      if (fits({ ...pose, scale: mid })) high = mid;
+      else low = mid;
+    }
+    return { ...pose, scale: high };
+  }
+  const toward = (t: number): CameraAim => ({
+    x: pose.x + (target.x - pose.x) * t,
+    z: pose.z + (target.z - pose.z) * t,
+    scale: widest,
+  });
+  if (!fits(toward(1))) return toward(1);
+  for (let step = 0; step < 20; step += 1) {
+    const mid = (low + high) / 2;
+    if (fits(toward(mid))) high = mid;
+    else low = mid;
+  }
+  return toward(high);
+}
+
+/** A player as the camera sees them: where they are drawn, and whether they are in play. */
+export type FramedPlayer = { x: number; y: number; alive: boolean };
+
+export function groupBounds(players: readonly FramedPlayer[]): GroupBounds {
+  const bounds = {
+    minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity,
+  };
+  players.forEach((player) => {
+    bounds.minX = Math.min(bounds.minX, player.x);
+    bounds.maxX = Math.max(bounds.maxX, player.x);
+    bounds.minY = Math.min(bounds.minY, player.y);
+    bounds.maxY = Math.max(bounds.maxY, player.y);
+  });
+  return bounds;
+}
+
+/**
+ * Who the camera frames. On a shared screen (`ownSeat` null): every player
+ * still in play, or everyone once nobody is. Online each browser has its own
+ * screen and the engine no longer keeps players together, so it follows its
+ * own seat; while that player is down it watches the others if `fits` says
+ * this screen can hold them, else the one nearest to where it fell.
+ */
+export function framedPlayers<T extends FramedPlayer>(
+  players: readonly T[],
+  ownSeat: number | null,
+  fits: (group: readonly T[]) => boolean
+): readonly T[] {
+  const inPlay = players.filter((player) => player.alive);
+  const own = ownSeat === null ? undefined : players[ownSeat];
+  if (!own) return inPlay.length > 0 ? inPlay : players;
+  if (own.alive || inPlay.length === 0) return [own];
+  if (fits(inPlay)) return inPlay;
+  const distance = (player: T) => Math.hypot(player.x - own.x, player.y - own.y);
+  return [inPlay.reduce((nearest, player) => (
+    distance(player) < distance(nearest) ? player : nearest
+  ))];
 }

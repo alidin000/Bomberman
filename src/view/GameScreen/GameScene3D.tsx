@@ -22,7 +22,7 @@ import {
 import {
   GameMap, isBomb, isObstacle, isPower, Power,
 } from '../../model/gameItem';
-import { isPowerUpActive } from '../../engine/players';
+import { isPowerUpActive, sharesScreen } from '../../engine/players';
 import { getUpcomingPressureCells, isBossIntroRunning } from '../../engine';
 import { BOSS_INTRO_MS, EXPLOSION_MS } from '../../engine/constants';
 import { hazardIsActive } from '../../engine/bosses';
@@ -55,10 +55,15 @@ import {
   BoardOverview, boardOverview, hasRoundOverview, overviewInsets, overviewMs, overviewPush,
 } from './scene/roundOverview';
 import {
+  framedPlayers,
   framingScaleFor,
+  groupBounds,
+  groupFits,
   groupShift,
+  keepInView,
   maxFramingFor,
 } from './scene/cameraFraming';
+import { probeCamera } from './scene/cameraProbe';
 import { getVisibleAbilityWarnings } from './scene/abilityWarnings';
 import {
   FUSE_URGENT_MS,
@@ -137,6 +142,7 @@ import { BombClockState, createBombClock, refreshBombClock } from './scene/bombC
 import { ARENA_FRAME_PX, canvasHudInsets } from './scene/canvasInsets';
 import { PuzzleMarkers } from './scene/PuzzleMarkers';
 import { DojoMarkers } from './scene/DojoMarkers';
+import { ArenaRuleMarkers } from './scene/ArenaRuleMarkers';
 import { useHudDevice } from '../../input/touchMode';
 import { PULSE_HZ, pulseRate } from './scene/flashSafety';
 import {
@@ -2386,6 +2392,10 @@ function CameraRig({
   const { camera, size } = useThree();
   const motion = React.useContext(MotionContext);
   const readState = React.useContext(LiveStateContext);
+  // Online every browser has its own screen (the engine no longer keeps the
+  // players together): the camera follows this browser's seat.
+  const localSeat = React.useContext(LocalSeatContext);
+  const ownSeat = localSeat !== null && !sharesScreen(state.config) ? localSeat : null;
   const lookAtRef = useRef(new THREE.Vector3());
   const lookTargetRef = useRef(new THREE.Vector3());
   const framingRef = useRef<number | null>(null);
@@ -2402,18 +2412,25 @@ function CameraRig({
   const overviewRef = useRef({ countdown: createCountdown(), on: false, cut: false });
   // The HUD bands for this layout, and how far out this screen's shape
   // needs to zoom for the widest spread players can reach. The HUD is laid
-  // out on the viewport; the canvas sits inside the arena frame.
+  // out on the viewport; the canvas sits inside the arena frame. Online
+  // screens add their match bar along the bottom; campaigns and raids put
+  // the boss and mission panels in a right-hand column.
+  const onlineScreen = localSeat !== null;
+  const sidePanels = Boolean(state.campaign || state.boss);
+  // One card per player: on phones three or four reach further down.
+  const seats = state.players.length;
   const frame = useMemo(() => {
     const insets = canvasHudInsets(
       preferences.hudScale,
       size.width,
       size.height,
       ARENA_FRAME_PX,
-      device
+      device,
+      { matchBar: onlineScreen, sidePanels, seats }
     );
     const aspect = size.width > 0 && size.height > 0 ? size.width / size.height : 16 / 9;
     return { insets, aspect, maxFraming: maxFramingFor(aspect, insets) };
-  }, [preferences.hudScale, size.width, size.height, device]);
+  }, [preferences.hudScale, size.width, size.height, device, onlineScreen, sidePanels, seats]);
   const boardWidth = state.map[0]?.length ?? 0;
   const boardHeight = state.map.length;
   // The board sits between the HUD bands, above the overview's plate.
@@ -2430,35 +2447,30 @@ function CameraRig({
     );
     let targetXCell = 0;
     let targetYCell = 0;
-    let count = 0;
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minY = Infinity;
-    let maxY = -Infinity;
+    const { insets, aspect, maxFraming } = frame;
 
     // Frame the drawn (interpolated) players, not their raw 0.1-cell steps.
-    const framed = state.players.map((player) => ({
+    const drawn = state.players.map((player) => ({
+      id: player.id,
       alive: player.alive,
       ...samplePosition(motion, playerMotionId(player.id), player.x, player.y),
     }));
-    framed.forEach((player) => {
-      if (!player.alive) return;
-      minX = Math.min(minX, player.x);
-      maxX = Math.max(maxX, player.x);
-      minY = Math.min(minY, player.y);
-      maxY = Math.max(maxY, player.y);
-      count += 1;
+    const framed = framedPlayers(drawn, ownSeat, (group) => {
+      // A group could stand under the side panels: with them up, watch one.
+      if (insets.panelLeft !== undefined) return false;
+      const spread = groupBounds(group);
+      return groupFits(
+        maxFraming,
+        (spread.maxX - spread.minX) / 2,
+        (spread.maxY - spread.minY) / 2,
+        aspect,
+        insets,
+      );
     });
-
-    if (count === 0) {
-      framed.forEach((player) => {
-        minX = Math.min(minX, player.x);
-        maxX = Math.max(maxX, player.x);
-        minY = Math.min(minY, player.y);
-        maxY = Math.max(maxY, player.y);
-        count += 1;
-      });
-    }
+    const count = framed.length;
+    const {
+      minX, maxX, minY, maxY,
+    } = groupBounds(framed);
 
     if (count > 0) {
       // Centre the players' bounding box, not their mean: with three players
@@ -2473,7 +2485,6 @@ function CameraRig({
     const [targetX, , targetZ] = toWorld(targetXCell, targetYCell);
     const halfWidth = count > 1 ? (maxX - minX) / 2 : 0;
     const halfDepth = count > 1 ? (maxY - minY) / 2 : 0;
-    const { insets, aspect, maxFraming } = frame;
     let framingScale = framingScaleFor(halfWidth, halfDepth, aspect, insets, maxFraming);
     // Aim a little off the box centre when its edge would sit under a HUD band.
     const shiftZ = groupShift(framingScale, halfWidth, halfDepth, insets) * TILE_SIZE;
@@ -2490,6 +2501,8 @@ function CameraRig({
     const introMs = bossIntroMs(live, intro.countdown, motion);
     let followRate: number | null = null;
     let snap = false;
+    // The boss's entrance or the board overview has the camera, not the players.
+    let steered = false;
     if (introMs !== null && live?.boss) {
       const bossAt = samplePosition(motion, BOSS_MOTION_ID, live.boss.x, live.boss.y);
       const cut = preferences.reducedMotion || introCuts(bossAt, targetXCell, targetYCell);
@@ -2506,6 +2519,7 @@ function CameraRig({
       intro.cut = cut;
       snap = cut && (weight === 0 || !intro.onBoss);
       intro.onBoss = weight > 0;
+      steered = weight > 0;
       followRate = INTRO_FOLLOW_RATE;
     } else if (intro.onBoss) {
       // The entrance ended (or was skipped) with the camera on the boss.
@@ -2533,6 +2547,7 @@ function CameraRig({
       snap = snap || (cut && !overviewView.on);
       overviewView.on = true;
       overviewView.cut = cut;
+      steered = true;
       followRate = INTRO_FOLLOW_RATE;
     } else if (overviewView.on) {
       snap = snap || overviewView.cut;
@@ -2568,6 +2583,28 @@ function CameraRig({
       : 1 - Math.exp(-delta * Math.max(followRate ?? 0, cameraFollowRate(framingRef.current)));
     lookAt.lerp(lookTarget, followAlpha);
     framingRef.current = THREE.MathUtils.lerp(framingRef.current, framingScale, followAlpha);
+    // In play the easing must never leave anyone it frames off screen. Not
+    // during the countdown: the opening glide to the spawns stays a glide.
+    const inPlay = !steered && count > 0 && live?.phase === 'playing'
+      && live.roundStartTicksRemaining <= 0;
+    if (inPlay) {
+      // TILE_SIZE is 1: world units are cells, offset by the map's origin.
+      const [left, , top] = toWorld(minX, minY);
+      const [right, , bottom] = toWorld(maxX, maxY);
+      const kept = keepInView(
+        { x: lookAt.x, z: lookAt.z, scale: framingRef.current },
+        { x: aimX, z: aimZ, scale: framingScale },
+        {
+          minX: left, maxX: right, minY: top, maxY: bottom,
+        },
+        aspect,
+        insets,
+        maxFraming,
+      );
+      lookAt.x = kept.x;
+      lookAt.z = kept.z;
+      framingRef.current = kept.scale;
+    }
     const framing = framingRef.current;
     camera.position.set(
       lookAt.x + shakeX,
@@ -2577,6 +2614,17 @@ function CameraRig({
     // Shake the aim with the eye so the whole view jolts; shaking only the eye
     // pivoted around the aim point and left the middle of the screen still.
     camera.lookAt(lookAt.x + shakeX, 0, lookAt.z + shakeZ);
+    if (PERF_PROBE_ENABLED) {
+      probeCamera(
+        camera,
+        insets,
+        framed.map((player) => {
+          const [x, , z] = toWorld(player.x, player.y);
+          return { id: player.id, x, z };
+        }),
+        inPlay && shakeStrength === 0,
+      );
+    }
   });
 
   return null;
@@ -2794,6 +2842,7 @@ const MissionObjectiveMarkersMemo = React.memo(MissionObjectiveMarkers, (previou
 
 const ShaderWarmupMemo = React.memo(ShaderWarmup);
 const DojoMarkersMemo = React.memo(DojoMarkers);
+const ArenaRuleMarkersMemo = React.memo(ArenaRuleMarkers);
 const FloorMemo = React.memo(Floor);
 const BombBlastPreviewsMemo = React.memo(BombBlastPreviews);
 const PressureBlockWarningMemo = React.memo(PressureBlockWarning);
@@ -3022,6 +3071,7 @@ function SceneContentBase({
           reducedMotion={preferences.reducedMotion}
         />
       )}
+      {state.arenaRules && <ArenaRuleMarkersMemo rules={state.arenaRules} />}
       <WaveTelegraphs waves={state.campaign?.waves ?? null} readLive={readLiveState} motion={motion} />
       {villageSquare && state.campaign && (
         <VillageSquare

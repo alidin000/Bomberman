@@ -947,6 +947,31 @@ export const LockBadge = styled.span`
     color: rgba(33, 29, 26, 0.72);
     text-transform: none;
   }
+
+  /* The lines above as one sentence, for the card's description. */
+  & .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+`;
+
+// A shinobi unlocked since the deck last showed them. The selected mark has
+// the other corner.
+export const NewBadge = styled.span`
+  ${textStyles.caption3}
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  z-index: 1;
+  padding: 2px 4px;
+  color: var(--anime-ink);
+  background: var(--anime-mustard);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
 `;
 
 /* ---- Local Arena: one row of slot cards ---------------------------------- */

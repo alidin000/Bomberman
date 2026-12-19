@@ -1,5 +1,16 @@
 import {
-  REPLAY_VERSION, ReplayFrame, exportReplay, importReplay, replayActions,
+  REPLAY_VERSION,
+  ReplayFrame,
+  countReplayTicks,
+  decodeReplayStream,
+  exportReplay,
+  importReplay,
+  isPackedReplay,
+  packReplay,
+  playRecording,
+  recordReplay,
+  replayActions,
+  unpackReplay,
 } from './replay';
 import { GameAction } from '../engine/actions';
 import { gameReducer } from '../engine/reducer';
@@ -111,5 +122,85 @@ describe('replay', () => {
       initialState: null,
       frames: [{ tick: 1, action: { type: 'MOVE', playerId: 'player1' } }],
     }))).toThrow(/Invalid replay/);
+  });
+
+  describe('packed recordings', () => {
+    const config = {
+      numPlayers: 2,
+      totalRounds: 1,
+      selectedMap: 'map1',
+      map: parseMapRows(defaultMap),
+      seed: 77,
+    };
+    // Every action a local match records, in a played order.
+    const actions: GameAction[] = [
+      { type: 'TICK', deltaMs: TICK_MS },
+      { type: 'TICK', deltaMs: TICK_MS },
+      { type: 'TICK', deltaMs: TICK_MS },
+      { type: 'MOVE', playerId: 'player1', direction: 'right' },
+      {
+        type: 'MOVE', playerId: 'player2', direction: 'up', fallbackDirection: 'left'
+      },
+      { type: 'TICK', deltaMs: TICK_MS },
+      { type: 'DROP_BOMB', playerId: 'player2' },
+      { type: 'DETONATE_BOMBS', playerId: 'player1' },
+      { type: 'USE_ULTIMATE', playerId: 'player1' },
+      { type: 'PLACE_OBSTACLE', playerId: 'player2' },
+      { type: 'TICK', deltaMs: 33.5 },
+      { type: 'PAUSE' },
+      { type: 'RESUME' },
+      { type: 'SKIP_BOSS_INTRO' },
+      { type: 'DISMISS_DIALOG' },
+      {
+        type: 'MOVE', playerId: 'player4', direction: 'down', fallbackDirection: 'right'
+      },
+      { type: 'RESTART' },
+      { type: 'TICK', deltaMs: TICK_MS },
+    ];
+    const recording = recordReplay(null, [
+      { tick: 0, action: { type: 'INIT', config } },
+      ...actions.map((action) => ({ tick: 0, action })),
+    ]);
+
+    it('round-trips every recorded action through the packed stream', () => {
+      const packed = packReplay(recording)!;
+      expect(packed.version).toBe(REPLAY_VERSION);
+      expect(packed.stream).toBe('t3m1rm2uLtb2x1u1o2T33.5;prknm4dRzt');
+      expect(decodeReplayStream(packed.stream)).toEqual(actions);
+      expect(countReplayTicks(packed.stream)).toBe(6);
+      // Frames come back labelled with the ticks before them.
+      const { frames } = unpackReplay(packed);
+      expect(frames.map((frame) => frame.action))
+        .toEqual(recording.frames.map((frame) => frame.action));
+      expect(frames.map((frame) => frame.tick))
+        .toEqual([0, 0, 1, 2, 3, 3, 3, 4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5]);
+    });
+
+    it('replays a packed match to the same state as its frames', () => {
+      const played = recordReplay(null, [
+        { tick: 0, action: { type: 'INIT', config } },
+        ...Array.from({ length: 70 }, (_, i) => ({ tick: i, action: { type: 'TICK', deltaMs: TICK_MS } as GameAction })),
+        { tick: 70, action: { type: 'DROP_BOMB', playerId: 'player1' } },
+        ...Array.from({ length: 80 }, (_, i) => ({ tick: 70 + i, action: { type: 'TICK', deltaMs: TICK_MS } as GameAction })),
+      ]);
+      const packed = packReplay(played)!;
+      const stored: unknown = JSON.parse(JSON.stringify(packed));
+      expect(isPackedReplay(stored)).toBe(true);
+      expect(playRecording(unpackReplay(stored as typeof packed))).toEqual(playRecording(played));
+    });
+
+    it('does not pack what it cannot write, and rejects streams it cannot read', () => {
+      expect(packReplay(recordReplay(null, []))).toBeNull();
+      expect(packReplay(recordReplay(null, [
+        { tick: 0, action: { type: 'INIT', config } },
+        { tick: 0, action: { type: 'ACCEPT_REQUEST', playerId: 'player1', requestId: 'r1' } },
+      ]))).toBeNull();
+      ['q', 'm1', 'm1q', 'm0r', 'b', 'T12', 'T;', 't0'].forEach((stream) => {
+        expect(() => decodeReplayStream(stream)).toThrow(/Invalid replay/);
+        expect(isPackedReplay({ version: REPLAY_VERSION, config, stream })).toBe(false);
+      });
+      expect(isPackedReplay({ version: REPLAY_VERSION - 1, config, stream: 't' })).toBe(false);
+      expect(isPackedReplay({ version: REPLAY_VERSION, config: { numPlayers: 2 }, stream: 't' })).toBe(false);
+    });
   });
 });

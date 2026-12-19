@@ -7,12 +7,14 @@ import PersonIcon from '@mui/icons-material/Person';
 import PublicIcon from '@mui/icons-material/Public';
 import ReplayIcon from '@mui/icons-material/Replay';
 import SportsKabaddiIcon from '@mui/icons-material/SportsKabaddi';
+import WhatshotIcon from '@mui/icons-material/Whatshot';
 import {
   Button, ListSubheader, MenuItem, Select, ToggleButton, ToggleButtonGroup,
 } from '@mui/material';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  CHARACTER_DEFINITIONS, CharacterId, STAGE_DEFINITIONS, StageId, getStageDefinition,
+  CHARACTER_DEFINITIONS, CharacterId, STAGE_DEFINITIONS, StageId, getBossDefinition,
+  getStageDefinition,
 } from '../../content';
 import { getOnlineSession } from '../../network/onlineSession';
 import {
@@ -27,6 +29,7 @@ import {
   OnlinePanel, OnlineShell, PlayerList, RoomCode, RoomSkeleton, RoundToggles, SetupGrid,
 } from './OnlineScreen.styles';
 import { CONNECTING_MESSAGE, describeOnlineError } from './onlineCopy';
+import { WakingServerNote } from './WakingServerNote';
 
 function savedName(): string {
   try {
@@ -39,14 +42,39 @@ function savedName(): string {
 type Attempt = 'create' | 'join';
 type CopyState = 'idle' | 'copied' | 'failed';
 
+const ROOM_LABELS: Record<OnlineRoomMode, string> = {
+  coop: 'Co-op Campaign',
+  arena: 'Online Arena',
+  raid: 'Boss Raid',
+};
+
+const CREATE_HEADINGS: Record<OnlineRoomMode, string> = {
+  coop: 'Create a co-op mission',
+  arena: 'Create an arena',
+  raid: 'Create a boss raid',
+};
+
+const START_LABELS: Record<OnlineRoomMode, string> = {
+  coop: 'Start mission',
+  arena: 'Start battle',
+  raid: 'Start raid',
+};
+
+/** A raid names its beast first: two villages share Kurama. */
+function raidTargetName(stageId: StageId): string {
+  const stage = getStageDefinition(stageId);
+  return `${getBossDefinition(stage.bossId).name} · ${stage.name}`;
+}
+
 /** While a socket opens: the room's invite and seat panels as skeletons. */
-function RoomLoading({ message }: { message: string }) {
+function RoomLoading({ message, connecting }: { message: string; connecting: boolean }) {
   const bar = (width: string, height: number) => (
     <div className="skeleton" aria-hidden="true" style={{ width, height }} />
   );
   return (
     <RoomSkeleton role="status">
       <span>{message}</span>
+      <WakingServerNote connecting={connecting} />
       <SetupGrid aria-hidden="true">
         <OnlinePanel>
           {bar('45%', 32)}
@@ -107,6 +135,9 @@ export function OnlineLobbyScreen() {
       // A city is no stage: the room still names a village for its stage.
       const village = STAGE_DEFINITIONS.find((stage) => stage.id === arenaMapId)?.id ?? stageId;
       session.create(name, characterId, roomMode, village, totalRounds, arenaMapId);
+    } else if (roomMode === 'raid') {
+      // One fight: the round count is only there for the arena.
+      session.create(name, characterId, roomMode, stageId, 1);
     } else {
       session.create(name, characterId, roomMode, stageId, totalRounds);
     }
@@ -130,10 +161,10 @@ export function OnlineLobbyScreen() {
     && online.players.every((player) => player.connected && player.ready);
   const openSeats = Math.max(0, online.capacity - online.players.length);
   const roomStage = getStageDefinition(online.stageId);
-  const roomMapName = online.roomMode === 'arena'
-    ? getArenaMap(online.arenaMapId)?.name ?? roomStage.name
-    : roomStage.name;
-  const roomLabel = online.roomMode === 'coop' ? 'Co-op Campaign' : 'Online Arena';
+  let roomMapName = roomStage.name;
+  if (online.roomMode === 'arena') roomMapName = getArenaMap(online.arenaMapId)?.name ?? roomStage.name;
+  if (online.roomMode === 'raid') roomMapName = raidTargetName(online.stageId);
+  const roomLabel = ROOM_LABELS[online.roomMode];
   const inviteUrl = online.roomId ? `${window.location.origin}/online/${online.roomId}` : '';
   const copyInvite = async () => {
     if (!inviteUrl) return;
@@ -164,7 +195,12 @@ export function OnlineLobbyScreen() {
 
   let body: React.ReactNode;
   if (busy) {
-    body = <RoomLoading message={online.status === 'reconnecting' && online.error ? online.error : CONNECTING_MESSAGE} />;
+    body = (
+      <RoomLoading
+        message={online.status === 'reconnecting' && online.error ? online.error : CONNECTING_MESSAGE}
+        connecting={online.status === 'connecting'}
+      />
+    );
   } else if (online.status !== 'lobby') {
     body = (
       <>
@@ -215,11 +251,37 @@ export function OnlineLobbyScreen() {
               <ChoiceHint>Last shinobi standing wins the round.</ChoiceHint>
             </ChoiceCopy>
           </ExperienceChoice>
+          <ExperienceChoice
+            variant={roomMode === 'raid' ? 'contained' : 'outlined'}
+            startIcon={<WhatshotIcon />}
+            aria-pressed={roomMode === 'raid'}
+            onClick={() => setRoomMode('raid')}
+          >
+            <ChoiceCopy>
+              <span>Boss Raid</span>
+              <ChoiceHint>Team up against one tailed beast.</ChoiceHint>
+            </ChoiceCopy>
+          </ExperienceChoice>
         </ExperienceGrid>
         <SetupGrid>
           <OnlinePanel>
-            <h2>{`Create ${roomMode === 'coop' ? 'a co-op mission' : 'an arena'}`}</h2>
-            {roomMode === 'coop' ? (
+            <h2>{CREATE_HEADINGS[roomMode]}</h2>
+            {roomMode === 'raid' && (
+              <Field>
+                Tailed beast
+                <Select
+                  inputProps={{ 'aria-label': 'tailed beast' }}
+                  size="small"
+                  value={stageId}
+                  onChange={(event) => setStageId(event.target.value as StageId)}
+                >
+                  {STAGE_DEFINITIONS.map((stage) => (
+                    <MenuItem key={stage.id} value={stage.id}>{raidTargetName(stage.id)}</MenuItem>
+                  ))}
+                </Select>
+              </Field>
+            )}
+            {roomMode === 'coop' && (
               <Field>
                 Village
                 <Select
@@ -233,7 +295,8 @@ export function OnlineLobbyScreen() {
                   ))}
                 </Select>
               </Field>
-            ) : (
+            )}
+            {roomMode === 'arena' && (
               <Field>
                 Arena
                 <Select
@@ -273,7 +336,11 @@ export function OnlineLobbyScreen() {
                 </ToggleButtonGroup>
               </RoundToggles>
             )}
-            <p>Invite anyone you like. The room holds up to four shinobi.</p>
+            <p>
+              {roomMode === 'raid'
+                ? 'Two to four shinobi start in the beast\'s arena and share one pool of lives. The beast grows tougher for every player.'
+                : 'Invite anyone you like. The room holds up to four shinobi.'}
+            </p>
             <Button variant="contained" startIcon={<PublicIcon />} disabled={!name.trim()} onClick={createRoom}>Create room</Button>
           </OnlinePanel>
           <OnlinePanel>
@@ -340,7 +407,7 @@ export function OnlineLobbyScreen() {
               disabled={!allReady || !online.connected}
               onClick={() => session.startMatch()}
             >
-              {online.roomMode === 'coop' ? 'Start mission' : 'Start battle'}
+              {START_LABELS[online.roomMode]}
             </Button>
           )}
         </OnlinePanel>
@@ -354,7 +421,7 @@ export function OnlineLobbyScreen() {
         <OnlineHeader>
           <div>
             <h1>Online Room</h1>
-            <p>Fight together in a mission or face one another in the arena.</p>
+            <p>Fight together in a mission or a boss raid, or face one another in the arena.</p>
           </div>
           <CompactButton startIcon={<ArrowBackIcon />} color="inherit" onClick={leave}>{MAIN_MENU_LABEL}</CompactButton>
         </OnlineHeader>

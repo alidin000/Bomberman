@@ -280,6 +280,17 @@ describe('city building colours', () => {
       if (shutter) expect(deltaE(shutter, FLAME)).toBeGreaterThanOrEqual(FLAME_DISTANCE);
     });
 
+    const { boats } = style;
+    if (boats) {
+      it(`${city}: paints its boats away from flame orange, their cabins clear of the water`, () => {
+        [boats.hull, boats.cabin, boats.deck].forEach((hex) => {
+          expect(deltaE(hex, FLAME)).toBeGreaterThanOrEqual(FLAME_DISTANCE);
+        });
+        expect(contrast(boats.cabin, tones.water)).toBeGreaterThanOrEqual(3);
+        expect(luminance(style.window)).toBeLessThan(luminance(boats.cabin));
+      });
+    }
+
     if (style.landmark) {
       it(`${city}: builds its landmark in stone that stands off the floor`, () => {
         const today = floorContrast(palette.wall);
@@ -333,7 +344,11 @@ describe('city buildings in the tile layers', () => {
         board.groundA, board.groundB, ...Object.values(mask.floors).flatMap(({ a, b }) => [a, b]),
       ];
       const built = cityBuildingGeometry(mask)!;
-      [built.mass, built.detail, built.outskirts!].forEach((geometry) => {
+      // Budapest's boats too, which draw on their own instances.
+      const layers = [built.mass, built.detail, built.outskirts!, built.boats?.geometry];
+      expect(!!built.boats).toBe(!!CITY_BUILDING_STYLES[city].boats);
+      layers.forEach((geometry) => {
+        if (!geometry) return;
         const hex = brightestColour(geometry);
         floors.forEach((floor) => expect(contrastRatio(hex, floor)).toBeGreaterThanOrEqual(3));
         expect(contrastRatio(hex, board.crate)).toBeGreaterThanOrEqual(2);
