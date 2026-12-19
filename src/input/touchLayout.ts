@@ -42,7 +42,7 @@ const CLUSTER_GAP = 12;
 // rather than under the ultimate. The pad itself works the same at any size.
 const MIN_RING = 80;
 // The compact HUD's top row on a phone (GameHUD CompactRow, GameScreen
-// CompactTopControls): 44 px buttons 8 px in from the safe edges, Pause in
+// TopControls): 44 px buttons 8 px in from the safe edges, Pause in
 // the corner. The row ends 60 px down; the camera keeps fighters below it.
 export const TOP_ROW_PX = 60;
 /** What stands in the top-right corner: a local match's pause button. */

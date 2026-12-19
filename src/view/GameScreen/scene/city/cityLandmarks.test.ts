@@ -6,6 +6,7 @@ import {
   CAMERA_HEIGHT,
   FRAME_MARGIN,
   WIDEST_SPREAD,
+  cardsInTopRow,
   framingScaleFor,
   groupShift,
   hudInsets,
@@ -88,29 +89,31 @@ function spawnViewPoint(
 
 /**
  * The HUD's match bar at 1366x768 (GameHUD.styles MissionStrip: 300 px wide,
- * centred, over the top edge) and the line under the top controls where the
- * seat cards start: whatever stands in the bar's column above it is hidden.
+ * centred, over the top edge) and the foot of the top row it shares with
+ * two seats' cards: whatever stands in the bar's column above it is hidden.
  */
-const MATCH_BAR = { left: VIEW.width / 2 - 150, right: VIEW.width / 2 + 150, bottom: 84 };
+const MATCH_BAR = { left: VIEW.width / 2 - 150, right: VIEW.width / 2 + 150, bottom: 92 };
 
 type Rect = { left: number; right: number; top: number; bottom: number };
 
 /**
  * The HUD's panels over the arena at round start, in viewport px, as
  * GameHUD.styles and GameScreen.styles lay them out at 100% HUD size: the
- * match bar (MissionStrip), the top controls (TopControls, not zoomed), the
- * player cards (as wide as the screen, as four cards nearly are) and the
- * bottom band hudInsets keeps clear (the touch controls on a phone).
+ * match bar (MissionStrip), Pause (TopControls, 44 px, not zoomed), the
+ * player cards (in their own row as wide as the screen, as four cards
+ * nearly are; where they fit, two or three stand in the top row, 248 px
+ * each, two on the left edge and one 60 px from the right, as measured in
+ * Chromium) and the bottom band hudInsets keeps clear (the touch controls
+ * on a phone).
  */
 function hudPanels(screen: Screen): Rect[] {
   const { width: w, height: h, device } = screen;
   const zoom = hudZoom(100, w, h);
-  // 16 px from the corner, at most 258 px wide plus padding and border; 62 px
-  // tall, 70 with touch-sized buttons.
   const controls = {
-    left: w - 16 - 278, right: w - 16, top: 16, bottom: 16 + (device.touch ? 70 : 62),
+    left: w - 8 - 44, right: w - 8, top: 8, bottom: 8 + 44,
   };
-  const cardsTop = Math.max(78 * zoom, 84);
+  const topRow = cardsInTopRow(100, w, h, Boolean(device.touch));
+  const cardsTop = topRow ? 12 * zoom : Math.max(78 * zoom, 84);
   const bottomBand = {
     left: 0, right: w, top: h * (1 - hudInsets(100, w, h, device).bottom), bottom: h,
   };
@@ -125,14 +128,19 @@ function hudPanels(screen: Screen): Rect[] {
     return [controls, bottomBand, clock, cards];
   }
   // 300 px wide and 62 tall (as measured in Chromium), centred, but sliding
-  // left before it would reach the controls.
-  const barLeft = zoom * Math.max(12, Math.min(w / zoom / 2 - 150, w / zoom - 300 - 290 / zoom));
+  // left before it would reach Pause.
+  const barLeft = zoom * Math.max(12, Math.min(w / zoom / 2 - 150, w / zoom - 300 - 112 / zoom));
   const bar = {
     left: barLeft, right: barLeft + 300 * zoom, top: 12 * zoom, bottom: 74 * zoom,
   };
   const cards = {
     left: 0, right: w, top: cardsTop, bottom: cardsTop + 80 * zoom,
   };
+  if (topRow) {
+    const leftCards = { ...cards, left: 12 * zoom, right: (12 + 2 * 248 + 8) * zoom };
+    const rightCard = { ...cards, left: w - 60 - 248 * zoom, right: w - 60 };
+    return [controls, bottomBand, bar, leftCards, rightCard];
+  }
   return [controls, bottomBand, bar, cards];
 }
 

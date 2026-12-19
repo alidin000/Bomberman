@@ -8,6 +8,7 @@ import {
   MAX_FRAMING,
   MIN_FRAMING,
   ScreenInsets,
+  cardsInTopRow,
   framingScaleFor,
   groupShift,
   hudInsets,
@@ -107,8 +108,9 @@ describe('shared-screen camera framing', () => {
   });
 
   it('zooms in as far as the HUD-safe area allows, not further', () => {
-    // At 125% HUD the widest spread (12 x 8 cells) is bound by the cards.
-    const insets = hudInsets(125, 1366, 768);
+    // At 125% HUD three cards no longer fit beside the strip, and their
+    // second row binds the widest spread (12 x 8 cells).
+    const insets = hudInsets(125, 1366, 768, NO_HUD_DEVICE, { seats: 3 });
     const scale = framingScaleFor(6, 4, LAPTOP, insets);
     expect(scale).toBeGreaterThan(MIN_FRAMING);
     // A slightly closer camera no longer fits the same players.
@@ -132,14 +134,17 @@ describe('shared-screen camera framing', () => {
     // with win pips and the viewport zoom. Against main 54df3d4 the cards
     // grew from 69 to 80 px and scale with the screen, so 1366x768 frames
     // the 18x12 spread 2.5% further out (1.2917) and 1920x1080 6.4% (1.2189).
+    // With Pause alone in the corner and two seats' cards beside the strip,
+    // the top band drops from 176 to 106 px at 1366x768, which frames the
+    // spread 15% closer there (it was 1.3242) and 13% at 1920x1080 (1.2969).
     const pinned: [number, number, number, number, number, number, number][] = [
-      [1366, 768, 100, 9, 6, 1.3242, -1.0746],
-      [1366, 768, 125, 6, 4, 1.0906, -1.5621],
-      [1366, 768, 125, 9, 6, 1.4417, -1.8357],
-      [1920, 1080, 100, 9, 6, 1.2969, -0.8978],
-      [2560, 1080, 100, 9, 6, 1.2971, -0.8994],
-      [1280, 800, 80, 9, 6, 1.2535, -0.6167],
-      [1366, 768, 100, 30, 30, 1.8, -22.2005],
+      [1366, 768, 100, 9, 6, 1.1273, 0.2004],
+      [1366, 768, 125, 6, 4, 1, 0],
+      [1366, 768, 125, 9, 6, 1.1751, -0.1091],
+      [1920, 1080, 100, 9, 6, 1.1278, 0.1969],
+      [2560, 1080, 100, 9, 6, 1.1069, 0.3324],
+      [1280, 800, 80, 9, 6, 1.231, 0],
+      [1366, 768, 100, 30, 30, 1.8, -17.7025],
     ];
     pinned.forEach(([width, height, hud, halfWidth, halfDepth, scale, shift]) => {
       const insets = hudInsets(hud, width, height);
@@ -158,26 +163,26 @@ describe('shared-screen camera framing', () => {
   });
 
   it('gives a larger HUD more room and caps the zoom-out', () => {
-    const normal = framingScaleFor(6, 4, LAPTOP, LAPTOP_INSETS);
-    expect(framingScaleFor(6, 4, LAPTOP, hudInsets(125, 1366, 768))).toBeGreaterThan(normal);
+    const normal = framingScaleFor(9, 6, LAPTOP, LAPTOP_INSETS);
+    expect(framingScaleFor(9, 6, LAPTOP, hudInsets(125, 1366, 768))).toBeGreaterThan(normal);
     expect(framingScaleFor(30, 30, LAPTOP, LAPTOP_INSETS)).toBe(MAX_FRAMING);
   });
 });
 
-// HUD rectangles measured in Chromium (k2work/hud.cjs) at 100% HUD with
-// three players, best of 5 and two CPU slots (left, top, right, bottom in
-// CSS px): the match bar, the top controls, the union of the P1-P3 cards,
-// and on phones the one-line bottom strip (campaign objective or the
-// sudden-death banner). Two-player cards sit inside the same union.
+// HUD rectangles measured in Chromium at 100% HUD with three players, best
+// of 5 and two CPU slots (left, top, right, bottom in CSS px): the match
+// strip, Pause, the union of the P1-P3 cards (beside the strip in the top
+// row where they fit: cardsInTopRow), and on phones the one-line bottom
+// strip (campaign objective or the sudden-death banner).
 type Rect = [number, number, number, number];
 type Cell = { x: number; y: number };
 const MEASURED_HUD: Record<string, Rect[]> = {
-  '390x844': [[12, 12, 76, 66], [114, 18, 372, 76], [12, 84, 378, 183], [12, 789, 378, 832]],
-  '360x780': [[12, 12, 76, 66], [84, 18, 342, 76], [12, 84, 348, 183], [12, 725, 348, 768]],
-  '844x390': [[194, 12, 554, 69], [568, 18, 826, 76], [12, 298, 832, 378]],
-  '768x1024': [[118, 12, 478, 69], [492, 18, 750, 76], [12, 84, 756, 164]],
-  '1366x768': [[503, 12, 863, 69], [1090, 18, 1348, 76], [12, 84, 1354, 164]],
-  '1920x1080': [[707, 17, 1213, 95], [1644, 18, 1902, 76], [17, 110, 1903, 220]],
+  '390x844': [[12, 12, 74, 74], [338, 8, 382, 52], [12, 84, 378, 202], [12, 789, 378, 832]],
+  '360x780': [[12, 12, 74, 74], [308, 8, 352, 52], [12, 84, 348, 202], [12, 725, 348, 768]],
+  '844x390': [[272, 12, 572, 74], [792, 8, 836, 52], [12, 298, 832, 378]],
+  '768x1024': [[234, 12, 534, 74], [716, 8, 760, 52], [12, 84, 756, 164]],
+  '1366x768': [[533, 12, 833, 74], [1314, 8, 1358, 52], [12, 12, 1306, 92]],
+  '1920x1080': [[749, 17, 1171, 102], [1868, 8, 1912, 52], [17, 17, 1860, 127]],
 };
 
 const SPREADS: [string, Cell[]][] = [
@@ -231,7 +236,7 @@ describe('camera framing on compact layouts', () => {
   ));
   it.each(cases)('at %s keeps %s on screen and clear of the measured HUD', (name, _label, players) => {
     const view = name.split('x').map(Number) as [number, number];
-    const { camera } = frame(players, view);
+    const { camera } = frame(players, view, 100, NO_HUD_DEVICE, { seats: 3 });
     players.forEach((cell) => {
       const box = spriteBox(camera, view, cell);
       expect(box[0]).toBeGreaterThanOrEqual(0);
@@ -243,25 +248,68 @@ describe('camera framing on compact layouts', () => {
   });
 
   it('puts every inset band over the HUD it stands for at 80-125% HUD', () => {
-    // [view, HUD %, band bottom (strip, controls or top cards), bottom band's
-    // top (short: cards; phone: the one-line strip) or null]. Worst case of
-    // two and three players, measured in Chromium (k2work/meas).
-    const measured: [[number, number], number, number, number | null][] = [
-      [[390, 844], 80, 162, 801], [[390, 844], 100, 183, 789], [[390, 844], 125, 266, 777],
-      [[360, 780], 80, 162, 737], [[360, 780], 100, 183, 725], [[360, 780], 125, 266, 713],
-      [[844, 390], 80, 76, 317], [[844, 390], 100, 76, 298], [[844, 390], 125, 86, 276],
-      [[768, 1024], 80, 148, null], [[768, 1024], 100, 164, null], [[768, 1024], 125, 197, null],
-      [[1366, 768], 80, 148, null], [[1366, 768], 100, 164, null], [[1366, 768], 125, 197, null],
-      [[1920, 1080], 80, 177, null], [[1920, 1080], 100, 220, null], [[1920, 1080], 125, 276, null],
+    // [view, HUD %, seats, the top HUD's foot (strip, Pause and the cards,
+    // in the top row or under it), bottom band's top (short: cards; phone:
+    // the one-line strip) or null], measured in Chromium with two and three
+    // players. Three cards leave the top row sooner than two.
+    const measured: [[number, number], number, number, number, number | null][] = [
+      [[390, 844], 80, 2, 159, 801], [[390, 844], 80, 3, 177, 801],
+      [[390, 844], 100, 2, 180, 789], [[390, 844], 100, 3, 202, 789],
+      [[390, 844], 125, 2, 242, 777], [[390, 844], 125, 3, 286, 777],
+      [[360, 780], 80, 2, 159, 737], [[360, 780], 80, 3, 177, 737],
+      [[360, 780], 100, 2, 180, 725], [[360, 780], 100, 3, 202, 725],
+      [[360, 780], 125, 2, 259, 713], [[360, 780], 125, 3, 286, 713],
+      [[844, 390], 80, 2, 58, 317], [[844, 390], 80, 3, 58, 317],
+      [[844, 390], 100, 2, 74, 298], [[844, 390], 100, 3, 74, 298],
+      [[844, 390], 125, 2, 92, 277], [[844, 390], 125, 3, 92, 277],
+      [[768, 1024], 80, 2, 73, null], [[768, 1024], 80, 3, 147, null],
+      [[768, 1024], 100, 2, 164, null], [[768, 1024], 100, 3, 164, null],
+      [[768, 1024], 125, 2, 196, null], [[768, 1024], 125, 3, 196, null],
+      [[1024, 768], 80, 2, 73, null], [[1024, 768], 80, 3, 147, null],
+      [[1024, 768], 100, 2, 92, null], [[1024, 768], 100, 3, 164, null],
+      [[1024, 768], 125, 2, 196, null], [[1024, 768], 125, 3, 196, null],
+      [[1280, 800], 80, 2, 73, null], [[1280, 800], 80, 3, 73, null],
+      [[1280, 800], 100, 2, 92, null], [[1280, 800], 100, 3, 164, null],
+      [[1280, 800], 125, 2, 114, null], [[1280, 800], 125, 3, 196, null],
+      [[1366, 768], 80, 2, 73, null], [[1366, 768], 80, 3, 73, null],
+      [[1366, 768], 100, 2, 92, null], [[1366, 768], 100, 3, 92, null],
+      [[1366, 768], 125, 2, 114, null], [[1366, 768], 125, 3, 196, null],
+      [[1920, 1080], 80, 2, 103, null], [[1920, 1080], 80, 3, 103, null],
+      [[1920, 1080], 100, 2, 127, null], [[1920, 1080], 100, 3, 127, null],
+      [[1920, 1080], 125, 2, 159, null], [[1920, 1080], 125, 3, 275, null],
+      [[2560, 1080], 80, 2, 103, null], [[2560, 1080], 100, 3, 127, null],
+      [[2560, 1080], 125, 2, 159, null], [[2560, 1080], 125, 3, 159, null],
     ];
-    measured.forEach(([[width, height], hud, topBandPx, cardsTopPx]) => {
-      const insets = hudInsets(hud, width, height);
+    measured.forEach(([[width, height], hud, seats, topBandPx, cardsTopPx]) => {
+      const insets = hudInsets(hud, width, height, NO_HUD_DEVICE, { seats });
       expect(insets.top * height).toBeGreaterThanOrEqual(topBandPx);
       if (cardsTopPx !== null) expect((1 - insets.bottom) * height).toBeLessThanOrEqual(cardsTopPx);
     });
     // GameHUD.styles breakpoints: max-width 640px; max-height 560px with min-width 641px.
     expect([hudLayout(640, 900), hudLayout(641, 560), hudLayout(641, 561), hudLayout(1366, 768)])
       .toEqual(['phone', 'short', 'row', 'row']);
+  });
+
+  it('stands the cards in the top row where Chromium drew them there', () => {
+    // [view, HUD %, seats in the top row beside the strip (the rest stood
+    // under it)], from the same runs: the camera's bands follow the HUD.
+    const drawn: [[number, number], number, number[]][] = [
+      [[768, 1024], 80, [2]], [[768, 1024], 100, []], [[768, 1024], 125, []],
+      [[1024, 768], 80, [2]], [[1024, 768], 100, [2]], [[1024, 768], 125, []],
+      [[1280, 800], 80, [2, 3]], [[1280, 800], 100, [2]], [[1280, 800], 125, [2]],
+      [[1366, 768], 80, [2, 3]], [[1366, 768], 100, [2, 3]], [[1366, 768], 125, [2]],
+      [[1920, 1080], 80, [2, 3]], [[1920, 1080], 100, [2, 3]], [[1920, 1080], 125, [2]],
+      [[2560, 1080], 80, [2, 3]], [[2560, 1080], 100, [2, 3]], [[2560, 1080], 125, [2, 3]],
+    ];
+    drawn.forEach(([[width, height], hud, topRow]) => [2, 3].forEach((seats) => {
+      // Labelled, so a failure names its screen.
+      const label = `${width}x${height} ${hud}% ${seats} seats`;
+      expect([label, cardsInTopRow(hud, width, height, false, { seats })])
+        .toEqual([label, topRow.includes(seats)]);
+    }));
+    // Phones and short screens keep their own layouts.
+    expect(cardsInTopRow(100, 390, 844, false)).toBe(false);
+    expect(cardsInTopRow(100, 844, 390, false)).toBe(false);
   });
 
   it('zooms a portrait phone out only as far as the players need', () => {
@@ -315,8 +363,9 @@ describe('camera framing on compact layouts', () => {
 // emulation at 100% HUD. Phones (GameHUD's compact HUD) draw the match
 // status, the pause button, the union of the chips (three players, P2/P3
 // CPU, best of 5, and a campaign's one chip) and in portrait the campaign's
-// mission line on top of the controls; tablets the match strip, the top
-// controls and the cards. Then the bomb, ultimate and pad ring as drawn at
+// mission line on top of the controls; tablets the match strip, Pause and
+// the cards (a campaign's one card stands in the top row on a 1024 px
+// tablet held sideways). Then the bomb, ultimate and pad ring as drawn at
 // the medium size. A phone on its side keeps everything in one row along
 // the top edge; its campaign line is checked with the campaign below.
 const MEASURED_TOUCH_HUD: Record<string, Rect[]> = {
@@ -337,11 +386,11 @@ const MEASURED_TOUCH_HUD: Record<string, Rect[]> = {
     [812, 314, 908, 410], [728, 326, 800, 398], [24, 278, 156, 410],
   ],
   '768x1024': [
-    [118, 12, 478, 69], [534, 18, 750, 78], [12, 84, 756, 164],
+    [234, 12, 534, 74], [716, 8, 760, 52], [12, 84, 756, 164],
     [656, 912, 752, 1008], [572, 924, 644, 996], [24, 868, 156, 1000],
   ],
   '1024x768': [
-    [332, 12, 692, 69], [790, 18, 1006, 78], [12, 84, 1012, 164],
+    [362, 12, 662, 74], [972, 8, 1016, 52], [12, 12, 260, 92], [12, 84, 1012, 164],
     [904, 652, 1000, 748], [820, 664, 892, 736], [24, 616, 156, 748],
   ],
 };
@@ -486,14 +535,14 @@ const TOUCH_MEDIUM: HudDevice = { touch: 'medium', safe: NO_SAFE_AREA };
 const MEASURED_ONLINE_HUD: Record<string, OnlineHud> = {
   '1366x768': {
     device: NO_HUD_DEVICE,
-    bar: [528, 698, 838, 756],
-    hud: [[503, 12, 863, 74], [12, 84, 260, 164], [403, 84, 651, 164], [794, 84, 1042, 164]],
+    bar: [524, 698, 842, 756],
+    hud: [[533, 12, 833, 74], [12, 84, 260, 164], [403, 84, 651, 164], [794, 84, 1042, 164]],
     panels: [[1054, 84, 1354, 176], [1054, 184, 1354, 264]],
   },
   '1920x1080': {
     device: NO_HUD_DEVICE,
-    bar: [805, 1010, 1115, 1068],
-    hud: [[707, 17, 1213, 102], [17, 110, 365, 220], [566, 110, 915, 220], [1116, 110, 1465, 220]],
+    bar: [801, 1010, 1119, 1068],
+    hud: [[749, 17, 1171, 102], [17, 110, 365, 220], [566, 110, 915, 220], [1116, 110, 1465, 220]],
     panels: [[1481, 84, 1903, 212], [1481, 223, 1903, 362]],
   },
 };
@@ -634,18 +683,30 @@ describe('camera framing in online rooms', () => {
 
 // Every player card with two to four seats, measured in Chromium at 100% HUD
 // (left, top, right, bottom in CSS px), the tallest of an online arena, a
-// raid and local versus. Short screens online stand the cards in the side
-// columns (MEASURED_ONLINE_KEYS_HUD). Phones played with keys put four
-// cards in two rows of two (P1 P3 over P4 P2). Phones played by touch draw
-// one chip per player instead (GameHUD's compact HUD), in one row: under
-// the clock upright, along the top edge on its side.
-const MEASURED_CARDS: Record<string, { device: HudDevice; cards: Record<number, Rect[]> }> = {
+// raid and local versus. On desktops two or three cards stand in the top
+// row beside the strip where they fit (`topRow`, cardsInTopRow), and in the
+// row under it otherwise (a raid's panels, four seats). Short screens online
+// stand the cards in the side columns (MEASURED_ONLINE_KEYS_HUD). Phones
+// played with keys put four cards in two rows of two (P1 P3 over P4 P2).
+// Phones played by touch draw one chip per player instead (GameHUD's
+// compact HUD), in one row: under the clock upright, along the top edge on
+// its side.
+type MeasuredCards = {
+  device: HudDevice;
+  cards: Record<number, Rect[]>;
+  topRow?: Record<number, Rect[]>;
+};
+const MEASURED_CARDS: Record<string, MeasuredCards> = {
   '1366x768': {
     device: NO_HUD_DEVICE,
     cards: {
       2: [[12, 84, 260, 164], [1106, 84, 1354, 164]],
       3: [[12, 84, 260, 164], [559, 84, 807, 164], [1106, 84, 1354, 164]],
       4: [[12, 84, 260, 164], [377, 84, 625, 164], [741, 84, 989, 164], [1106, 84, 1354, 164]],
+    },
+    topRow: {
+      2: [[12, 12, 260, 92], [1058, 12, 1306, 92]],
+      3: [[12, 12, 260, 92], [268, 12, 516, 92], [1058, 12, 1306, 92]],
     },
   },
   '1920x1080': {
@@ -657,6 +718,10 @@ const MEASURED_CARDS: Record<string, { device: HudDevice; cards: Record<number, 
         [17, 110, 365, 220], [529, 110, 878, 220], [1042, 110, 1391, 220],
         [1555, 110, 1903, 220],
       ],
+    },
+    topRow: {
+      2: [[17, 17, 365, 127], [1511, 17, 1860, 127]],
+      3: [[17, 17, 365, 127], [377, 17, 725, 127], [1511, 17, 1860, 127]],
     },
   },
   '412x915': {
@@ -722,27 +787,34 @@ describe('camera framing with one to four player cards', () => {
 
   it.each(seatCases)('at %s with %d seats puts every card in a band', (name, seats) => {
     const view = viewOf(name);
-    const { device, cards } = MEASURED_CARDS[name];
+    const { device, cards, topRow } = MEASURED_CARDS[name];
     modes.forEach(([, extras]) => {
-      const insets = hudInsets(100, view[0], view[1], device, { ...extras, seats });
-      cards[seats].forEach((rect) => expect(inBand(rect, view, insets)).toBe(true));
+      const all = { ...extras, seats };
+      const insets = hudInsets(100, view[0], view[1], device, all);
+      const inTopRow = cardsInTopRow(100, view[0], view[1], Boolean(device.touch), all);
+      const drawn = inTopRow && topRow ? topRow[seats] : cards[seats];
+      drawn.forEach((rect) => expect(inBand(rect, view, insets)).toBe(true));
     });
   });
 
-  it.each(views)('at %s keeps the one-row bands for one and two seats', (name) => {
+  it.each(views)('at %s never shrinks the top band as seats join', (name) => {
     const view = viewOf(name);
     const { device } = MEASURED_CARDS[name];
     modes.forEach(([, extras]) => {
-      const before = hudInsets(100, view[0], view[1], device, extras);
-      [1, 2].forEach((seats) => {
-        expect(hudInsets(100, view[0], view[1], device, { ...extras, seats })).toEqual(before);
+      const two = hudInsets(100, view[0], view[1], device, extras);
+      expect(hudInsets(100, view[0], view[1], device, { ...extras, seats: 2 })).toEqual(two);
+      // Three and four may need a second row of cards. One seat (a Training
+      // Dojo room, the daily, a campaign) sizes the band for its goal band
+      // or lone card, deeper or shallower, as the cards test checks.
+      [1, 3, 4].forEach((seats) => {
+        const insets = hudInsets(100, view[0], view[1], device, { ...extras, seats });
+        if (seats > 2) expect(insets.top).toBeGreaterThanOrEqual(two.top);
+        expect([insets.bottom, insets.side]).toEqual([two.bottom, two.side]);
       });
-      // Off phones three and four cards still stand in one row, or in the
-      // side columns, and phones played by touch draw one row of chips, so
-      // nothing changes there either.
-      if (hudLayout(view[0], view[1]) !== 'phone' || device.touch) {
-        [3, 4].forEach((seats) => {
-          expect(hudInsets(100, view[0], view[1], device, { ...extras, seats })).toEqual(before);
+      // Phones played by touch draw one row of chips for any count.
+      if (device.touch) {
+        [1, 3, 4].forEach((seats) => {
+          expect(hudInsets(100, view[0], view[1], device, { ...extras, seats })).toEqual(two);
         });
       }
     });

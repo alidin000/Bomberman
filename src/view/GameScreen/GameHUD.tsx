@@ -77,10 +77,10 @@ import { CharacterId } from '../../content/types';
 import { arenaModifierNames } from '../../content/arenaModifiers';
 import { playerSlotColor, playerSlotLabel, playerSlotTextColor } from './playerSlots';
 import {
-  CompactHud, HudLayout, compactHud, hudLayout, hudZoom,
+  CompactHud, HudLayout, cardsInTopRow, compactHud, hudLayout, hudZoom,
 } from './scene/cameraFraming';
 import { useViewportSize } from './useViewportSize';
-import { useTouchMode } from '../../input/touchMode';
+import { useSafeArea, useTouchMode } from '../../input/touchMode';
 import {
   cpuLevelLabel,
   deathNote,
@@ -1014,7 +1014,9 @@ export function GameHUD({ state, scale }: GameHUDRootProps) {
   const viewport = useViewportSize();
   const layout = hudLayout(viewport.width, viewport.height);
   const zoom = hudZoom(scale, viewport.width, viewport.height);
-  const compactTouch = compactHud(viewport.width, viewport.height, useTouchMode());
+  const touch = useTouchMode();
+  const safe = useSafeArea();
+  const compactTouch = compactHud(viewport.width, viewport.height, touch);
   const storyProgress = useStoryProgress(state);
   // Full panels where there is room; one line on phones and short screens.
   const compact = layout !== 'row';
@@ -1036,7 +1038,14 @@ export function GameHUD({ state, scale }: GameHUDRootProps) {
       {state.config.mode !== 'training' && state.config.mode !== 'daily' && (
         <MissionSummary model={toMissionModel(state, layout)} />
       )}
-      <PlayerCards besidePanels={Boolean(bossModel || campaignModel)}>
+      <PlayerCards
+        besidePanels={Boolean(bossModel || campaignModel)}
+        // The camera asks the same question (hudInsets), so it frames the
+        // players under whichever row the cards stand in.
+        topRow={cardsInTopRow(scale, viewport.width, viewport.height, touch, {
+          seats: state.players.length, sidePanels: Boolean(state.campaign || state.boss),
+        }, safe)}
+      >
         {state.players.map((player, index) => (
           <PlayerCard
             key={player.id}

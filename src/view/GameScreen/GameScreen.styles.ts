@@ -117,8 +117,10 @@ export const LoadingControls = styled.div({
   height: 44,
 });
 
-// Where the HUD puts them: under the top controls (scene/cameraFraming's
-// 84 px clearance), 80 px tall (100 px on phones).
+// Where the HUD puts two of them: in the top row beside the strip on a
+// wide screen (scene/cameraFraming cardsInTopRow), P2's clear of Pause;
+// otherwise under it (the 84 px clearance), 80 px tall (100 px on phones).
+const TOP_ROW_CARDS = '@media (min-width: 920px) and (min-height: 561px)';
 export const LoadingCard = styled('div', {
   shouldForwardProp: (prop) => prop !== 'side',
 // design-system: allow 84 px is the controls' clearance in scene/cameraFraming
@@ -128,12 +130,20 @@ export const LoadingCard = styled('div', {
   width: 'min(248px, 50% - 16px)',
   height: 80,
   [PHONE]: { height: 100 },
+  [TOP_ROW_CARDS]: {
+    top: space[100],
+    [side]: side === 'right' ? space[700] : space[100],
+  },
 }));
 
 // Under the cards, with a 12 px gap.
 export const LoadingArena = styled.div({
   // design-system: allow stacks below the controls and the 100 px plate
   top: `calc(84px + 100px + ${space[100]}px)`,
+  [TOP_ROW_CARDS]: {
+    // design-system: allow stacks below the top row's 80 px cards
+    top: `calc(${space[100]}px + 80px + ${space[100]}px)`,
+  },
   bottom: space[700],
   left: '50%',
   aspectRatio: '1 / 1',

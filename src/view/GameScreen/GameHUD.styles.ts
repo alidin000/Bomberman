@@ -82,11 +82,14 @@ const BAR_MOTION = { transition: transition(['transform']) };
 // of the height at every aspect ratio (and 27%-73% of the width at 4:3). So
 // every panel lives in the top band (above 34%) or, on short screens, the
 // bottom band (below 65%), never at mid-height. Positions are in HUD units:
-// HudRoot is zoomed, so `%` is the zoomed viewport and the unzoomed top
-// controls (about 276 x 76 px at the top right) are cleared with
+// HudRoot is zoomed, so `%` is the zoomed viewport and the unzoomed pause
+// button (44 px, 8 px from the top-right corner, and with touch controls up
+// the chase camera's Behind slot left of it) is cleared with
 // `px / var(--hud-zoom)`. The clearances are scene/cameraFraming's own
-// (belowControls, ROW_CARD_PX), so the two stay in step.
-const CONTROLS_CLEARANCE = '290px / var(--hud-zoom, 1)';
+// (cardsInTopRow, belowControls, ROW_CARD_PX), so the two stay in step.
+const CORNER_CLEARANCE = 'calc(60px / var(--hud-zoom, 1))';
+const TOUCH_CORNER_CLEARANCE = 'calc(112px / var(--hud-zoom, 1))';
+const CONTROLS_CLEARANCE = '112px / var(--hud-zoom, 1)';
 const BELOW_CONTROLS = 'max(78px, 84px / var(--hud-zoom, 1))';
 const PHONE = '@media (max-width: 640px)';
 const SHORT = '@media (max-height: 560px) and (min-width: 641px)';
@@ -133,7 +136,7 @@ export const HudRoot = styled(Box, {
 export const MissionStrip = styled(Box)({
   position: 'absolute',
   top: space[100],
-  // Centred, but slides left before it would reach the top controls.
+  // Centred, but slides left before it would reach Pause.
   // design-system: allow centres the 300 px line clear of the HUD corners
   left: `max(12px, min(50% - 150px, 100% - 300px - ${CONTROLS_CLEARANCE}))`,
   zIndex: 3,
@@ -460,13 +463,28 @@ const SIDE_COLUMNS = {
 // design-system: allow the panels' column width, as HudRight sets it
 const LEFT_OF_PANELS = 'calc(24px + min(300px, 50% - 80px))';
 
+// The top row (scene/cameraFraming cardsInTopRow): beside the strip, P1 and
+// P3 from the left edge, P2 and P4 up to Pause. The first right-hand card
+// (P4 if there is one, else P2) takes the free middle as its left margin.
+const TOP_ROW = {
+  justifyContent: 'flex-start',
+  '& > :nth-of-type(2), & > :nth-of-type(4)': { marginLeft: 'auto' },
+  '&:has(> :nth-of-type(4)) > :nth-of-type(2)': { marginLeft: 0 },
+};
+
+function cardsRight(besidePanels: boolean, topRow: boolean, touch = false) {
+  if (!topRow) return besidePanels ? LEFT_OF_PANELS : space[100];
+  const corner = touch ? TOUCH_CORNER_CLEARANCE : CORNER_CLEARANCE;
+  return besidePanels ? `max(${LEFT_OF_PANELS}, ${corner})` : corner;
+}
+
 export const PlayerCards = styled(Box, {
-  shouldForwardProp: (prop) => prop !== 'besidePanels',
-})<{ besidePanels: boolean }>(({ besidePanels }) => ({
+  shouldForwardProp: (prop) => prop !== 'besidePanels' && prop !== 'topRow',
+})<{ besidePanels: boolean; topRow: boolean }>(({ besidePanels, topRow }) => ({
   position: 'absolute',
-  top: BELOW_CONTROLS,
+  top: topRow ? space[100] : BELOW_CONTROLS,
   left: space[100],
-  right: besidePanels ? LEFT_OF_PANELS : space[100],
+  right: cardsRight(besidePanels, topRow),
   zIndex: 2,
   display: 'flex',
   flexWrap: 'nowrap',
@@ -477,6 +495,9 @@ export const PlayerCards = styled(Box, {
   '& > *': {
     pointerEvents: 'auto',
   },
+  ...(topRow ? TOP_ROW : {}),
+  // Touch controls up: the Behind button's slot left of Pause stays clear.
+  ...(topRow ? { [TOUCH]: { right: cardsRight(besidePanels, topRow, true) } } : {}),
   // Phones: one row of mini cards under the top controls, never stacked
   // full-width panels over the arena.
   [PHONE]: {

@@ -14,7 +14,7 @@ import {
   SHARED_SCREEN_MAX_DELTA_Y,
 } from '../../../engine/players';
 import {
-  HudDevice, NO_HUD_DEVICE, touchBands, touchOrientation,
+  HudDevice, NO_HUD_DEVICE, NO_SAFE_AREA, SafeArea, touchBands, touchOrientation,
 } from '../../../input/touchLayout';
 
 export const CAMERA_HEIGHT = 13.2;
@@ -62,8 +62,9 @@ export const WIDEST_SPREAD = {
 export const MIN_HALF_WIDTH = 4;
 
 /**
- * Where GameHUD.styles puts the HUD. `row`: cards in a row under the top
- * controls. `phone` (max-width: 640px): mini cards in one row at the top.
+ * Where GameHUD.styles puts the HUD. `row`: cards in a row along the top,
+ * beside the match strip where they fit (cardsInTopRow), else under it.
+ * `phone` (max-width: 640px): mini cards in one row at the top.
  * `short` (max-height: 560px, min-width: 641px): cards on the bottom edge.
  */
 export type HudLayout = 'row' | 'phone' | 'short';
@@ -137,14 +138,16 @@ export type HudExtras = {
  * The HUD bands as screen fractions, from the rectangles measured in
  * Chromium at 80, 100 and 125% HUD (z = hudZoom, which also carries the
  * viewport factor). Card heights are in HUD px, so they scale with z:
- * - row: cards from max(78z, 84) px (below the unzoomed top controls), 80z
- *   tall with win pips: 84-164 px at 1366x768, 110-220 px at 1920x1080.
+ * - row: cards 80z tall with win pips. In the top row (cardsInTopRow) from
+ *   12z, beside the strip: 12-92 px at 1366x768; a lone card's Dojo room
+ *   or daily goal band beside it ends at 104z. Otherwise in a second row
+ *   from max(78z, 84) px: 84-164 px at 1366x768, 110-220 px at 1920x1080.
  * - phone: mini cards from the same top, 99z tall; a CPU badge or the
  *   numbers wrap at a HUD size over 100%, up to 134z. Three or four
  *   players take more (PHONE_THREE_CARD_PX below).
  *   The bottom edge keeps a 43z one-line strip (the campaign objective, or
  *   the sudden-death banner) 12z above the edge.
- * - short: match bar (12z + 57z) and controls (18-76 px) on top; cards 80z
+ * - short: match bar (12z + 57z) and Pause (8-52 px) on top; cards 80z
  *   tall, 12z from the bottom: 298-378 px on an 844x390 screen.
  *
  * With touch controls up (`device.touch`, input/touchLayout) the bands make
@@ -222,6 +225,58 @@ const LINE_OVER_BAR_PX = 80;
 const PANEL_WIDTH_PX = 300;
 const PANEL_CLEAR_OF_MIDDLE_PX = 80;
 
+/**
+ * The top row of the desktop HUD, in HUD px: the match strip (GameHUD.styles
+ * MissionStrip) centred, 300 wide, or a Dojo room's or the daily's goal
+ * band (DojoGoalBand.styles), 460 wide and 92 tall from 12; the cards 8
+ * apart. Pause stands in the corner, not zoomed: 8 + 44 + 8 px. With touch
+ * controls up the row also keeps the chase camera's Behind button's slot
+ * left of it (input/touchLayout slots.recenter): another 44 + 8.
+ */
+const STRIP_WIDTH_PX = 300;
+const GOAL_BAND_WIDTH_PX = 460;
+const GOAL_BAND_BOTTOM_PX = 104;
+const CARD_GAP_PX = 8;
+const CORNER_PX = 60;
+const TOUCH_CORNER_PX = 112;
+
+/**
+ * Whether the row layout stands every player card in the top row, beside
+ * the strip, so the arena gets the second row's height back: P1 (and P3)
+ * left of the strip, P2 (and P4) right of it, clear of Pause, or of the
+ * boss and mission panels' column in campaigns and raids. Otherwise the
+ * cards stand in a row under the strip and Pause. GameHUD and hudBands both
+ * ask this, so the HUD and the camera agree. One seat may be a Training
+ * Dojo room or the daily, whose wider goal band takes the strip's place.
+ */
+export function cardsInTopRow(
+  hudScale: number,
+  width: number,
+  height: number,
+  touch: boolean,
+  extras: HudExtras = {},
+  safe: SafeArea = NO_SAFE_AREA
+): boolean {
+  if (hudLayout(width, height) !== 'row') return false;
+  const zoom = hudZoom(hudScale, width, height);
+  const hud = Math.max(width - safe.left - safe.right, 1) / zoom;
+  const card = width <= 900 ? NARROW_CARD_WIDTH_PX : CARD_WIDTH_PX;
+  const seats = extras.seats ?? 2;
+  const leftCards = seats >= 3 ? 2 : 1;
+  const rightCards = Math.max(0, seats - leftCards);
+  const span = (cards: number) => cards * card + (cards - 1) * CARD_GAP_PX;
+  const middle = (seats <= 1 ? GOAL_BAND_WIDTH_PX : STRIP_WIDTH_PX) / 2;
+  let end = hud - (touch ? TOUCH_CORNER_PX : CORNER_PX) / zoom;
+  if (extras.sidePanels) {
+    const panel = Math.min(PANEL_WIDTH_PX, hud / 2 - PANEL_CLEAR_OF_MIDDLE_PX);
+    end = Math.min(end, hud - 2 * EDGE_PX - panel);
+  }
+  const leftFits = EDGE_PX + span(leftCards) + CARD_GAP_PX <= hud / 2 - middle;
+  const rightFits = rightCards === 0
+    || end - span(rightCards) - CARD_GAP_PX >= hud / 2 + middle;
+  return leftFits && rightFits;
+}
+
 function belowControls(zoom: number): number {
   return Math.max(78 * zoom, 84);
 }
@@ -283,7 +338,7 @@ function hudBands(
     };
   }
   if (layout === 'short') {
-    const topPx = safe.top + Math.max(SHORT_STRIP_PX * zoom, 76) + AIR_PX;
+    const topPx = safe.top + Math.max(SHORT_STRIP_PX * zoom, EDGE_TOP_PX + PAUSE_PX) + AIR_PX;
     if (touch || extras.matchBar) {
       // The cards stand in the side columns, over the controls, and online
       // beside the match bar.
@@ -298,8 +353,18 @@ function hudBands(
     const cardsTopPx = safe.bottom + (EDGE_PX + ROW_CARD_PX) * zoom + AIR_PX;
     return { top: Math.min(0.3, topPx / h), bottom: Math.min(0.3, cardsTopPx / h), side };
   }
-  const cardsBottomPx = safe.top + belowControls(zoom) + ROW_CARD_PX * zoom + AIR_PX;
   const touchBottomPx = touch && touch.bottom > 0 ? touch.bottom + AIR_PX : 0;
+  if (cardsInTopRow(hudScale, width, height, Boolean(touch), extras, safe)) {
+    const rowPx = (extras.seats ?? 2) <= 1
+      ? Math.max(EDGE_PX + ROW_CARD_PX, GOAL_BAND_BOTTOM_PX)
+      : EDGE_PX + ROW_CARD_PX;
+    return {
+      top: Math.min(0.45, (safe.top + rowPx * zoom + AIR_PX) / h),
+      bottom: Math.min(TOUCH_BAND_CAP, Math.max(0.03, (safe.bottom + touchBottomPx) / h)),
+      side,
+    };
+  }
+  const cardsBottomPx = safe.top + belowControls(zoom) + ROW_CARD_PX * zoom + AIR_PX;
   return {
     top: Math.min(0.45, Math.max(0.18, cardsBottomPx / h)),
     bottom: Math.min(TOUCH_BAND_CAP, Math.max(0.03, (safe.bottom + touchBottomPx) / h)),

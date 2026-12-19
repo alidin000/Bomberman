@@ -7,8 +7,10 @@ import { space, textStyles } from '../../theme/tokens';
 // - phone: the one-line strip on the bottom edge;
 // - short: one line at the bottom right beside the player card, like the
 //   campaign line, inside the bottom band the cards hold.
-// Positions are in HUD units: the root is zoomed like HudRoot.
-const CONTROLS_CLEARANCE = '290px / var(--hud-zoom, 1)';
+// Positions are in HUD units: the root is zoomed like HudRoot. The corner
+// clearance is Pause and, with touch controls up, the chase camera's Behind
+// slot left of it (8 + 44 + 8 + 44 + 8 px, not zoomed).
+const CONTROLS_CLEARANCE = '112px / var(--hud-zoom, 1)';
 const PHONE = '@media (max-width: 640px)';
 const SHORT = '@media (max-height: 560px) and (min-width: 641px)';
 // Both small layouts show the goal as one line.
@@ -51,7 +53,7 @@ export const DojoBandRoot = styled('div', {
 export const DojoBand = styled('section')({
   position: 'absolute',
   top: 12,
-  // design-system: allow centres the 460 px band beside the HUD controls
+  // design-system: allow centres the 460 px band clear of Pause
   left: `max(12px, min(50% - 230px, 100% - 460px - ${CONTROLS_CLEARANCE}))`,
   width: `min(460px, 100% - 24px - ${CONTROLS_CLEARANCE})`,
   boxSizing: 'border-box',
