@@ -1,5 +1,3 @@
-import { CHASE_CONTROLS, ChaseControls } from '../../input/chaseSteering';
-
 export type CameraView = 'overhead' | 'chase';
 
 export type GamePreferences = {
@@ -27,10 +25,13 @@ export type GamePreferences = {
    */
   cameraView: CameraView;
   /**
-   * When the chase camera turns: lazy follow or manual
-   * (input/chaseSteering.ts ChaseControls). Only the chase view reads it.
+   * How fast the mouse, a finger or a pad's right stick turns the chase
+   * camera in free look, in percent (input/chaseLook.ts). Settings saved
+   * with a `chaseControls` choice (round 4's lazy follow or manual camera)
+   * all load as the one chase camera: it tracks, and free look is one
+   * mouse move or drag away.
    */
-  chaseControls: ChaseControls;
+  chaseLookSpeed: number;
 };
 
 export const GAME_PREFERENCES_KEY = 'shinobiGamePreferences';
@@ -47,7 +48,7 @@ export const DEFAULT_GAME_PREFERENCES: GamePreferences = {
   captions: true,
   scenery: true,
   cameraView: 'overhead',
-  chaseControls: 'lazy',
+  chaseLookSpeed: 100,
 };
 
 function clamp(value: unknown, fallback: number, min: number, max: number): number {
@@ -110,8 +111,7 @@ export function normalizeGamePreferences(
       : DEFAULT_GAME_PREFERENCES.captions,
     scenery: typeof value?.scenery === 'boolean' ? value.scenery : defaultScenery,
     cameraView: value?.cameraView === 'chase' ? 'chase' : 'overhead',
-    chaseControls: CHASE_CONTROLS.find((controls) => controls === value?.chaseControls)
-      ?? DEFAULT_GAME_PREFERENCES.chaseControls,
+    chaseLookSpeed: clamp(value?.chaseLookSpeed, DEFAULT_GAME_PREFERENCES.chaseLookSpeed, 50, 200),
   };
 }
 

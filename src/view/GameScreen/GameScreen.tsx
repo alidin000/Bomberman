@@ -997,6 +997,9 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
           idle={(isPaused && !dialogOpen) || resultVisible}
           overviewSkipped={overviewSkipped}
           extras={sceneExtras}
+          lookEnabled={!padMenuActive && !squareUse}
+          // Esc lets a captured mouse go without reaching the page: pause, as Esc does.
+          onLookLost={pause}
         />
       </GameSceneContainer>
       <MatchAnnouncer

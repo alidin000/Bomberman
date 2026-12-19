@@ -1,6 +1,6 @@
 import { KeyBindings, KEY_BINDING_COUNT } from '../constants/props';
 import { getPlayerBindings } from './humanController';
-import { PAD_CHASE_TURN_KEYS } from './chaseSteering';
+import { PAD_CHASE_RECENTER_KEY } from './chaseSteering';
 
 // Pads drive the game through the keyboard path: each pad presses and
 // releases the keys bound to its player, so remapping, held-direction
@@ -35,19 +35,19 @@ export const PAD_BINDING_LABELS: readonly string[] = [
   'D-pad up', 'D-pad left', 'D-pad down', 'D-pad right', 'A', 'B', 'Y', 'X',
 ];
 const START_BUTTON = 9;
-// The shoulder buttons (4 left, 5 right) turn the manual chase camera: they
-// press its pad turn keys (input/chaseSteering.ts), which do nothing in the
-// overhead view or under lazy follow.
-const SHOULDER_BUTTONS: readonly number[] = [4, 5];
-const SHOULDER_KEYS: readonly string[] = PAD_CHASE_TURN_KEYS;
-const CONTROL_COUNT = KEY_BINDING_COUNT + 1 + SHOULDER_BUTTONS.length;
+// The right stick's click (button 11) puts the chase camera back behind the
+// fighter: it presses the camera's recenter key (input/chaseSteering.ts),
+// which does nothing in the overhead view. The stick itself turns the
+// camera (padLookAxis).
+const RECENTER_BUTTON = 11;
+const CONTROL_COUNT = KEY_BINDING_COUNT + 2;
 const PAUSE_CONTROL = KEY_BINDING_COUNT;
-const FIRST_SHOULDER_CONTROL = PAUSE_CONTROL + 1;
+const RECENTER_CONTROL = PAUSE_CONTROL + 1;
 
 /**
  * Control indices as the poller reads them: binding order, then Start, then
- * the shoulder buttons (chase camera turns). The face buttons are named by
- * position, since they also carry game actions.
+ * the right stick's click (the chase camera's recenter). The face buttons
+ * are named by position, since they also carry game actions.
  */
 export const PAD_CONTROL = {
   UP: 0,
@@ -59,8 +59,7 @@ export const PAD_CONTROL = {
   NORTH: 6,
   WEST: 7,
   START: PAUSE_CONTROL,
-  LEFT_SHOULDER: FIRST_SHOULDER_CONTROL,
-  RIGHT_SHOULDER: FIRST_SHOULDER_CONTROL + 1,
+  RIGHT_STICK: RECENTER_CONTROL,
 } as const;
 export const PAD_CONTROL_COUNT = CONTROL_COUNT;
 
@@ -73,11 +72,31 @@ function isPressed(pad: PadSnapshot, button: number): boolean {
   return pad.buttons[button]?.pressed === true;
 }
 
-/** The key a control presses in play: its binding, Escape, or a camera turn key. */
+/** The key a control presses in play: its binding, Escape, or the camera's recenter key. */
 function controlKey(control: number, bindings: readonly string[] | undefined): string | undefined {
   if (control === PAUSE_CONTROL) return PAUSE_KEY;
-  if (control >= FIRST_SHOULDER_CONTROL) return SHOULDER_KEYS[control - FIRST_SHOULDER_CONTROL];
+  if (control === RECENTER_CONTROL) return PAD_CHASE_RECENTER_KEY;
   return bindings?.[control];
+}
+
+/** Right stick tilt below this is drift. */
+export const LOOK_DEADZONE = 0.2;
+
+/**
+ * How hard the right stick of any connected pad is pushed sideways, from -1
+ * (full left) to 1, with the deadzone taken out so the turn starts from 0.
+ * The chase camera turns at this share of its pad look rate (padHub.ts).
+ */
+export function padLookAxis(pads: readonly (PadSnapshot | null)[]): number {
+  let strongest = 0;
+  for (let i = 0; i < pads.length; i += 1) {
+    const pad = pads[i];
+    const x = pad?.connected ? pad.axes[2] ?? 0 : 0;
+    if (Math.abs(x) > Math.abs(strongest)) strongest = x;
+  }
+  const tilt = Math.abs(strongest);
+  if (tilt <= LOOK_DEADZONE) return 0;
+  return Math.sign(strongest) * Math.min(1, (tilt - LOOK_DEADZONE) / (1 - LOOK_DEADZONE));
 }
 
 /**
@@ -131,9 +150,9 @@ export class GamepadPoller {
   }
 
   /**
-   * Reads one pad into the scratch row (binding order, then Start). The left
-   * stick picks only its dominant axis, so a sloppy diagonal never presses
-   * two directions.
+   * Reads one pad into the scratch row (binding order, Start, the right
+   * stick's click). The left stick picks only its dominant axis, so a
+   * sloppy diagonal never presses two directions.
    */
   private read(pad: PadSnapshot | null): boolean[] {
     const out = this.scratch;
@@ -143,9 +162,7 @@ export class GamepadPoller {
       out[i] = isPressed(pad, BUTTONS_BY_BINDING[i]);
     }
     out[PAUSE_CONTROL] = isPressed(pad, START_BUTTON);
-    SHOULDER_BUTTONS.forEach((button, index) => {
-      out[FIRST_SHOULDER_CONTROL + index] = isPressed(pad, button);
-    });
+    out[RECENTER_CONTROL] = isPressed(pad, RECENTER_BUTTON);
 
     const x = pad.axes[0] ?? 0;
     const y = pad.axes[1] ?? 0;

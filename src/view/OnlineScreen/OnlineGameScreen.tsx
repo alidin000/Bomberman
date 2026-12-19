@@ -233,6 +233,8 @@ export function OnlineGameScreen() {
           idle={!online.connected || state.paused}
           localSeat={online.seat}
           overviewSkipped={overviewSkipped}
+          // A room plays on: no pause when a captured mouse is let go.
+          lookEnabled={canPlay && !squareUse}
         />
       </GameSceneContainer>
       {overviewShowing && cityArena && (

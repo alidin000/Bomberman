@@ -1,23 +1,16 @@
 import React from 'react';
 import styled from '@emotion/styled';
-import { ToggleButton, ToggleButtonGroup } from '@mui/material';
-import { CHASE_CONTROLS, ChaseControls } from '../../../input/chaseSteering';
+import { Slider } from '@mui/material';
+import { useTouchMode } from '../../../input/touchMode';
 import { space, textStyles } from '../../../theme/tokens';
 import { GamePreferences } from '../gamePreferences';
-import { OptionRow } from './SettingsScreen.styles';
+import { PreferenceSlider } from './SettingsScreen.styles';
 
-const LABELS: Record<ChaseControls, string> = {
-  lazy: 'Lazy follow',
-  manual: 'Manual camera',
-};
-
-/** What each choice does, under the buttons (input/chaseSteering.ts). */
-export const CHASE_CONTROLS_HINTS: Record<ChaseControls, string> = {
-  lazy: 'The camera turns to the way you walk once you keep going. '
-    + 'Taps and short dodges leave it be. Keys follow the camera.',
-  manual: 'The camera turns only when you turn it: Q and E, a pad\'s shoulder buttons, '
-    + 'or a sideways swipe. Keys follow the camera.',
-};
+/** How the chase camera is turned and brought back, for this device (input/chaseLook.ts). */
+export const CHASE_LOOK_HINTS = {
+  mouse: 'Follows you. Click the arena and move the mouse to look; R puts it back behind you.',
+  touch: 'Follows you. Drag across the arena to look; Behind puts it back behind you.',
+} as const;
 
 const Hint = styled.p({
   ...textStyles.body6,
@@ -26,8 +19,8 @@ const Hint = styled.p({
 });
 
 /**
- * Settings → Chase controls, under the Chase camera switch and only while
- * it is on: when the camera turns.
+ * Settings under the Chase camera switch, only while it is on: how it is
+ * turned, and how fast free look turns.
  */
 export function ChaseSettings({
   preferences,
@@ -36,29 +29,31 @@ export function ChaseSettings({
   preferences: GamePreferences;
   onPreferencesChange: (next: GamePreferences) => void;
 }) {
+  const touch = useTouchMode();
   if (preferences.cameraView !== 'chase') return null;
   return (
     <>
-      <OptionRow>
-        <span id="chase-controls-label">Chase controls</span>
-        <ToggleButtonGroup
-          exclusive
-          value={preferences.chaseControls}
-          aria-labelledby="chase-controls-label"
-          aria-describedby="chase-controls-hint"
-          onChange={(_, value: ChaseControls | null) => value && onPreferencesChange({
+      <Hint id="chase-look-hint">{touch ? CHASE_LOOK_HINTS.touch : CHASE_LOOK_HINTS.mouse}</Hint>
+      <PreferenceSlider>
+        <span>
+          Look speed
+          <strong>{`${preferences.chaseLookSpeed}%`}</strong>
+        </span>
+        <Slider
+          aria-label="look speed"
+          slotProps={{ input: { 'aria-describedby': 'chase-look-hint' } }}
+          min={50}
+          max={200}
+          step={10}
+          value={preferences.chaseLookSpeed}
+          valueLabelDisplay="auto"
+          valueLabelFormat={(value) => `${value}%`}
+          onChange={(_, value) => onPreferencesChange({
             ...preferences,
-            chaseControls: value,
+            chaseLookSpeed: value as number,
           })}
-        >
-          {CHASE_CONTROLS.map((controls) => (
-            <ToggleButton key={controls} value={controls}>
-              {LABELS[controls]}
-            </ToggleButton>
-          ))}
-        </ToggleButtonGroup>
-      </OptionRow>
-      <Hint id="chase-controls-hint">{CHASE_CONTROLS_HINTS[preferences.chaseControls]}</Hint>
+        />
+      </PreferenceSlider>
     </>
   );
 }

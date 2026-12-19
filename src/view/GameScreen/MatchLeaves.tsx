@@ -6,7 +6,7 @@ import { sceneStateSelector, selectHudState } from '../../hooks/useRenderState';
 import { GameHUD } from './GameHUD';
 import { GameScene3D } from './GameScene3D';
 import { ChaseMinimap } from './ChaseMinimap';
-import { useChaseSwipe } from '../../input/chaseSwipe';
+import { ChaseLook } from './ChaseLook';
 import { CaptionLiveRegion, FeedbackCaption } from './GameScreen.styles';
 import { GamePreferences } from './gamePreferences';
 import { MatchBeatOverlay } from './MatchBeatOverlay';
@@ -53,6 +53,15 @@ type MatchSceneProps = {
   /** More of the scene from the match's caller (the daily's ghost); keep it stable. */
   // eslint-disable-next-line react/require-default-props -- defaulted to null in the signature
   extras?: React.ReactNode;
+  /**
+   * Play takes input now (no menu, dialog or round end up): the chase
+   * camera's free look may turn it. Off by default, as in a replay.
+   */
+  // eslint-disable-next-line react/require-default-props -- defaulted to false in the signature
+  lookEnabled?: boolean;
+  /** The mouse lock went while play went on: the screen pauses (input/chaseLook.ts). */
+  // eslint-disable-next-line react/require-default-props -- absent where play cannot pause
+  onLookLost?: () => void;
 };
 
 /** The 3D arena: re-renders when something on the board changes, never for clocks. */
@@ -67,12 +76,12 @@ export function MatchScene({
   localSeat = null,
   overviewSkipped = false,
   extras = null,
+  lookEnabled = false,
+  onLookLost,
 }: MatchSceneProps) {
   const select = useMemo(() => sceneStateSelector(motion), [motion]);
   const state = useEngineSelector(store, select);
   const readState = useMemo(() => liveState ?? (() => store.getState()), [liveState, store]);
-  // A sideways swipe across the arena turns the manual chase camera.
-  useChaseSwipe(preferences.cameraView === 'chase' && preferences.chaseControls === 'manual');
   return state && (
     <>
       <MemoGameScene3D
@@ -88,15 +97,22 @@ export function MatchScene({
         extras={extras}
       />
       {preferences.cameraView === 'chase' && (
-        <ChaseMinimap
-          readState={readState}
-          hudScale={preferences.hudScale}
-          extras={{
-            matchBar: localSeat !== null,
-            sidePanels: Boolean(state.campaign || state.boss),
-            seats: state.players.length,
-          }}
-        />
+        <>
+          <ChaseMinimap
+            readState={readState}
+            hudScale={preferences.hudScale}
+            extras={{
+              matchBar: localSeat !== null,
+              sidePanels: Boolean(state.campaign || state.boss),
+              seats: state.players.length,
+            }}
+          />
+          <ChaseLook
+            enabled={lookEnabled}
+            speed={preferences.chaseLookSpeed / 100}
+            onLockLost={onLookLost}
+          />
+        </>
       )}
     </>
   );

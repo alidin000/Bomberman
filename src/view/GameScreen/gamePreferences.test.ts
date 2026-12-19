@@ -56,12 +56,16 @@ describe('the camera view setting', () => {
     expect(normalizeGamePreferences({ cameraView: 'first-person' as never }).cameraView).toBe('overhead');
   });
 
-  it('turns the chase camera lazily unless manual was saved', () => {
-    expect(normalizeGamePreferences({}).chaseControls).toBe('lazy');
-    expect(normalizeGamePreferences({ chaseControls: 'manual' }).chaseControls).toBe('manual');
-    // A scheme this version does not offer (or junk) falls back to the default.
-    expect(normalizeGamePreferences({ chaseControls: 'tank' as never }).chaseControls).toBe('lazy');
-    expect(normalizeGamePreferences({ chaseControls: 7 as never }).chaseControls).toBe('lazy');
+  it('loads round 4\'s chase schemes as the one chase camera, and bounds the look speed', () => {
+    // Lazy follow and the manual camera both became tracking with free look.
+    (['lazy', 'manual'] as const).forEach((chaseControls) => {
+      const loaded = normalizeGamePreferences({ cameraView: 'chase', chaseControls } as never);
+      expect(loaded).toMatchObject({ cameraView: 'chase', chaseLookSpeed: 100 });
+      expect(loaded).not.toHaveProperty('chaseControls');
+    });
+    expect(normalizeGamePreferences({ chaseLookSpeed: 150 }).chaseLookSpeed).toBe(150);
+    expect(normalizeGamePreferences({ chaseLookSpeed: 5000 }).chaseLookSpeed).toBe(200);
+    expect(normalizeGamePreferences({ chaseLookSpeed: 'fast' as never }).chaseLookSpeed).toBe(100);
   });
 });
 

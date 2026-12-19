@@ -1,7 +1,8 @@
 import { KeyBindings } from '../constants/props';
 import {
-  GamepadPoller, KeySink, PadMenuSink, PadSnapshot,
+  GamepadPoller, KeySink, PadMenuSink, PadSnapshot, padLookAxis,
 } from './gamepad';
+import { lookChase } from './chaseSteering';
 import { notePadUse } from './touchMode';
 
 // One poll loop for every pad consumer: the match (pads press the bound
@@ -29,6 +30,15 @@ export interface PadMenu {
  */
 export const MENU_HANDOFF_LOCK_MS = 600;
 
+/**
+ * How fast the right stick turns the chase camera at full tilt (radians a
+ * second): a quarter turn in about half a second, as third-person games
+ * turn on a pad.
+ */
+export const PAD_LOOK_RATE = (200 * Math.PI) / 180;
+/** A poll after a long gap (a hidden tab) turns no further than this. */
+const MAX_LOOK_STEP_S = 0.05;
+
 const NO_PADS: readonly (PadSnapshot | null)[] = [];
 const NO_BINDINGS: KeyBindings = {};
 
@@ -54,6 +64,7 @@ let listening = false;
 // the window has focus back.
 let suspended = false;
 let menuHadPresses = false;
+let lastPollMs: number | null = null;
 
 // Window key events, so the engine's keyboard handlers and the screen's
 // Escape (pause) handler treat a pad exactly like the bound keys.
@@ -89,8 +100,16 @@ function poll(): void {
   if (!suspended) {
     poller.poll(pads, gameplay?.current ?? NO_BINDINGS, sendKey, menu ? menuSink : null, toMenu);
     if (toMenu) menu?.tick(pads, now);
+    // The right stick turns the chase camera (it ignores the turn in the
+    // overhead view and under a menu).
+    const tilt = toMenu ? 0 : padLookAxis(pads);
+    if (tilt !== 0 && lastPollMs !== null) {
+      lookChase(tilt * PAD_LOOK_RATE * Math.min(MAX_LOOK_STEP_S, (now - lastPollMs) / 1000));
+    }
   }
+  lastPollMs = now;
   if (hasConnectedPad(pads)) frame = requestAnimationFrame(poll);
+  else lastPollMs = null;
 }
 
 function start(): void {
@@ -128,6 +147,7 @@ function sync(): void {
     poller = new GamepadPoller();
     suspended = false;
     menuHadPresses = false;
+    lastPollMs = null;
   }
 }
 

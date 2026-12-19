@@ -1,0 +1,98 @@
+import React, {
+  useEffect, useRef, useState, useSyncExternalStore,
+} from 'react';
+import styled from '@emotion/styled';
+import { getChaseSteering, subscribeChaseSteering } from '../../input/chaseSteering';
+import { useChaseLook } from '../../input/chaseLook';
+import { useTouchMode } from '../../input/touchMode';
+import { radius, space, textStyles } from '../../theme/tokens';
+
+/** The one-line hints over the arena (one at a time). */
+export const CHASE_LOOK_PROMPTS = {
+  mouse: 'Click the arena to look around with the mouse',
+  touch: 'Drag the arena to look around',
+  free: 'Free look · R or middle click puts the camera behind you',
+} as const;
+
+/** How long the how-to hint stays each time it comes up. */
+export const LOOK_HINT_MS = 6000;
+
+type ViewState = 'off' | 'track' | 'free';
+const viewState = (): ViewState => {
+  const steering = getChaseSteering();
+  if (!steering) return 'off';
+  return steering.free ? 'free' : 'track';
+};
+
+// Bottom centre, over the touch controls' band where they have one; it never
+// takes a press, so it can never steal a click, a tap or a drag.
+const Prompt = styled.p({
+  position: 'fixed',
+  zIndex: 17,
+  bottom: `calc(var(--touch-bottom, 0px) + env(safe-area-inset-bottom, 0px) + ${space[300]}px)`,
+  left: '50%',
+  transform: 'translateX(-50%)',
+  maxWidth: `calc(100% - ${space[400]}px)`,
+  margin: 0,
+  padding: `${space[50]}px ${space[100]}px`,
+  color: 'var(--anime-ink)',
+  background: 'var(--anime-paper-light)',
+  border: '2px solid var(--anime-ink)',
+  borderRadius: radius.base,
+  boxShadow: '3px 3px 0 color-mix(in srgb, var(--anime-ink) 72%, transparent)',
+  ...textStyles.caption1,
+  textAlign: 'center',
+  pointerEvents: 'none',
+});
+
+type ChaseLookProps = {
+  enabled: boolean;
+  /** Look speed, 1 is 100%. */
+  speed: number;
+  /** The mouse lock went while play went on (input/chaseLook.ts). */
+  // eslint-disable-next-line react/require-default-props -- absent where play cannot pause
+  onLockLost?: () => void;
+};
+
+/**
+ * The chase camera's free look on this screen (input/chaseLook.ts) and its
+ * hints. `enabled` is whether play takes input now (no menu, dialog or
+ * round end up).
+ *
+ * On a desktop the how-to hint stays until the player first clicks the
+ * arena, and comes back for a few seconds whenever the mouse is let go. On
+ * a touch screen it shows for a few seconds, once a match. In free look a
+ * desktop shows how to get back behind.
+ */
+export function ChaseLook({ enabled, speed, onLockLost }: ChaseLookProps) {
+  const locked = useChaseLook({ enabled, speed, onLockLost });
+  const touch = useTouchMode();
+  const view = useSyncExternalStore(subscribeChaseSteering, viewState, viewState);
+  const live = enabled && view !== 'off';
+  // The how-to hint comes up when the view comes in (a round, a resume)
+  // and when the mouse is let go; on a touch screen only the first time.
+  const [hint, setHint] = useState(false);
+  const [hintCalls, setHintCalls] = useState(0);
+  const [captured, setCaptured] = useState(false);
+  const before = useRef({ live: false, locked: false });
+  useEffect(() => {
+    const cameIn = live && !before.current.live;
+    const letGo = live && before.current.locked && !locked;
+    before.current = { live, locked };
+    if (locked) setCaptured(true);
+    if (cameIn || letGo) setHintCalls((calls) => calls + 1);
+  }, [live, locked]);
+  useEffect(() => {
+    if (hintCalls === 0 || (touch && hintCalls > 1)) return undefined;
+    setHint(true);
+    const timer = window.setTimeout(() => setHint(false), LOOK_HINT_MS);
+    return () => window.clearTimeout(timer);
+  }, [hintCalls, touch]);
+
+  let prompt: string | null = null;
+  if (live && view === 'free' && !touch) prompt = CHASE_LOOK_PROMPTS.free;
+  else if (live && view === 'track' && !locked && (hint || (!touch && !captured))) {
+    prompt = touch ? CHASE_LOOK_PROMPTS.touch : CHASE_LOOK_PROMPTS.mouse;
+  }
+  return <Prompt role="status" data-chase-prompt="" hidden={prompt === null}>{prompt}</Prompt>;
+}

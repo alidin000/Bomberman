@@ -69,7 +69,9 @@ import {
   CHASE, ChaseBounds, ChasePose, ChaseView, chaseKeysForward, chasePose, chaseRigFor, chaseSight,
   chasedSeat, startChaseView, stepChaseView,
 } from './scene/chaseCamera';
-import { getChaseSteering, setChaseSteering } from '../../input/chaseSteering';
+import {
+  getChaseSteering, setChaseSteering, takeChaseLook, takeChaseRecenter,
+} from '../../input/chaseSteering';
 import { getVisibleAbilityWarnings } from './scene/abilityWarnings';
 import {
   FUSE_URGENT_MS,
@@ -2437,10 +2439,8 @@ function CameraRig({
     round: number;
     counting: boolean;
     pose: ChasePose | null;
-    /** The keys have this view's heading: from now on a player's turns are read back. */
-    synced: boolean;
   }>({
-    weight: 0, view: null, playerId: null, round: -1, counting: false, pose: null, synced: false,
+    weight: 0, view: null, playerId: null, round: -1, counting: false, pose: null,
   });
   // Direction keys go back to plain board directions when the arena closes,
   // and the scene back to the overhead view's.
@@ -2661,7 +2661,10 @@ function CameraRig({
       : null;
     const chased = seat !== null ? (live?.players[seat] ?? state.players[seat]) : undefined;
     const chasedAt = seat !== null ? drawn[seat] : undefined;
-    const controls = preferences.chaseControls;
+    // The player's own turns since the last frame (input/chaseLook.ts, the
+    // pad's right stick, R): read every frame, so none waits for a later view.
+    const look = takeChaseLook();
+    const recenter = takeChaseRecenter();
     if (chased && chasedAt) {
       const round = live?.round ?? 0;
       const counting = (live ?? state).roundStartTicksRemaining > 0;
@@ -2670,18 +2673,14 @@ function CameraRig({
         chase.view = startChaseView(chasedAt.x, chasedAt.y, boardHeight, chased.facing);
         chase.playerId = chased.id;
         chase.round = round;
-        chase.synced = false;
       }
       chase.counting = counting;
-      // The manual camera turns only with the player's turns (turnChase),
-      // read back once the keys have its heading.
-      const turned = getChaseSteering();
       stepChaseView(chase.view, {
-        controls,
         facing: chased.facing,
         x: chasedAt.x,
         y: chasedAt.y,
-        turnedTo: chase.synced && turned?.playerId === chased.id ? turned.forward : undefined,
+        look,
+        recenter,
         deltaSeconds: delta,
         reducedMotion: preferences.reducedMotion,
       });
@@ -2697,12 +2696,12 @@ function CameraRig({
     // Keys follow the camera once it is mostly behind the fighter.
     const steering = getChaseSteering();
     if (chased && chase.view && chaseTarget === 1 && blend > 0.5) {
-      const forward = chaseKeysForward(chase.view, controls);
+      const forward = chaseKeysForward(chase.view);
+      const { free } = chase.view;
       if (steering?.playerId !== chased.id || steering.forward !== forward
-        || steering.controls !== controls) {
-        setChaseSteering({ playerId: chased.id, forward, controls });
+        || Boolean(steering.free) !== free) {
+        setChaseSteering({ playerId: chased.id, forward, free });
       }
-      chase.synced = true;
     } else if (steering) {
       setChaseSteering(null);
     }
@@ -3436,6 +3435,9 @@ const SceneCanvas = React.memo(({
 
   return (
     <Canvas
+      // Free look starts only on a press on the arena itself (input/chaseLook.ts
+      // ARENA_ATTRIBUTE).
+      data-chase-arena=""
       shadows
       dpr={renderDpr}
       frameloop={idle ? 'demand' : 'always'}

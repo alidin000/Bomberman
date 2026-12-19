@@ -27,7 +27,7 @@ import {
 } from './engineLoop';
 import { useGamepadInput } from './useGamepadInput';
 import { squareBombPress } from '../input/villageInteract';
-import { CHASE_TURN_KEYS, steerFor, turnChase } from '../input/chaseSteering';
+import { CHASE_RECENTER_KEYS, recenterChase, steerFor } from '../input/chaseSteering';
 import type { VillageInteractable } from '../content/villageSquare';
 import { isCpuSlot } from '../ai/controllers';
 import { EngineStore, createEngineStore, PublishingEngineStore } from './engineStore';
@@ -232,12 +232,12 @@ export function useGameEngineStore(
       }
       return;
     }
-    // The manual chase camera's turn keys, unless a player has bound the key
-    // to something. Taken in the overhead view too, where they do nothing,
-    // so a key's meaning does not depend on the camera.
-    const turn = CHASE_TURN_KEYS[key];
-    if (turn && !isBoundKey(current, key)) {
-      if (!event.repeat && turnChase(null, turn)) event.preventDefault();
+    // R (a pad's right stick click) puts the chase camera back behind the
+    // fighter, unless a player has bound the key to something. Taken in the
+    // overhead view too, where it does nothing, so a key's meaning does not
+    // depend on the camera.
+    if (CHASE_RECENTER_KEYS.has(key) && !isBoundKey(current, key)) {
+      if (!event.repeat && recenterChase()) event.preventDefault();
       return;
     }
     let handledDirectionalInput = false;

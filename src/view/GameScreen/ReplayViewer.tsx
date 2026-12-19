@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import PauseIcon from '@mui/icons-material/Pause';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import ReplayIcon from '@mui/icons-material/Replay';
@@ -53,17 +53,6 @@ function selectBanner(
 
 const SPEEDS: ReplaySpeed[] = [1, 2];
 
-/**
- * The scene's preferences in a replay. Nobody steers a replay, so a manual
- * chase camera would never turn while the fighter walks off: it follows
- * lazily there instead. Everything else is the player's own choice.
- */
-export function replayScenePreferences(preferences: GamePreferences): GamePreferences {
-  return preferences.chaseControls === 'manual'
-    ? { ...preferences, chaseControls: 'lazy' }
-    : preferences;
-}
-
 type ReplayViewerProps = {
   replay: PackedReplay;
   preferences: GamePreferences;
@@ -87,7 +76,6 @@ export const ReplayViewer = ({
   } = playback;
   const feedback = useEngineFeedback(store, preferences);
   const banner = useEngineSelector(store, selectBanner);
-  const scenePreferences = useMemo(() => replayScenePreferences(preferences), [preferences]);
   // A game screen for the pads: they steer only the controls below (a pad
   // layer), never the page or menu behind, and Start comes here.
   usePadGameSurface(true);
@@ -138,7 +126,7 @@ export const ReplayViewer = ({
       <GameSceneContainer>
         <MatchScene
           store={store}
-          preferences={scenePreferences}
+          preferences={preferences}
           impact={feedback.impact}
           motion={playback.motion}
           advanceFrame={playback.advanceFrame}

@@ -1,9 +1,13 @@
 import {
-  getChaseSteering, setChaseSteering, steerDirection, steerFor, turnChase,
+  getChaseSteering, lookChase, recenterChase, setChaseLookEnabled, setChaseSteering, steerDirection,
+  steerFor, takeChaseLook, takeChaseRecenter,
 } from './chaseSteering';
 
 describe('chase camera steering', () => {
-  afterEach(() => setChaseSteering(null));
+  afterEach(() => {
+    setChaseSteering(null);
+    setChaseLookEnabled(false);
+  });
 
   it('turns each key by where the camera looks', () => {
     // Looking east: up walks east, left walks north, back walks west.
@@ -33,24 +37,27 @@ describe('chase camera steering', () => {
     expect(steerFor(null, 'up')).toBe('up');
   });
 
-  it('turns only the manual camera, and the next press follows the turn', () => {
+  it('takes look input only for a chase view in play, at the look speed, once', () => {
+    setChaseLookEnabled(true, 1.5);
     // Nothing to turn in the overhead view.
-    expect(turnChase(null, 1)).toBe(false);
-    // Lazy follow turns by itself.
-    setChaseSteering({ playerId: 'player1', forward: 'up', controls: 'lazy' });
-    expect(turnChase(null, 1)).toBe(false);
-    expect(steerFor('player1', 'up')).toBe('up');
-    // Manual: E looks a quarter right, so up now walks east...
-    setChaseSteering({ playerId: 'player1', forward: 'up', controls: 'manual' });
-    expect(turnChase(null, 1)).toBe(true);
-    expect(steerFor('player1', 'up')).toBe('right');
-    expect(steerFor('player1', 'left')).toBe('up');
-    // ...and Q twice looks back past it, round to the west.
-    turnChase('player1', -1);
-    turnChase('player1', -1);
-    expect(getChaseSteering()?.forward).toBe('left');
-    // Another seat's turn keys do not turn this camera.
-    expect(turnChase('player2', 1)).toBe(false);
-    expect(getChaseSteering()?.forward).toBe('left');
+    expect(lookChase(0.2)).toBe(false);
+    expect(recenterChase()).toBe(false);
+    setChaseSteering({ playerId: 'player1', forward: 'up' });
+    expect(lookChase(0.2)).toBe(true);
+    expect(lookChase(0.1)).toBe(true);
+    expect(takeChaseLook()).toBeCloseTo(0.45);
+    expect(takeChaseLook()).toBe(0);
+    expect(recenterChase()).toBe(true);
+    expect(takeChaseRecenter()).toBe(true);
+    expect(takeChaseRecenter()).toBe(false);
+    // Under a menu, and once the view has gone, nothing waits for later.
+    lookChase(0.3);
+    setChaseLookEnabled(false);
+    expect(lookChase(0.3)).toBe(false);
+    expect(takeChaseLook()).toBe(0);
+    setChaseLookEnabled(true);
+    lookChase(0.3);
+    setChaseSteering(null);
+    expect(takeChaseLook()).toBe(0);
   });
 });

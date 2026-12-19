@@ -9,7 +9,7 @@ import {
 } from './motionStore';
 import { clearCues, recordStepCues } from './cueStore';
 import { getInputStateForKey } from '../input/humanController';
-import { CHASE_TURN_KEYS, steerFor, turnChase } from '../input/chaseSteering';
+import { CHASE_RECENTER_KEYS, recenterChase, steerFor } from '../input/chaseSteering';
 import {
   getOnlineSession, OnlineSession, OnlineSessionSnapshot,
 } from '../network/onlineSession';
@@ -112,11 +112,11 @@ export function useOnlineInput(
         return;
       }
       if (event.repeat) return;
-      // The manual chase camera's turn keys (an online seat plays the
-      // default bindings, where Q and E are free).
-      const turn = CHASE_TURN_KEYS[key];
-      if (turn) {
-        if (turnChase(null, turn)) event.preventDefault();
+      // The chase camera's recenter key (an online seat plays the default
+      // bindings, where R is free). The camera is this screen's own: a turn
+      // sends nothing to the room.
+      if (CHASE_RECENTER_KEYS.has(key)) {
+        if (recenterChase()) event.preventDefault();
         return;
       }
       const input = getInputStateForKey(key, DEFAULT_KEY_BINDINGS['1']);
