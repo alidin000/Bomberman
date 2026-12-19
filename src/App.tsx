@@ -83,7 +83,7 @@ const gameLoading = (
       background: 'var(--anime-night)',
     }}
   >
-    <span className="caption-4">Loading game...</span>
+    <span className="heading-7">Loading game...</span>
     <div className="skeleton" aria-hidden="true" style={{ width: 'min(960px, 100%)', height: 48 }} />
     <div
       className="skeleton"

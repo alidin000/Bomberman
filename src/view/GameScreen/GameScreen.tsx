@@ -949,7 +949,7 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
     // The match's layout in skeleton blocks, never a spinner.
     return (
       <LoadingScreen role="status">
-        <span className="caption-4">Loading game...</span>
+        <span className="heading-7">Loading game...</span>
         {cityArena && <CityLoadingCard entry={cityArena} />}
         <LoadingStrip className="skeleton" aria-hidden="true" />
         <LoadingControls className="skeleton" aria-hidden="true" />
