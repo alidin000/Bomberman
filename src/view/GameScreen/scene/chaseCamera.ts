@@ -285,7 +285,7 @@ export function chasePose(
   z: number,
   yaw: number,
   rig: ChaseRig = chaseRigFor(16 / 9),
-  bounds?: ChaseBounds
+  bounds: ChaseBounds | null = null
 ): ChasePose {
   const forwardX = Math.sin(yaw);
   const forwardZ = -Math.cos(yaw);
