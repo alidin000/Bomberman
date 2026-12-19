@@ -1137,6 +1137,10 @@ export const CompactChips = styled(Box)({
   zIndex: 3,
   display: 'grid',
   gridAutoFlow: 'column',
+  // Two columns at least: one seat's chip (a Training Dojo room, the daily,
+  // a campaign) is as wide as two seats' are, not the whole row, which its
+  // few stats left mostly empty.
+  gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
   gridAutoColumns: 'minmax(0, 1fr)',
   gap: space[75],
   pointerEvents: 'none',

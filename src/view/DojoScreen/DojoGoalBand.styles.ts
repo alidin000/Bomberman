@@ -87,13 +87,17 @@ export const DojoBand = styled('section')({
     gap: 0,
     alignContent: 'center',
   },
+  // As wide as the goal's one line, up to the room the row leaves it: a
+  // short goal leaves the rest of the row to the arena.
   [COMPACT_UPRIGHT]: {
     [TOUCH]: {
       top: IN_SCREEN(space[75], 'top'),
       bottom: 'auto',
       left: IN_SCREEN(space[75], 'left'),
-      right: IN_SCREEN(space[700] + space[600], 'right'),
-      width: 'auto',
+      right: 'auto',
+      width: 'max-content',
+      // The row left of Pause and the recenter slot, as the band stood.
+      maxWidth: `calc(100% - ${IN_SCREEN(space[75], 'left')} - ${IN_SCREEN(space[700] + space[600], 'right')})`,
       height: 'calc(44px / var(--hud-zoom, 1))',
       minHeight: 0,
     },
@@ -104,7 +108,8 @@ export const DojoBand = styled('section')({
       bottom: 'auto',
       left: '50%',
       right: 'auto',
-      width: SIDEWAYS_WIDTH,
+      width: 'max-content',
+      maxWidth: SIDEWAYS_WIDTH,
       height: 'calc(44px / var(--hud-zoom, 1))',
       minHeight: 0,
       transform: 'translateX(-50%)',
