@@ -64,19 +64,12 @@ export const SettingsTitle = styled(DialogTitle)({
   },
 });
 
-export const SettingsIntro = styled.p({
-  ...textStyles.body6,
-  margin: `0 0 ${space[200]}px`,
-  color: 'var(--ink-2)',
-  textAlign: 'center',
-});
-
 export const ButtonContainer = styled.div`
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: ${space[100]}px;
 
-  /* Resume alone (a phone played by touch) spans the row. */
+  /* Resume alone (the in-match settings) spans the row. */
   & > :only-child {
     grid-column: 1 / -1;
   }

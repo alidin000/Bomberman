@@ -247,30 +247,6 @@ describe('GameScreen', () => {
     expect(engineMocks.resume).not.toHaveBeenCalled();
   });
 
-  it('hands off from settings to controls without stacking dialogs', async () => {
-    localStorage.setItem('shinobiControlsGuideSeen', 'true');
-    currentMockState = { ...mockState, paused: true };
-    render(
-      <MemoryRouter initialEntries={['/game/2/1/map1']}>
-        <ThemeProvider theme={theme}>
-          <GameScreen />
-        </ThemeProvider>
-      </MemoryRouter>
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: /^settings$/i }));
-    expect(screen.getByText('Match Command')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /modify controls/i }));
-
-    expect(screen.getByRole('heading', { name: 'Modify Controls' })).toBeInTheDocument();
-    await waitFor(() => {
-      expect(screen.queryByRole('heading', {
-        name: 'Match Command',
-        hidden: true,
-      })).not.toBeInTheDocument();
-    });
-  });
-
   it('applies saved controls even when browser storage rejects the write', async () => {
     localStorage.setItem('shinobiControlsGuideSeen', 'true');
     currentMockState = { ...mockState, paused: true };
@@ -281,7 +257,7 @@ describe('GameScreen', () => {
         </ThemeProvider>
       </MemoryRouter>
     );
-    fireEvent.click(screen.getByRole('button', { name: /^settings$/i }));
+    // Rebinding is in the pause menu, beside Settings.
     fireEvent.click(screen.getByRole('button', { name: /modify controls/i }));
     fireEvent.keyDown(screen.getByLabelText('player 1 bomb key'), { key: 'b' });
 

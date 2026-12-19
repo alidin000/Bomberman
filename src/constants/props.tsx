@@ -3,8 +3,6 @@ import { GamePreferences } from '../view/GameScreen/gamePreferences';
 export interface SettingsScreenProps {
   open: boolean;
   onClose: () => void;
-  onRestart: () => void;
-  onModifyControls?: () => void;
   preferences: GamePreferences;
   onPreferencesChange: (preferences: GamePreferences) => void;
 }

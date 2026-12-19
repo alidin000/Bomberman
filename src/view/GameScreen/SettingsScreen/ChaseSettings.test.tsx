@@ -11,8 +11,6 @@ function Settings({ onChange }: { onChange: (preferences: GamePreferences) => vo
       <SettingsScreen
         open
         onClose={() => undefined}
-        onRestart={() => undefined}
-        onModifyControls={() => undefined}
         preferences={preferences}
         onPreferencesChange={(next) => {
           setPreferences(next);

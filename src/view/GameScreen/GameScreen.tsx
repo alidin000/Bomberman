@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import CloseIcon from '@mui/icons-material/Close';
 import ExitToAppIcon from '@mui/icons-material/ExitToApp';
+import KeyboardIcon from '@mui/icons-material/Keyboard';
 import SettingsIcon from '@mui/icons-material/Settings';
 import PauseIcon from '@mui/icons-material/Pause';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
@@ -362,9 +363,9 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
   const [showHud, setShowHud] = useState(true);
   const [preferences, setPreferences] = useState(loadGamePreferences);
   const controlsGuidePausedGame = useRef(false);
-  // Settings (and the controls editor reached from it) give play back only
-  // when they were opened mid-play; opened from the pause menu, closing them
-  // returns there instead of un-pausing under the player.
+  // Settings and the controls editor give play back only when they were
+  // opened mid-play; opened from the pause menu, closing them returns there
+  // instead of un-pausing under the player.
   const resumeAfterMenu = useRef(true);
   // Restart or quit waiting for "Leave Match" / "Restart Match". The ref
   // tells the pause menu's focus trap, during the same commit, to let focus
@@ -678,6 +679,13 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
   const handleOpenSettings = useCallback(() => {
     resumeAfterMenu.current = !isPaused;
     setIsSettingsOpen(true);
+    pause();
+  }, [isPaused, pause]);
+
+  // Key rebinding, from the pause menu for keyboard players.
+  const handleModifyControls = useCallback(() => {
+    resumeAfterMenu.current = !isPaused;
+    setIsModifyingControls(true);
     pause();
   }, [isPaused, pause]);
 
@@ -1062,6 +1070,16 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
                 >
                   Settings
                 </PauseMenuButton>
+                {!touchMode && (
+                  // The keys in the table below, rebound here mid-match.
+                  <PauseMenuButton
+                    variant="outlined"
+                    startIcon={<KeyboardIcon />}
+                    onClick={handleModifyControls}
+                  >
+                    Modify Controls
+                  </PauseMenuButton>
+                )}
                 {/* The corner holds only Pause: the HUD toggle is here. */}
                 <PauseMenuButton
                   variant="outlined"
@@ -1142,16 +1160,6 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
         open={isSettingsOpen}
         onClose={handleCloseMenus}
         onResume={handleResumeFromSettings}
-        onRestart={() => {
-          restart();
-          setIsSettingsOpen(false);
-          resume();
-        }}
-        onModifyControls={() => {
-          setIsSettingsOpen(false);
-          setIsModifyingControls(true);
-          pause();
-        }}
         preferences={preferences}
         onPreferencesChange={handlePreferencesChange}
       />

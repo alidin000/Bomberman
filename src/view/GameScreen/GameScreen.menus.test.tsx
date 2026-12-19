@@ -111,7 +111,9 @@ const LAYOUT: Record<string, [number, number, number, number]> = {
   Resume: [400, 300, 280, 42],
   Restart: [690, 300, 280, 42],
   Settings: [400, 351, 280, 42],
-  'Quit Game': [690, 351, 280, 42],
+  'Modify Controls': [690, 351, 280, 42],
+  'Hide HUD': [400, 402, 280, 42],
+  'Quit Game': [690, 402, 280, 42],
   Stay: [560, 420, 90, 48],
   'Restart Match': [660, 420, 150, 48],
   'Leave Match': [660, 420, 150, 48],
@@ -155,10 +157,6 @@ function luminance([r, g, b]: number[]): number {
 }
 function channels(color: string): number[] {
   return (color.match(/[\d.]+/g) ?? []).map(Number);
-}
-function over(top: string, base: number[]): number[] {
-  const [r, g, b, alpha = 1] = channels(top);
-  return [r, g, b].map((channel, i) => channel * alpha + base[i] * (1 - alpha));
 }
 function contrast(fg: number[], bg: number[]): number {
   const [hi, lo] = [luminance(fg), luminance(bg)].sort((x, y) => y - x);
@@ -263,8 +261,10 @@ describe('game screen menus', () => {
       expect(screen.queryByRole('dialog', { name: 'Restart The Match?' })).not.toBeInTheDocument();
     });
 
-    // Down to Quit Game, through its confirm, out to the title screen.
+    // Down past Modify Controls to Quit Game, through its confirm, out to
+    // the title screen.
     within(pauseMenu).getByRole('button', { name: 'Restart' }).focus();
+    tap(DPAD_DOWN);
     tap(DPAD_DOWN);
     expect(within(pauseMenu).getByRole('button', { name: 'Quit Game' })).toHaveFocus();
     tap(A);
@@ -310,7 +310,6 @@ describe('game screen menus', () => {
   it('returns to the pause menu when B backs out of the key dialog opened from it', async () => {
     currentState = { ...baseState, paused: true };
     renderGame();
-    fireEvent.click(screen.getByRole('button', { name: /^settings$/i }));
     fireEvent.click(screen.getByRole('button', { name: /modify controls/i }));
     expect(await screen.findByRole('heading', { name: /modify controls/i })).toBeInTheDocument();
     connectPad();
@@ -384,7 +383,6 @@ describe('game screen menus', () => {
     // 44%) is nearer the left column than the other two thumbs (at 100%).
     const rows: Record<string, [number, number, number, number]> = {
       'Resume Game': [470, 200, 205, 48],
-      'Modify Controls': [470, 258, 205, 48],
       'Sound effects': [470, 330, 200, 38],
       'Sound captions': [682, 330, 200, 38],
       'Reduce motion': [470, 370, 200, 38],
@@ -435,23 +433,6 @@ describe('game screen menus', () => {
     expect(screen.getByRole('checkbox', { name: 'High contrast' })).toHaveFocus();
   });
 
-  it('asks before Settings restarts or quits the match', async () => {
-    currentState = { ...baseState, paused: true };
-    renderGame();
-    fireEvent.click(screen.getByRole('button', { name: /^settings$/i }));
-
-    fireEvent.click(screen.getByRole('button', { name: /restart same setup/i }));
-    expect(engineMocks.restart).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Restart Match' }));
-    expect(engineMocks.restart).toHaveBeenCalledTimes(1);
-
-    // Settings closed with the restart; the pause menu is back once it fades.
-    fireEvent.click(await screen.findByRole('button', { name: /^settings$/i }));
-    fireEvent.click(screen.getByRole('button', { name: /quit game/i }));
-    expect(screen.getByRole('dialog', { name: 'Leave The Arena?' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Stay' })).toHaveFocus();
-  }, 15000);
-
   it('puts the pause menu above the top controls and makes them inert while paused', () => {
     currentState = { ...baseState, paused: true };
     renderGame();
@@ -470,19 +451,12 @@ describe('game screen menus', () => {
     expect(bar).not.toHaveAttribute('inert');
   });
 
-  it('draws Quit Game at 4.5:1 or better in the pause menu and in Settings', () => {
+  it('draws Quit Game at 4.5:1 or better in the pause menu', () => {
     currentState = { ...baseState, paused: true };
     renderGame();
 
     const pauseQuit = screen.getByRole('button', { name: /quit game/i });
     expect(contrast(channels(getComputedStyle(pauseQuit).color), PAPER_LIGHT))
       .toBeGreaterThanOrEqual(4.5);
-
-    fireEvent.click(screen.getByRole('button', { name: /^settings$/i }));
-    const settingsQuit = within(screen.getByRole('dialog', { name: 'Match Command' }))
-      .getByRole('button', { name: /quit game/i });
-    const style = getComputedStyle(settingsQuit);
-    const fill = over(style.backgroundColor || 'rgba(0, 0, 0, 0)', PAPER_LIGHT);
-    expect(contrast(channels(style.color), fill)).toBeGreaterThanOrEqual(4.5);
   });
 });

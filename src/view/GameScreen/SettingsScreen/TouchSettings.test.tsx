@@ -18,8 +18,6 @@ function openSettings() {
       <SettingsScreen
         open
         onClose={() => undefined}
-        onRestart={() => undefined}
-        onModifyControls={() => undefined}
         preferences={DEFAULT_GAME_PREFERENCES}
         onPreferencesChange={() => undefined}
       />
