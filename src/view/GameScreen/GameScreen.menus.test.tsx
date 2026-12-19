@@ -51,6 +51,7 @@ vi.mock('../../hooks/useGameEngine', async () => {
       engine.usePublish();
       return {
         store: engine.store,
+        getFinishedReplay: () => null,
         dispatch: vi.fn(),
         pause: engineMocks.pause,
         resume: engineMocks.resume,

@@ -25,6 +25,7 @@ import {
 } from './characterAbilities';
 import { isInVillageSquare, isShelteredInSquare, squareBlastStop } from './villageSquare';
 import { mintEntityId } from './entityIds';
+import { recordChainReactions } from './matchStats';
 
 // Not every crate hides an item. When one does, every shared category has the
 // same odds for every fighter; in particular, basic and ultimate range are 50/50.
@@ -574,6 +575,20 @@ export function explodeBombs(
   explosionRaycastMap: GameMap = state.map,
 ): GameEngineState {
   if (bombsToExplode.length === 0) return state;
+  // Which bomb started the chain each exploding bomb belongs to, so the
+  // chain reactions are counted once the whole blast resolves (matchStats.ts).
+  const roots = new Map(bombsToExplode.map((bomb) => [bomb.id, bomb.id]));
+  const next = explodeBombChain(state, bombsToExplode, explosionRaycastMap, roots);
+  return recordChainReactions(next, countChains(roots, bombsToExplode));
+}
+
+function explodeBombChain(
+  state: GameEngineState,
+  bombsToExplode: BombState[],
+  explosionRaycastMap: GameMap,
+  roots: Map<string, string>,
+): GameEngineState {
+  if (bombsToExplode.length === 0) return state;
 
   let map = state.map.map((row) => [...row]);
   let players = [...state.players];
@@ -680,6 +695,7 @@ export function explodeBombs(
       const chainedBomb = chained ? remainingBombsByCell.get(key) : null;
       if (chainedBomb && !chainedIds.has(chainedBomb.id)) {
         chainedIds.add(chainedBomb.id);
+        roots.set(chainedBomb.id, roots.get(bomb.id) ?? bomb.id);
         remainingBombsByCell.delete(key);
         chainBombs.push(chainedBomb);
       }
@@ -759,9 +775,19 @@ export function explodeBombs(
   };
 
   if (chainBombs.length > 0) {
-    next = explodeBombs(next, chainBombs, raycastMap);
+    next = explodeBombChain(next, chainBombs, raycastMap, roots);
   }
   return next;
+}
+
+// Bombs per chain, keyed by the bomb that started it, with that bomb's owner.
+function countChains(
+  roots: Map<string, string>,
+  starters: BombState[]
+): { ownerId?: string; length: number }[] {
+  const lengths = new Map<string, number>();
+  roots.forEach((rootId) => lengths.set(rootId, (lengths.get(rootId) ?? 0) + 1));
+  return starters.map((bomb) => ({ ownerId: bomb.ownerId, length: lengths.get(bomb.id) ?? 1 }));
 }
 
 const TRACKING_CLAY_STEP_MS = 850;
