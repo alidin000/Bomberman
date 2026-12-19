@@ -67,12 +67,26 @@ export interface StallSpendRecord {
   amount: number;
 }
 
-export const STORY_PROGRESS_VERSION = 7;
+/**
+ * What the last won online boss raid paid this save (story/raidRewards.ts).
+ * The room server sends the amounts; the first clear's part is paid only if
+ * this save had never won that raid.
+ */
+export interface RaidRewardReport {
+  // The server's name for the finished raid: a raid is never paid twice.
+  key: string;
+  stageId: StageId;
+  difficulty: DifficultyId;
+  embers: number;
+  firstClearEmbers: number;
+}
+
+export const STORY_PROGRESS_VERSION = 8;
 // v4 brought the hub economy; older saves get its back pay.
 const HUB_SAVE_VERSION = 4;
 
 export interface StoryProgress {
-  version: 7;
+  version: 8;
   completedBosses: BossId[];
   completedStages: StageId[];
   unlockedCharacters: CharacterId[];
@@ -120,6 +134,10 @@ export interface StoryProgress {
   unlockNotices: StageId[];
   // v7: shinobi unlocked since the Mission Deck last showed them: "New".
   newShinobi: CharacterId[];
+  // v8: online boss raids this save has won (by village), whose first-clear
+  // Embers are paid, and what the last won raid paid.
+  raidClears: StageId[];
+  lastRaid: RaidRewardReport | null;
 }
 
 export interface StoryUpgradeDefinition {
@@ -159,7 +177,7 @@ export const STORY_UPGRADES: StoryUpgradeDefinition[] = [
 export const STORY_PROGRESS_KEY = 'shinobiArenaStoryProgress';
 
 export const DEFAULT_STORY_PROGRESS: StoryProgress = {
-  version: 7,
+  version: 8,
   completedBosses: [],
   completedStages: [],
   unlockedCharacters: ['deidara'],
@@ -190,6 +208,8 @@ export const DEFAULT_STORY_PROGRESS: StoryProgress = {
   foundFragments: [],
   unlockNotices: [],
   newShinobi: [],
+  raidClears: [],
+  lastRaid: null,
 };
 
 const STAGE_IDS = new Set<string>(STAGE_DEFINITIONS.map((stage) => stage.id));
@@ -271,6 +291,21 @@ function readLastMission(value: unknown): LastMissionReport | null {
       total: wholeAmount(earnings.total),
     },
     ...(requests.length ? { requests } : {}),
+  };
+}
+
+function readLastRaid(value: unknown): RaidRewardReport | null {
+  if (typeof value !== 'object' || value === null) return null;
+  const report = value as Partial<RaidRewardReport>;
+  if (typeof report.key !== 'string' || !report.stageId || !STAGE_IDS.has(report.stageId)) {
+    return null;
+  }
+  return {
+    key: report.key,
+    stageId: report.stageId,
+    difficulty: isDifficultyId(report.difficulty) ? report.difficulty : 'normal',
+    embers: wholeAmount(report.embers),
+    firstClearEmbers: wholeAmount(report.firstClearEmbers),
   };
 }
 
@@ -408,7 +443,7 @@ function migrateStoryProgress(stored: Partial<StoryProgress>): StoryProgress {
   const migrated: StoryProgress = {
     ...DEFAULT_STORY_PROGRESS,
     ...stored,
-    version: 7,
+    version: 8,
     completedBosses: stored.completedBosses ?? DEFAULT_STORY_PROGRESS.completedBosses,
     completedStages: stored.completedStages ?? DEFAULT_STORY_PROGRESS.completedStages,
     unlockedCharacters: stored.unlockedCharacters
@@ -430,7 +465,7 @@ function migrateStoryProgress(stored: Partial<StoryProgress>): StoryProgress {
   const fragmentSave = typeof stored.version === 'number' && stored.version >= 7;
   return applyFragmentUnlocks({
     ...migrated,
-    version: 7,
+    version: 8,
     ...migrateHub(stored, migrated),
     // v4 and older saves start the village square with no requests done.
     completedRequests: stringList(stored.completedRequests),
@@ -439,6 +474,9 @@ function migrateStoryProgress(stored: Partial<StoryProgress>): StoryProgress {
     foundFragments: stringList(stored.foundFragments).filter((id) => fragmentSetOf(id)),
     unlockNotices: stageList(stored.unlockNotices).filter((id) => getFragmentSet(id)),
     newShinobi: characterList(stored.newShinobi),
+    // v8: a v7 or older save has won no raid.
+    raidClears: stageList(stored.raidClears),
+    lastRaid: readLastRaid(stored.lastRaid),
   }, fragmentSave ? [] : stageList(migrated.completedStages).flatMap(fragmentsOfClear)).progress;
 }
 

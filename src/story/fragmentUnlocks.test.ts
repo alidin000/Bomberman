@@ -218,7 +218,6 @@ describe('story progress v7 migration', () => {
     const progress = loadStoryProgress();
 
     expect(progress.version).toBe(STORY_PROGRESS_VERSION);
-    expect(progress.version).toBe(7);
     expect(progress.discoveredSecrets).toEqual(v6Save.discoveredSecrets);
     // Mist: both rooms and the request. Leaf and Sand: mini-boss and event.
     expect(progress.fragments).toEqual({ naruto: 2, gaara: 2, itachi: 3 });
