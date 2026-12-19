@@ -711,10 +711,17 @@ export const RouteStatusBadge = styled.span<{ accent: string }>`
   margin-right: var(--mark-room, 0px);
   text-transform: uppercase;
   letter-spacing: 0.06em;
+  /* "2 · Locked" stays one chip: never "2 ·" over "Locked". */
+  white-space: nowrap;
 
   & svg {
     margin-right: 4px;
     font-size: var(--text-xs);
+  }
+
+  /* Narrow cards on phones: tighter tracking keeps the chip inside its card. */
+  @media (max-width: 760px) {
+    letter-spacing: 0.02em;
   }
 `;
 
