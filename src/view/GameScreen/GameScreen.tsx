@@ -106,6 +106,9 @@ import type { VillageInteractable } from '../../content/villageSquare';
 import { normalizeVillageVisit } from '../../story/villageVisit';
 import { overviewDue } from './scene/roundOverview';
 import { CityLoadingCard } from '../CityArena/CityArena';
+import { ReplayViewer } from './ReplayViewer';
+import type { PackedReplay } from '../../network/replay';
+import { saveReplay, summarizeMatch } from '../../network/replayStorage';
 
 const CONTROLS_GUIDE_SEEN_KEY = 'shinobiControlsGuideSeen';
 
@@ -438,6 +441,7 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
     store,
     motion,
     getState,
+    getFinishedReplay,
     advanceFrame,
     dispatch,
     pause,
@@ -527,6 +531,34 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
   const goToHub = useMemo(() => (
     hubReturn ? () => navigate(hubPath(hubReturn.stageId)) : undefined
   ), [hubReturn, navigate]);
+
+  // A Local Arena match over: its replay is kept with the last few, and the
+  // result offers to watch it. The engine recorded it as it was played.
+  const [finishedReplay, setFinishedReplay] = useState<PackedReplay | null>(null);
+  const [replayToWatch, setReplayToWatch] = useState<PackedReplay | null>(null);
+  const savedReplay = useRef<PackedReplay | null>(null);
+  useEffect(() => {
+    const replay = menuState?.phase === 'game_over' ? getFinishedReplay() : null;
+    setFinishedReplay(replay);
+    if (!replay || !menuState || savedReplay.current === replay) return;
+    savedReplay.current = replay;
+    const savedAt = Date.now();
+    try {
+      saveReplay({
+        id: `${savedAt}-${replay.config.seed ?? 0}`,
+        savedAt,
+        summary: summarizeMatch(menuState, replay),
+        replay,
+      });
+    } catch {
+      // No storage (a private window can refuse it): the replay still plays
+      // from the result screen, it just is not kept.
+    }
+  }, [getFinishedReplay, menuState]);
+  const watchReplay = useMemo(() => (
+    finishedReplay ? () => setReplayToWatch(finishedReplay) : undefined
+  ), [finishedReplay]);
+  const leaveReplay = useCallback(() => setReplayToWatch(null), []);
 
   const { discoveries } = view;
   useEffect(() => {
@@ -802,8 +834,10 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
   // ignores the first RESULT_INPUT_LOCK_MS so a mashed button skips nothing.
   const isGameOver = view.phase === 'game_over';
   const customResult = !!match?.renderResult;
+  const watchingReplay = replayToWatch !== null;
   useEffect(() => {
-    if (!dialogOpen || customResult) return undefined;
+    // The replay viewer has its own keys; Start must not rematch under it.
+    if (!dialogOpen || customResult || watchingReplay) return undefined;
     const shownAt = resultVisible ? Date.now() : null;
     const handlePadStart = (event: Event) => {
       event.preventDefault();
@@ -815,7 +849,7 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
     };
     window.addEventListener(PAD_START_EVENT, handlePadStart);
     return () => window.removeEventListener(PAD_START_EVENT, handlePadStart);
-  }, [customResult, dialogOpen, resultVisible, dismissDialog, isGameOver, restart, resultTone, goToHub]);
+  }, [customResult, dialogOpen, watchingReplay, resultVisible, dismissDialog, isGameOver, restart, resultTone, goToHub]);
 
   // The banner over the deciding moment, until the result dialog covers it.
   const roundOver = useMemo(() => {
@@ -852,6 +886,13 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
         <LoadingCard className="skeleton" aria-hidden="true" side="right" />
         <LoadingArena className="skeleton" aria-hidden="true" />
       </LoadingScreen>
+    );
+  }
+
+  // The replay takes the whole screen; the match waits, over, underneath it.
+  if (replayToWatch) {
+    return (
+      <ReplayViewer replay={replayToWatch} preferences={preferences} onExit={leaveReplay} />
     );
   }
 
@@ -1042,6 +1083,7 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
           earnings={missionReport?.earnings}
           hubLabel={hubReturn?.label}
           onVillageHub={goToHub}
+          onWatchReplay={watchReplay}
         />
       )}
       <MemoSettingsScreen
