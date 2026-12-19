@@ -42,8 +42,6 @@ import {
   ARENA_CHARGE_OWNER,
   CHAIN_FUSE_MS,
   CHAIN_RANGE,
-  VOLATILE_FIRST_MS,
-  VOLATILE_RANGE,
   hasModifier,
 } from '../engine/arenaModifiers';
 import {
@@ -98,11 +96,8 @@ export interface CpuLevel {
   // Arena rules (engine/arenaModifiers.ts). The marks are on screen; the
   // timers are not, and the CPU never reads them. `burstSense` is the share
   // of marked crates whose chain burst it foresees (rolled once per crate);
-  // `volatileWary` keeps it from settling in an unlit volatile crate's reach
-  // once those can light; `chainHunt` bombs a marked crate whose burst
-  // would catch a rival.
+  // `chainHunt` bombs a marked crate whose burst would catch a rival.
   burstSense: number;
-  volatileWary: boolean;
   chainHunt: boolean;
 }
 
@@ -132,7 +127,6 @@ export const CPU_LEVELS: Record<CpuLevelId, CpuLevel> = {
     monsterThreatMs: 500,
     monsterRestMs: 300,
     burstSense: 0.35,
-    volatileWary: false,
     chainHunt: false,
   },
   normal: {
@@ -160,7 +154,6 @@ export const CPU_LEVELS: Record<CpuLevelId, CpuLevel> = {
     monsterThreatMs: 700,
     monsterRestMs: 700,
     burstSense: 0.8,
-    volatileWary: true,
     chainHunt: false,
   },
   hard: {
@@ -188,7 +181,6 @@ export const CPU_LEVELS: Record<CpuLevelId, CpuLevel> = {
     monsterThreatMs: 900,
     monsterRestMs: 1000,
     burstSense: 1,
-    volatileWary: true,
     chainHunt: true,
   },
 };
@@ -289,15 +281,12 @@ export interface CpuSquad {
   readonly blasts: Int32Array[];
   readonly blastCache: Map<string, BlastEntry>;
   // Arena rules: the marked crates a blast would burst (stamped by
-  // markBurstable, in crateCells order) and each one's foreseen burst time;
-  // cells in an unlit volatile crate's reach (stamped per decision).
+  // markBurstable, in crateCells order) and each one's foreseen burst time.
   readonly crateAt: Int32Array;
   readonly crateMark: Int32Array;
   crateMarkId: number;
   readonly crateCells: Int32Array;
   readonly burstAt: Float64Array;
-  readonly volatileMark: Int32Array;
-  volatileId: number;
 }
 
 const NONE = -1e9;
@@ -330,9 +319,6 @@ const SHADOW_CLONE_CLEARANCE_MS = 500;
 const MONSTER_STEPS = 4;
 const SUDDEN_DEATH_LOOKAHEAD_MS = 8000;
 const CENTRE_SEEK_MS = 12000;
-// What standing in an unlit volatile crate's reach costs a goal: about
-// seven steps' detour, so a crate worth bombing still wins.
-const VOLATILE_IDLE_COST = 1;
 
 const DIRECTIONS = [null, 'up', 'right', 'down', 'left'] as const;
 const DX = [0, 1, 0, -1];
@@ -447,8 +433,6 @@ export function createCpuSquad(state: GameEngineState | null): CpuSquad | null {
     crateMarkId: 0,
     crateCells: new Int32Array(size),
     burstAt: new Float64Array(size),
-    volatileMark: new Int32Array(size),
-    volatileId: 0,
   };
 }
 
@@ -1281,35 +1265,6 @@ function bombLimit(me: PlayerState): number {
   return me.maxBombs + (me.characterId === 'naruto' ? 1 : 0);
 }
 
-// Volatile walls: once crates can light (VOLATILE_FIRST_MS into the round),
-// the cells an unlit volatile crate's charge would reach. Only the marks are
-// read, never when a crate lights. Returns false when there are none.
-function markVolatileReach(squad: CpuSquad, state: GameEngineState): boolean {
-  const rules = state.arenaRules;
-  if (!rules || rules.volatile.length === 0 || state.roundElapsedMs < VOLATILE_FIRST_MS) {
-    return false;
-  }
-  squad.volatileId += 1;
-  const { width } = squad;
-  const crates: readonly { x: number; y: number }[] = rules.volatile;
-  for (let i = 0; i < crates.length; i += 1) {
-    const ox = crates[i].x;
-    const oy = crates[i].y;
-    if (state.map[oy]?.[ox] !== 'Box') continue;
-    for (let dir = 0; dir < 4; dir += 1) {
-      for (let step = 1; step <= VOLATILE_RANGE; step += 1) {
-        const x = ox + DX[dir] * step;
-        const y = oy + DY[dir] * step;
-        const item = state.map[y]?.[x];
-        if (item === undefined || item === 'Wall') break;
-        squad.volatileMark[y * width + x] = squad.volatileId;
-        if (item === 'Box' || isObstacle(item)) break;
-      }
-    }
-  }
-  return true;
-}
-
 /**
  * Where to go while safe: the best of a power-up, a spot that puts an enemy
  * in the blast, or crates to break, less a cost per step; otherwise walk up
@@ -1332,7 +1287,6 @@ function planGoal(
     markHuntSpots(squad, state, me, range);
     if (level.chainHunt) markChainHuntSpots(squad, state, brain, me, range);
   }
-  const wary = level.volatileWary && markVolatileReach(squad, state);
   const lateRound = state.config.mode !== 'solo'
     && state.roundElapsedMs > VERSUS_ROUND_MS - CENTRE_SEEK_MS;
   const perDrop = lateRound ? getPressureBlocksPerDrop(state) : 1;
@@ -1367,11 +1321,8 @@ function planGoal(
           value += level.farm * Math.min(3, countCrates(state.map, cx, cy, range));
         }
       }
-      // Not a place to wait while an unlit volatile crate could light.
-      const exposed = wary && squad.volatileMark[cell] === squad.volatileId
-        ? VOLATILE_IDLE_COST : 0;
       if (value > 0) {
-        const score = value - exposed - d * STEP_COST + (cell === brain.goal ? 0.4 : 0);
+        const score = value - d * STEP_COST + (cell === brain.goal ? 0.4 : 0);
         if (score > bestScore) {
           bestScore = score;
           best = cell;
@@ -1380,8 +1331,7 @@ function planGoal(
       // Late in the round: the cell the closing spiral reaches last.
       const cost = lateRound
         ? (squad.pressureOrder.length - squad.pressureRank[cell]) / perDrop + d * 0.1
-        : Math.max(level.approachDistance, nearestEnemyDistance(state, me, cx, cy))
-          + d * STEP_COST + exposed;
+        : Math.max(level.approachDistance, nearestEnemyDistance(state, me, cx, cy)) + d * STEP_COST;
       if (cost < nearCost) {
         nearCost = cost;
         near = cell;
