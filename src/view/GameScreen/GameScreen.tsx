@@ -93,6 +93,7 @@ import { getPlayerBindings } from '../../input/humanController';
 import { useTouchMode } from '../../input/touchMode';
 import { useTouchPreferences } from '../../input/touchPreferences';
 import { useScreenWakeLock } from '../../input/touchWakeLock';
+import { useAppBackground } from '../../input/appLifecycle';
 import { TouchControls, TouchGuide } from './TouchControls';
 import {
   isVersus, lastRoundWinnerSlot, matchWinnerSlot, roundOverBanner,
@@ -454,6 +455,15 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
     dismissDialog,
   } = useGameEngineStore(config, keyBindings, engineOptions);
   pauseRef.current = pause;
+  // The app went to the background (another app, the home screen, a locked
+  // phone, a hidden tab): a live round pauses, so the player comes back to
+  // the pause menu and never to a round that resumed by itself. Online rooms
+  // cannot pause (OnlineGameScreen): the server does not wait.
+  useAppBackground((hidden) => {
+    if (!hidden) return;
+    const live = store.getState();
+    if (live && live.phase === 'playing' && !live.paused) pause();
+  });
   const closeSquare = useCallback(() => {
     setSquareUse(null);
     resume();
