@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import {
   expect, openCpuBattle, test, waitForLiveRound,
 } from './fixtures';
@@ -51,9 +51,9 @@ const PILLARS = [
 ].map((row) => row.split(''));
 
 /** A 1v1 against a CPU on PILLARS with the chase camera on, up to GO. */
-async function openChaseMatch(page: Page, chaseControls: 'lazy' | 'manual') {
-  await page.addInitScript(({ rows, controls }) => {
-    localStorage.setItem('shinobiGamePreferences', JSON.stringify({ cameraView: 'chase', chaseControls: controls }));
+async function openChaseMatch(page: Page) {
+  await page.addInitScript(({ rows }) => {
+    localStorage.setItem('shinobiGamePreferences', JSON.stringify({ cameraView: 'chase' }));
     localStorage.setItem('selectedMap', JSON.stringify(rows));
     localStorage.setItem('gameSetup', JSON.stringify({
       mode: 'local',
@@ -62,7 +62,7 @@ async function openChaseMatch(page: Page, chaseControls: 'lazy' | 'manual') {
       rounds: '1',
       controllers: ['human', 'cpu-easy'],
     }));
-  }, { rows: PILLARS, controls: chaseControls });
+  }, { rows: PILLARS });
   await page.goto('/game/2/1/pillars');
   await waitForLiveRound(page);
   const minimap = page.getByRole('img', { name: 'minimap' });
@@ -73,32 +73,93 @@ async function openChaseMatch(page: Page, chaseControls: 'lazy' | 'manual') {
   return minimap;
 }
 
-test('lazy follow: a tap leaves the camera be, a walk the new way turns it', async ({ page }) => {
-  const minimap = await openChaseMatch(page, 'lazy');
-  await page.keyboard.down('a');
-  await page.waitForTimeout(60);
-  await page.keyboard.up('a');
-  await page.waitForTimeout(1000);
-  await expect(minimap).toHaveAttribute('data-heading', 'down');
+const column = async (minimap: Locator) => Number((await minimap.getAttribute('data-cell'))?.split(',')[0]);
 
-  // Kept going east: the camera comes round to look east.
+test('tracking: the camera comes round as soon as the fighter walks a new way', async ({ page }) => {
+  const minimap = await openChaseMatch(page);
+  // One cell east is enough (round 4's lazy follow waited for a cell and a half).
   await page.keyboard.down('a');
-  await expect(minimap).toHaveAttribute('data-heading', 'right');
+  await expect.poll(() => column(minimap)).toBeGreaterThanOrEqual(2);
   await page.keyboard.up('a');
+  await expect(minimap).toHaveAttribute('data-heading', 'right');
 });
 
-test('manual camera: only Q and E turn it, however far the fighter walks', async ({ page }) => {
-  const minimap = await openChaseMatch(page, 'manual');
-  await page.keyboard.down('a');
-  await expect.poll(async () => Number((await minimap.getAttribute('data-cell'))?.split(',')[0]))
-    .toBeGreaterThanOrEqual(5);
-  await page.keyboard.up('a');
-  await expect(minimap).toHaveAttribute('data-heading', 'down');
-
-  // E looks right of south (west); Q twice looks back round to the east.
-  await page.keyboard.press('e');
-  await expect(minimap).toHaveAttribute('data-heading', 'left');
-  await page.keyboard.press('q');
-  await page.keyboard.press('q');
+test('free look: the right stick turns the camera off the walk, and R puts it behind', async ({ page }) => {
+  // A stub pad (Playwright has none), read once a frame by the pad poll.
+  await page.addInitScript(() => {
+    const pad = {
+      id: 'stub pad',
+      index: 0,
+      connected: true,
+      mapping: 'standard',
+      timestamp: 0,
+      axes: [0, 0, 0, 0],
+      buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+    };
+    (window as unknown as { stubPad: typeof pad }).stubPad = pad;
+    navigator.getGamepads = () => [pad as unknown as Gamepad];
+  });
+  const minimap = await openChaseMatch(page);
+  const tilt = (x: number) => page.evaluate((value) => {
+    (window as unknown as { stubPad: { axes: number[] } }).stubPad.axes[2] = value;
+  }, x);
+  // Held left until the view is past the keys' halfway point: it looks east.
+  // A part tilt (100 degrees a second) leaves time to see it there.
+  await tilt(-0.6);
   await expect(minimap).toHaveAttribute('data-heading', 'right');
+  await tilt(0);
+  await expect(page.getByRole('status').filter({ hasText: 'Free look' })).toBeVisible();
+
+  // The camera's right is south now: the fighter walks two cells that way
+  // and the view stays where the stick left it.
+  await page.keyboard.down('d');
+  await expect.poll(async () => (await minimap.getAttribute('data-cell'))?.split(',')[1]).toBe('3');
+  await page.keyboard.up('d');
+  await expect(minimap).toHaveAttribute('data-heading', 'right');
+
+  // R: behind the fighter, who faces south.
+  await page.keyboard.press('r');
+  await expect(minimap).toHaveAttribute('data-heading', 'down');
+  await expect(page.getByRole('status').filter({ hasText: 'Free look' })).toBeHidden();
+});
+
+test('two thumbs on a phone: one walks on the stick while the other drags the view, then Behind', { tag: '@phone' }, async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Touch free look is for touch screens');
+  const minimap = await openChaseMatch(page);
+  const viewport = page.viewportSize()!;
+  const cdp = await page.context().newCDPSession(page);
+  const touch = (
+    type: 'touchStart' | 'touchMove' | 'touchEnd',
+    points: { x: number; y: number; id: number }[]
+  ) => (
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points })
+  );
+  // The left thumb lands low on the left (the stick's zone) and pushes left:
+  // the camera's left, east.
+  const stick = { x: 90, y: viewport.height - 110, id: 1 };
+  await touch('touchStart', [stick]);
+  await touch('touchMove', [{ ...stick, x: stick.x - 50 }]);
+  await expect.poll(() => column(minimap)).toBeGreaterThanOrEqual(2);
+  // The right thumb lands on the open arena and drags right while the left
+  // still walks: look right of south, which is west.
+  const look = { x: viewport.width * 0.45, y: viewport.height * 0.4, id: 2 };
+  await touch('touchStart', [{ ...stick, x: stick.x - 50 }, look]);
+  for (let step = 1; step <= 6; step += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    await touch('touchMove', [{ ...stick, x: stick.x - 50 }, { ...look, x: look.x + step * 40 }]);
+  }
+  await expect(minimap).toHaveAttribute('data-heading', 'left');
+  // The stick still holds its press (east) under the other thumb's drag.
+  await expect(page.locator('[data-touch-stick]')).toHaveAttribute('data-held', 'left');
+  await touch('touchEnd', []);
+
+  // Behind puts the camera back behind the fighter, who faces east.
+  const behind = page.getByRole('button', { name: 'camera behind you' });
+  await expect(behind).toBeVisible();
+  const box = (await behind.boundingBox())!;
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2, id: 3 };
+  await touch('touchStart', [at]);
+  await touch('touchEnd', []);
+  await expect(minimap).toHaveAttribute('data-heading', 'right');
+  await expect(behind).toBeHidden();
 });
