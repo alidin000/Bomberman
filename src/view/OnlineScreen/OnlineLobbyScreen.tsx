@@ -30,6 +30,7 @@ import {
 } from './OnlineScreen.styles';
 import { CONNECTING_MESSAGE, describeOnlineError } from './onlineCopy';
 import { WakingServerNote } from './WakingServerNote';
+import { OfflineNote } from './OfflineNote';
 
 function savedName(): string {
   try {
@@ -425,6 +426,7 @@ export function OnlineLobbyScreen() {
           </div>
           <CompactButton startIcon={<ArrowBackIcon />} color="inherit" onClick={leave}>{MAIN_MENU_LABEL}</CompactButton>
         </OnlineHeader>
+        <OfflineNote />
         {problem && (
           <OnlineError role="alert" aria-labelledby="online-problem-title">
             <h2 id="online-problem-title">{problem.title}</h2>

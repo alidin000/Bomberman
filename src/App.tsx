@@ -15,6 +15,7 @@ import { getArenaMap } from './content/arenaMaps';
 import { CityLoadingCard } from './view/CityArena/CityArena';
 import { MenuPad } from './input/MenuPad';
 import { TouchMode } from './input/TouchMode';
+import { UpdateReadyNote } from './view/UpdateNote/UpdateReadyNote';
 import {
   dailyMatchChunk,
   dojoRoomChunk,
@@ -113,6 +114,8 @@ export function App() {
         <MenuPad />
         {/* Touch controls on touch screens, until a keyboard or pad is used. */}
         <TouchMode />
+        {/* A newer build took over: offer the reload, outside matches. */}
+        <UpdateReadyNote />
         {/* One landmark for every screen; MUI dialogs portal outside it. */}
         <main id="main-content">
           <Routes>

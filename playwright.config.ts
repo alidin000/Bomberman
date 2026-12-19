@@ -24,6 +24,10 @@ export default defineConfig({
     : [['list']],
   use: {
     baseURL: BASE_URL,
+    // The production build keeps itself for offline play with a service
+    // worker, which would serve one test's cached files to the next. Only
+    // e2e/offline.spec.ts lets it run.
+    serviceWorkers: 'block',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     launchOptions: {

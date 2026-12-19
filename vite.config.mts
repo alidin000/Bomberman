@@ -1,8 +1,10 @@
 import { configDefaults, defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
+import { serviceWorkerPlugin } from './tools/offline/serviceWorkerPlugin';
 
 export default defineConfig({
-  plugins: [react()],
+  // The service worker for offline play (src/offline), in builds only.
+  plugins: [react(), serviceWorkerPlugin()],
   define: {
     __GAME_SERVER_URL__: JSON.stringify(process.env.VITE_GAME_SERVER_URL ?? ''),
   },
