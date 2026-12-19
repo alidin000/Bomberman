@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import {
-  GAME_URL, clockSeconds, expect, seatCard, test, waitForLiveRound,
+  GAME_URL, expect, expectClockRunning, seatCard, test, waitForLiveRound,
 } from './fixtures';
 
 async function openMissionDeck(page: Page) {
@@ -41,13 +41,13 @@ test('Local Arena: CPU Hard plays a round with both arena rules on', async ({ pa
     await expect(status).toContainText('Chain reaction');
   });
 
-  await test.step('the round plays on with the CPU thinking every tick', async () => {
+  await test.step('the CPU plays: it drops a bomb while the round runs', async () => {
     await waitForLiveRound(page);
-    const start = await clockSeconds(page);
-    // Five seconds of play: the CPU reads the rules' crates on every
-    // decision; an error there would fail the run (see fixtures).
-    await expect.poll(() => clockSeconds(page), { timeout: 20_000 }).toBeLessThanOrEqual(start - 5);
-    await expect(seatCard(page, 2)).toBeVisible();
+    await expectClockRunning(page);
+    // It reads the rules' marked crates on every decision; an error there
+    // would fail the run (see fixtures). A bomb down shows as "1 of 2".
+    const bombs = seatCard(page, 2).getByRole('img', { name: /^Bombs ready/ });
+    await expect(bombs).not.toHaveAccessibleName(/^Bombs ready (\d+) of \1$/, { timeout: 60_000 });
   });
 
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('gameSetup') ?? '{}').modifiers))
