@@ -4,7 +4,10 @@ import {
   CHASE, chasePose, chaseRigFor, chasedSeat, nextHeading, sightHeightBehind,
   startHeading,
 } from './chaseCamera';
-import { FOG_NEAR_PAD, farCornerViewDepth, farEdgeViewDepth } from './StageAtmosphere';
+import {
+  FOG_NEAR_PAD, KEY_LIGHT_POSITION, ShadowBox, farCornerViewDepth, farEdgeViewDepth, groundAim,
+  shadowBoxFor, shadowHalfFor,
+} from './StageAtmosphere';
 
 const WALL_HEIGHT = 0.94;
 const FIGHTER_CHEST_Y = 0.6;
@@ -72,6 +75,53 @@ describe('the fog in front of the chase camera', () => {
     expect(farEdgeViewDepth(camera, board.minZ) + FOG_NEAR_PAD).toBeLessThan(fighterDepth);
     // The south corners are about 13 cells ahead: the fog starts past them.
     expect(farCornerViewDepth(camera, board)).toBeGreaterThan(12);
+  });
+});
+
+describe('the key light\'s shadows in the chase view', () => {
+  // Board 15 x 13 cells, as in the fog test above.
+  const board = {
+    minX: -7.5, maxX: 7.5, minZ: -5, maxZ: 8,
+  };
+  /** Whether the light's camera, set up as three sets it up, holds every slab corner. */
+  const coversSlab = (box: ShadowBox) => {
+    const [lx, ly, lz] = KEY_LIGHT_POSITION;
+    const light = new THREE.OrthographicCamera(-box.half, box.half, box.half, -box.half, 1, 80);
+    light.position.set(box.x + lx, ly, box.z + lz);
+    light.lookAt(box.x, 0, box.z);
+    light.updateMatrixWorld();
+    return [board.minX, board.maxX].every((x) => [board.minZ, board.maxZ].every((z) => {
+      const corner = new THREE.Vector3(x, 0, z).applyMatrix4(light.matrixWorldInverse);
+      return Math.abs(corner.x) <= box.half && Math.abs(corner.y) <= box.half;
+    }));
+  };
+
+  it('fall across the whole board, not only round where the camera looks', () => {
+    // The fighter on the top-left spawn cell, looking down the board.
+    const camera = new THREE.PerspectiveCamera(CHASE.fovDeg, 16 / 9, 0.1, 200);
+    camera.position.set(-6, CHASE.height, -3.5 - CHASE.back);
+    camera.lookAt(-6, CHASE.aimY, -3.5 + CHASE.ahead);
+    camera.updateMatrixWorld();
+    const ground = groundAim(camera, new THREE.Vector3());
+    const distance = camera.position.distanceTo(ground);
+    const box = (chase: number) => shadowBoxFor(
+      ground.x,
+      ground.z,
+      distance,
+      board,
+      chase,
+      { x: 0, z: 0, half: 0 }
+    );
+    // The overhead view's box round the aim left the far right without shadows.
+    expect(coversSlab(box(0))).toBe(false);
+    expect(coversSlab(box(1))).toBe(true);
+    // No coarser than the overhead view's own box over this board.
+    expect(box(1).half).toBeLessThanOrEqual(shadowHalfFor(Math.hypot(13.2, 9.6)));
+  });
+
+  it('leave the overhead view\'s box as it was', () => {
+    expect(shadowBoxFor(1, 2, 16, board, 0, { x: 0, z: 0, half: 0 }))
+      .toEqual({ x: 1, z: 2, half: shadowHalfFor(16) });
   });
 });
 

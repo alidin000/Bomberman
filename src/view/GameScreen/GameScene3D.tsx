@@ -2691,7 +2691,8 @@ function CameraRig({
       lookAt.z + shakeZ + ((aim ? aim[2] - lookAt.z : 0) * blend),
     );
     // What the scene does differently in the chase view reads this (the
-    // city cut-away rises out of it); nothing hides or lowers for it.
+    // city cut-away rises out of it, the shadows cover the whole board);
+    // nothing hides or lowers for it.
     chaseSight.blend = blend;
     const perspective = camera as THREE.PerspectiveCamera;
     if (perspective.isPerspectiveCamera) {

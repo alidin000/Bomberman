@@ -136,7 +136,7 @@ export function sightHeightBehind(
 /**
  * How far the chase view is blended in (0 is the overhead view, 1 the chase
  * view), as the camera rig last drew it, for the scene parts that differ
- * between the two views: the city cut-away.
+ * between the two views: the city cut-away and the key light's shadow box.
  *
  * Nothing is lowered or hidden for the chase view: it is a 3D view, so
  * buildings and landmarks keep their full height in it.

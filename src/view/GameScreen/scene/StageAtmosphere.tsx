@@ -4,6 +4,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { StageLook } from '../../../content/stageLooks';
 import { isLikelyLowEndDevice } from '../gamePreferences';
+import { chaseSight } from './chaseCamera';
 
 /** Where the scene's one directional light sits (and casts its shadow from). */
 export const KEY_LIGHT_POSITION: [number, number, number] = [-8, 15, 9];
@@ -70,6 +71,45 @@ export function farCornerViewDepth(camera: THREE.Camera, board: BoardCorners): n
   return depth;
 }
 
+/** How far past the slab's corners the chase view's shadow box reaches. */
+export const CHASE_SHADOW_MARGIN = 3;
+
+/** A shadow box: its centre on the ground and half its side. */
+export type ShadowBox = { x: number; z: number; half: number };
+const SHADOW_BOX: ShadowBox = { x: 0, z: 0, half: 0 };
+
+/**
+ * The key light's shadow box for a camera that looks at ground point
+ * (aimX, aimZ) from `distance` away, into `out`. Overhead it is a box round
+ * where the camera looks, as large as the view needs. The chase camera looks
+ * along the board from low down and sees it out to the far corners, where a
+ * box round its aim (half 9, as near as it is) left the far side of the board
+ * without shadows. So as the chase view blends in (`chase`, 0 to 1), the box
+ * moves to cover the whole slab and a margin round it, about as fine as the
+ * overhead view's.
+ */
+/* eslint-disable no-param-reassign -- fills the caller's box: no allocation per frame */
+export function shadowBoxFor(
+  aimX: number,
+  aimZ: number,
+  distance: number,
+  board: BoardCorners | undefined,
+  chase: number,
+  out: ShadowBox
+): ShadowBox {
+  out.x = aimX;
+  out.z = aimZ;
+  out.half = shadowHalfFor(distance);
+  if (!board || chase <= 0) return out;
+  const slabHalf = Math.hypot(board.maxX - board.minX, board.maxZ - board.minZ) / 2;
+  const half = Math.min(SHADOW_MAX_HALF, slabHalf + CHASE_SHADOW_MARGIN);
+  out.x += ((board.minX + board.maxX) / 2 - aimX) * chase;
+  out.z += ((board.minZ + board.maxZ) / 2 - aimZ) * chase;
+  out.half += (half - out.half) * chase;
+  return out;
+}
+/* eslint-enable no-param-reassign */
+
 /**
  * The stage's three scene lights, recoloured from its look (same count, kinds
  * and key-light position as before, so no shader changes), and one linear fog
@@ -115,14 +155,23 @@ function StageAtmosphereBase({
       fog.far = fog.near + look.fog.range;
     }
     // The key light follows where the camera looks, its direction unchanged,
-    // and its shadow box covers what is in view. Snapped to the shadow map's
-    // texels, so shadows do not shimmer as the camera glides.
+    // and its shadow box covers what is in view (the whole board, in the
+    // chase view). Snapped to the shadow map's texels, so shadows do not
+    // shimmer as the camera glides.
     const key = keyRef.current;
     if (!key) return;
-    const aim = groundAim(camera, AIM);
-    const half = shadowHalfFor(camera.position.distanceTo(aim));
+    const ground = groundAim(camera, AIM);
+    const box = shadowBoxFor(
+      ground.x,
+      ground.z,
+      camera.position.distanceTo(ground),
+      board,
+      chaseSight.blend,
+      SHADOW_BOX
+    );
+    const { half } = box;
     const texel = (half * 2) / mapSize;
-    aim.set(Math.round(aim.x / texel) * texel, 0, Math.round(aim.z / texel) * texel);
+    const aim = AIM.set(Math.round(box.x / texel) * texel, 0, Math.round(box.z / texel) * texel);
     const [lx, ly, lz] = KEY_LIGHT_POSITION;
     key.position.set(aim.x + lx, ly, aim.z + lz);
     key.target.position.copy(aim);
