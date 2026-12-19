@@ -24,6 +24,7 @@
     "server:start": "node server-dist/index.mjs",
     "build": "vite build",
     "gates": "esbuild tools/city/gates.ts --bundle --platform=node --target=node22 --format=esm --loader:.txt=text --outfile=tools/city/.build/gates.mjs && node tools/city/.build/gates.mjs",
+    "cpu:traps": "esbuild tools/cpuTraps.ts --bundle --platform=node --target=node22 --format=esm --loader:.txt=text --log-level=warning --outfile=tools/.build/cpuTraps.mjs && node tools/.build/cpuTraps.mjs",
     "net:latency": "esbuild tools/net/latencyProbe.ts --bundle --platform=node --target=node22 --format=esm --loader:.txt=text --external:ws --log-level=warning --outfile=tools/net/.build/latencyProbe.mjs && node tools/net/.build/latencyProbe.mjs",
     "net:load": "esbuild tools/net/roomLoad.ts --bundle --platform=node --target=node22 --format=esm --loader:.txt=text --external:ws --log-level=warning --outfile=tools/net/.build/roomLoad.mjs && node tools/net/.build/roomLoad.mjs",
     "lint": "eslint src server --ext .ts,.tsx",

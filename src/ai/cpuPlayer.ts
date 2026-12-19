@@ -38,7 +38,15 @@ import {
   getShadowCloneFormationCells,
   SHADOW_CLONE_FORMATION_MS,
 } from '../engine/characterAbilities';
-import { GameMap, gameItem, isBomb } from '../model/gameItem';
+import {
+  ARENA_CHARGE_OWNER,
+  CHAIN_FUSE_MS,
+  CHAIN_RANGE,
+  hasModifier,
+} from '../engine/arenaModifiers';
+import {
+  GameMap, gameItem, isBomb, isObstacle,
+} from '../model/gameItem';
 import { CpuLevelId, getCpuLevelId } from './controllers';
 
 export interface CpuLevel {
@@ -85,6 +93,12 @@ export interface CpuLevel {
   // none could within `monsterRestMs` of arriving.
   monsterThreatMs: number;
   monsterRestMs: number;
+  // Arena rules (engine/arenaModifiers.ts). The marks are on screen; the
+  // timers are not, and the CPU never reads them. `burstSense` is the share
+  // of marked crates whose chain burst it foresees (rolled once per crate);
+  // `chainHunt` bombs a marked crate whose burst would catch a rival.
+  burstSense: number;
+  chainHunt: boolean;
 }
 
 export const CPU_LEVELS: Record<CpuLevelId, CpuLevel> = {
@@ -112,6 +126,8 @@ export const CPU_LEVELS: Record<CpuLevelId, CpuLevel> = {
     roomy: false,
     monsterThreatMs: 500,
     monsterRestMs: 300,
+    burstSense: 0.35,
+    chainHunt: false,
   },
   normal: {
     id: 'normal',
@@ -137,6 +153,8 @@ export const CPU_LEVELS: Record<CpuLevelId, CpuLevel> = {
     roomy: true,
     monsterThreatMs: 700,
     monsterRestMs: 700,
+    burstSense: 0.8,
+    chainHunt: false,
   },
   hard: {
     id: 'hard',
@@ -162,6 +180,8 @@ export const CPU_LEVELS: Record<CpuLevelId, CpuLevel> = {
     roomy: true,
     monsterThreatMs: 900,
     monsterRestMs: 1000,
+    burstSense: 1,
+    chainHunt: true,
   },
 };
 
@@ -198,6 +218,10 @@ type DangerField = {
   // The next lethal window: [onset, clear] ms from now.
   onset: Float64Array;
   clear: Float64Array;
+  // Arena rules: when a foreseen chain burst first reaches each cell, and
+  // when the last one's flames are out (ms from now).
+  burst: Float64Array;
+  chainEnd: number;
 };
 
 type BlastEntry = {
@@ -256,6 +280,13 @@ export interface CpuSquad {
   readonly fuses: number[];
   readonly blasts: Int32Array[];
   readonly blastCache: Map<string, BlastEntry>;
+  // Arena rules: the marked crates a blast would burst (stamped by
+  // markBurstable, in crateCells order) and each one's foreseen burst time.
+  readonly crateAt: Int32Array;
+  readonly crateMark: Int32Array;
+  crateMarkId: number;
+  readonly crateCells: Int32Array;
+  readonly burstAt: Float64Array;
 }
 
 const NONE = -1e9;
@@ -315,6 +346,8 @@ function createField(size: number): DangerField {
     flameEnd: new Float64Array(size),
     onset: new Float64Array(size),
     clear: new Float64Array(size),
+    burst: new Float64Array(size),
+    chainEnd: 0,
   };
 }
 
@@ -395,6 +428,11 @@ export function createCpuSquad(state: GameEngineState | null): CpuSquad | null {
     fuses: [],
     blasts: [],
     blastCache: new Map(),
+    crateAt: new Int32Array(size),
+    crateMark: new Int32Array(size),
+    crateMarkId: 0,
+    crateCells: new Int32Array(size),
+    burstAt: new Float64Array(size),
   };
 }
 
@@ -424,8 +462,26 @@ function blastCells(squad: CpuSquad, bomb: BombState, map: GameMap, cache: boole
   return cells;
 }
 
-function perceives(brain: CpuBrain, state: GameEngineState, bomb: BombState): boolean {
+// Does this CPU foresee the chain burst of the marked crate on `cell`?
+// Rolled once per crate and CPU, so its belief holds from one decision to
+// the next.
+function sensesBurst(squad: CpuSquad, brain: CpuBrain, cell: number): boolean {
+  const sense = brain.level.burstSense;
+  return sense >= 1 || (sense > 0 && roll(squad.seed, cell, brain.slot, 11) < sense);
+}
+
+function perceives(
+  squad: CpuSquad,
+  brain: CpuBrain,
+  state: GameEngineState,
+  bomb: BombState
+): boolean {
   if (bomb.ownerId === brain.playerId) return true;
+  // A chain burst lands on the marked crate a blast just broke. A CPU that
+  // foresaw it (foreseeBursts) knows it is there; its 0.4 s fuse is
+  // shorter than any reaction.
+  if (bomb.ownerId === ARENA_CHARGE_OWNER && bomb.ticksRemaining <= CHAIN_FUSE_MS
+    && sensesBurst(squad, brain, bomb.y * squad.width + bomb.x)) return true;
   const seenAt = brain.seen.get(bomb.id);
   return seenAt !== undefined && (state.tick - seenAt) * TICK_MS >= brain.level.reactionMs;
 }
@@ -454,6 +510,177 @@ function blastEndMs(state: GameEngineState, bombs: BombState[], ownerId: string 
   return end;
 }
 
+// Chain reaction: the marked crates (powder, and volatile ones not yet lit)
+// that burst when a blast breaks them and that this CPU foresees. Returns
+// how many; each starts with no burst foreseen.
+function markBurstable(squad: CpuSquad, state: GameEngineState, brain: CpuBrain): number {
+  const rules = state.arenaRules;
+  if (!rules || !hasModifier(state.config, 'chainReaction')) return 0;
+  squad.crateMarkId += 1;
+  const id = squad.crateMarkId;
+  const { width } = squad;
+  let count = 0;
+  for (let list = 0; list < 2; list += 1) {
+    const crates = list === 0 ? rules.powder : rules.volatile;
+    for (let i = 0; i < crates.length; i += 1) {
+      const { x, y } = crates[i];
+      const cell = y * width + x;
+      if (state.map[y]?.[x] === 'Box' && squad.crateMark[cell] !== id
+        && sensesBurst(squad, brain, cell)) {
+        squad.crateMark[cell] = id;
+        squad.crateAt[cell] = count;
+        squad.crateCells[count] = cell;
+        squad.burstAt[count] = Infinity;
+        count += 1;
+      }
+    }
+  }
+  return count;
+}
+
+// When a blast reaching marked crate `j` at `hitAt` makes it go off: a crate
+// still standing bursts CHAIN_FUSE_MS later; one already broken holds its
+// burst charge, which the blast sets off at once.
+function burstTime(squad: CpuSquad, j: number, hitAt: number): number {
+  return squad.burstAt[j] - CHAIN_FUSE_MS < hitAt ? hitAt : hitAt + CHAIN_FUSE_MS;
+}
+
+// Walks crate `i`'s burst: its own cell, then CHAIN_RANGE along each line,
+// stopped by walls and (inclusive) by crates still standing when it goes
+// off, as the engine's rays are. `visit` returns true to note a change.
+function walkBurst(
+  squad: CpuSquad,
+  state: GameEngineState,
+  i: number,
+  visit: (cell: number, at: number) => boolean
+): boolean {
+  const {
+    width, crateAt, crateMark, crateMarkId,
+  } = squad;
+  const origin = squad.crateCells[i];
+  const at = squad.burstAt[i];
+  let changed = visit(origin, at);
+  const ox = origin % width;
+  const oy = (origin - ox) / width;
+  for (let dir = 0; dir < 4; dir += 1) {
+    for (let step = 1; step <= CHAIN_RANGE; step += 1) {
+      const x = ox + DX[dir] * step;
+      const y = oy + DY[dir] * step;
+      const item = state.map[y]?.[x];
+      if (item === undefined || item === 'Wall') break;
+      const cell = y * width + x;
+      if (visit(cell, at)) changed = true;
+      if (crateMark[cell] === crateMarkId) {
+        if (squad.burstAt[crateAt[cell]] - CHAIN_FUSE_MS >= at) break;
+      } else if (item === 'Box' || isObstacle(item)) {
+        break;
+      }
+    }
+  }
+  return changed;
+}
+
+// Would marked crate `i`'s burst (as last marked by markBurstable) catch a
+// rival? Then a bomb that reaches the crate reaches the rival too.
+function burstCoversRival(
+  squad: CpuSquad,
+  state: GameEngineState,
+  me: PlayerState,
+  i: number
+): boolean {
+  const { width } = squad;
+  const saved = squad.burstAt[i];
+  // Walk it as if it went off now, so standing crates stop it.
+  squad.burstAt[i] = 0;
+  const hit = walkBurst(squad, state, i, (cell) => {
+    for (let p = 0; p < state.players.length; p += 1) {
+      const rival = state.players[p];
+      if (rival.alive && rival.id !== me.id
+        && Math.round(rival.y) * width + Math.round(rival.x) === cell) return true;
+    }
+    return false;
+  });
+  squad.burstAt[i] = saved;
+  return hit;
+}
+
+/**
+ * Chain reaction: a blast that breaks a marked crate makes it burst
+ * CHAIN_FUSE_MS later (CHAIN_RANGE along each line), which can break the
+ * next marked crate or set off a bomb. Settles each foreseen crate's burst
+ * time (and, for a CPU that sees bomb chains, the bombs a burst sets off),
+ * then marks the bursts' lethal windows. Without the rule, or with no
+ * marked crate it foresees, nothing changes.
+ */
+function foreseeBursts(
+  squad: CpuSquad,
+  state: GameEngineState,
+  brain: CpuBrain,
+  field: DangerField,
+  count: number,
+  markId: number
+): void {
+  const crates = markBurstable(squad, state, brain);
+  if (crates === 0) return;
+  const {
+    fuses, blasts, crateAt, crateMark, burstAt, bombAt, bombAtMark,
+  } = squad;
+  const id = squad.crateMarkId;
+  const { chains } = brain.level;
+  const reach = (cell: number, at: number): boolean => {
+    let changed = false;
+    if (crateMark[cell] === id) {
+      const j = crateAt[cell];
+      const next = burstTime(squad, j, at);
+      if (next < burstAt[j]) {
+        burstAt[j] = next;
+        changed = true;
+      }
+    }
+    if (chains && bombAtMark[cell] === markId) {
+      const target = bombAt[cell];
+      if (fuses[target] > at) {
+        fuses[target] = at;
+        changed = true;
+      }
+    }
+    return changed;
+  };
+  for (let pass = 0; pass <= count + crates; pass += 1) {
+    let updated = false;
+    for (let s = 0; s < count; s += 1) {
+      const cells = blasts[s];
+      for (let c = 0; c < cells.length; c += 1) {
+        if (reach(cells[c], fuses[s])) updated = true;
+      }
+    }
+    for (let i = 0; i < crates; i += 1) {
+      if (burstAt[i] !== Infinity && walkBurst(squad, state, i, reach)) updated = true;
+    }
+    if (!updated) break;
+  }
+  // A burst may land up to a tick after the blast that broke its crate.
+  const { onset, clear, burst } = field;
+  const mark = (cell: number, at: number): boolean => {
+    const end = at + EXPLOSION_MS + TICK_MS;
+    if (at < onset[cell]) onset[cell] = at;
+    if (end > clear[cell]) clear[cell] = end;
+    if (at < burst[cell]) burst[cell] = at;
+    if (end > field.chainEnd) field.chainEnd = end;
+    return false;
+  };
+  for (let i = 0; i < crates; i += 1) {
+    if (burstAt[i] !== Infinity) walkBurst(squad, state, i, mark);
+  }
+}
+
+// When its own flames are out, and the bursts they would set off with them
+// (squad.live as last built).
+function ownDangerEndMs(squad: CpuSquad, state: GameEngineState, me: PlayerState): number {
+  const own = blastEndMs(state, state.bombs, me.id);
+  return own > 0 ? Math.max(own, squad.live.chainEnd) : 0;
+}
+
 // Lethal windows per cell, from what this CPU has noticed (plus `extra`
 // bombs it is thinking of dropping). Chain reactions follow the engine: a
 // bomb inside another bomb's blast goes off no later than it.
@@ -469,6 +696,8 @@ function buildDanger(
   flameEnd.fill(NONE);
   onset.fill(Infinity);
   clear.fill(NONE);
+  field.burst.fill(Infinity);
+  field.chainEnd = 0;
   for (let i = 0; i < state.explosions.length; i += 1) {
     const flame = state.explosions[i];
     const cell = flame.y * width + flame.x;
@@ -519,7 +748,7 @@ function buildDanger(
   const list = squad.bombList;
   list.length = 0;
   for (let i = 0; i < state.bombs.length; i += 1) {
-    if (perceives(brain, state, state.bombs[i])) list.push(state.bombs[i]);
+    if (perceives(squad, brain, state, state.bombs[i])) list.push(state.bombs[i]);
   }
   const realCount = list.length;
   if (extra) for (let i = 0; i < extra.length; i += 1) list.push(extra[i]);
@@ -553,6 +782,7 @@ function buildDanger(
     }
     if (!updated) break;
   }
+  foreseeBursts(squad, state, brain, field, list.length, markId);
   // Naruto's blast-area clones are nonlethal, but they become solid after two
   // seconds. Treat their occupied interval as danger so an escape never ends
   // inside the future barricade or tries to cross it after it has formed.
@@ -985,6 +1215,26 @@ function markHuntSpots(
   }
 }
 
+// Chain reaction, harder CPUs: the cells from which a bomb reaches a marked
+// crate whose burst would catch a rival count as hunting spots too.
+function markChainHuntSpots(
+  squad: CpuSquad,
+  state: GameEngineState,
+  brain: CpuBrain,
+  me: PlayerState,
+  range: number
+): void {
+  const { width } = squad;
+  const crates = markBurstable(squad, state, brain);
+  for (let i = 0; i < crates; i += 1) {
+    if (burstCoversRival(squad, state, me, i)) {
+      const cell = squad.crateCells[i];
+      const x = cell % width;
+      markLines(squad, state.map, x, (cell - x) / width, range);
+    }
+  }
+}
+
 function nearestEnemyDistance(
   state: GameEngineState,
   me: PlayerState,
@@ -1033,13 +1283,17 @@ function planGoal(
   const margin = level.marginMs;
   const range = me.bombRange + (me.characterId === 'deidara' || me.characterId === 'sasuke' ? 1 : 0);
   const hasBomb = me.activeBombs < bombLimit(me);
-  if (hasBomb && level.hunt > 0) markHuntSpots(squad, state, me, range);
+  if (hasBomb && level.hunt > 0) {
+    markHuntSpots(squad, state, me, range);
+    if (level.chainHunt) markChainHuntSpots(squad, state, brain, me, range);
+  }
   const lateRound = state.config.mode !== 'solo'
     && state.roundElapsedMs > VERSUS_ROUND_MS - CENTRE_SEEK_MS;
   const perDrop = lateRound ? getPressureBlocksPerDrop(state) : 1;
   setScreenBox(state, me, 1);
-  // Never wander back into its own blast before it has gone off.
-  const start = startSearch(squad, me, cellMs, 0, blastEndMs(state, state.bombs, me.id));
+  // Never wander back into its own blast (or a burst it sets off) before
+  // it has gone off.
+  const start = startSearch(squad, me, cellMs, 0, ownDangerEndMs(squad, state, me));
   const {
     stamp, depth, parent, queue, arrive,
   } = squad;
@@ -1207,7 +1461,8 @@ function tryBomb(
   // escape, however short the level's horizon for other bombs.
   const ownEnd = Math.max(
     blastEndMs(state, state.bombs, me.id),
-    blastEndMs(state, preview.bombs, null)
+    blastEndMs(state, preview.bombs, null),
+    squad.whatIf.chainEnd
   );
   const rash = hits.enemies === 0 && level.rashChance > 0
     && roll(squad.seed, state.tick, brain.slot, 3) < level.rashChance;
@@ -1402,7 +1657,7 @@ export function thinkCpuPlayer(
     }
     if (state.tick < brain.slipUntilTick) return null;
     const restMs = Math.max(level.horizonMs, MIN_REST_MS);
-    const ownEnd = blastEndMs(state, state.bombs, me.id);
+    const ownEnd = ownDangerEndMs(squad, state, me);
     if (!brain.fleeing
       || !pathStillSafe(squad, brain, me, cellMs, level.marginMs, restMs, ownEnd)) {
       // No way out with its usual margin: a tight one beats standing still.
