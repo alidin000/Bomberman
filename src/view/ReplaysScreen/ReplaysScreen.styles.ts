@@ -106,24 +106,3 @@ export const ReplaysActions = styled('div')({
   gap: space[100],
   width: '100%',
 });
-
-// What "Copy link" did, under the buttons that copy one (ReplayLinkCopy).
-export const ReplayLinkNote = styled('p')({
-  // In a row of buttons, a line of its own.
-  flexBasis: '100%',
-  '&&': {
-    ...textStyles.body5,
-    margin: 0,
-    color: 'inherit',
-  },
-  '& input': {
-    ...textStyles.body5,
-    display: 'block',
-    width: '100%',
-    marginTop: space[50],
-    padding: `${space[25]}px ${space[50]}px`,
-    color: 'var(--anime-ink)',
-    background: 'var(--anime-paper-light)',
-    border: '2px solid var(--anime-ink)',
-  },
-});

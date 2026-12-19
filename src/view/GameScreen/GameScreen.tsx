@@ -1168,7 +1168,6 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
           hubLabel={hubReturn?.label}
           onVillageHub={goToHub}
           onWatchReplay={watchReplay}
-          shareReplay={finishedReplay}
         />
       )}
       <MemoSettingsScreen
