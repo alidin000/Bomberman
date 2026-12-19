@@ -27,6 +27,7 @@ import {
 } from './engineLoop';
 import { useGamepadInput } from './useGamepadInput';
 import { squareBombPress } from '../input/villageInteract';
+import { steerFor } from '../input/chaseSteering';
 import type { VillageInteractable } from '../content/villageSquare';
 import { isCpuSlot } from '../ai/controllers';
 import { EngineStore, createEngineStore, PublishingEngineStore } from './engineStore';
@@ -93,6 +94,11 @@ export function useGameEngineStore(
   // falls back to the newest key still down instead of stopping the player.
   const heldDirectionsRef = useRef<Record<string, HeldDirection[]>>({});
   const releasedDirectionRef = useRef<Record<string, { direction: Direction; atMs: number }>>({});
+
+  // The board direction a key already held was pressed with, if it is held.
+  const heldDirectionFor = useCallback((playerId: string, key: string) => (
+    heldDirectionsRef.current[playerId]?.find((held) => held.key === key)?.direction
+  ), []);
 
   const clearMovement = useCallback(() => {
     loop.activeMovement = {};
@@ -175,14 +181,15 @@ export function useGameEngineStore(
     current.players.forEach((player, index) => {
       if (isCpuSlot(current.config, index)) return;
       const bindings = getPlayerBindings(keyBindings, index);
-      const direction = bindings && getInputDirection(getInputStateForKey(key, bindings));
-      if (!direction) return;
+      const keyDirection = bindings && getInputDirection(getInputStateForKey(key, bindings));
+      if (!keyDirection) return;
+      const direction = heldDirectionFor(player.id, key) ?? steerFor(player.id, keyDirection);
       heldDirectionsRef.current[player.id] = [
         ...(heldDirectionsRef.current[player.id] ?? []).filter((held) => held.key !== key),
         { direction, key },
       ];
     });
-  }, [keyBindings]);
+  }, [keyBindings, heldDirectionFor]);
 
   // Bomb, detonate, ultimate or cover for any human seat (pads press these).
   const isActionKey = useCallback((current: GameEngineState, key: string) => (
@@ -227,8 +234,11 @@ export function useGameEngineStore(
       const input = getInputStateForKey(key, bindings);
       if (hasInput(input)) {
         event.preventDefault();
-        const direction = getInputDirection(input);
-        if (direction) {
+        const keyDirection = getInputDirection(input);
+        if (keyDirection) {
+          // With the chase camera a key means "relative to the camera" when it
+          // goes down; held, it keeps that board direction (input/chaseSteering).
+          const direction = heldDirectionFor(player.id, key) ?? steerFor(player.id, keyDirection);
           heldDirectionsRef.current[player.id] = [
             ...(heldDirectionsRef.current[player.id] ?? []).filter((held) => held.key !== key),
             { direction, key },
@@ -265,7 +275,7 @@ export function useGameEngineStore(
     }
 
     if (handledDirectionalInput) event.preventDefault();
-  }, [keyBindings, dispatch, getFallback, holdWhileIdle, isActionKey, loop]);
+  }, [keyBindings, dispatch, getFallback, heldDirectionFor, holdWhileIdle, isActionKey, loop]);
 
   const handleKeyUp = useCallback((event: KeyboardEvent) => {
     const current = loop.state;
@@ -288,9 +298,10 @@ export function useGameEngineStore(
       if (!bindings) continue;
 
       const player = current.players[i];
-      const direction = getInputDirection(getInputStateForKey(key, bindings));
-      if (!direction) continue;
+      const keyDirection = getInputDirection(getInputStateForKey(key, bindings));
+      if (!keyDirection) continue;
 
+      const direction = heldDirectionFor(player.id, key) ?? keyDirection;
       const held = (heldDirectionsRef.current[player.id] ?? []).filter((item) => item.key !== key);
       heldDirectionsRef.current[player.id] = held;
       releasedDirectionRef.current[player.id] = { direction, atMs: loop.motion.simTimeMs };
@@ -312,7 +323,7 @@ export function useGameEngineStore(
         delete loop.activeMovement[player.id];
       }
     }
-  }, [keyBindings, clearMovement, getFallback, loop]);
+  }, [keyBindings, clearMovement, getFallback, heldDirectionFor, loop]);
 
   useEffect(() => {
     window.addEventListener('keydown', handleKeyDown);

@@ -9,6 +9,7 @@ import {
 } from './motionStore';
 import { clearCues, recordStepCues } from './cueStore';
 import { getInputStateForKey } from '../input/humanController';
+import { steerFor } from '../input/chaseSteering';
 import {
   getOnlineSession, OnlineSession, OnlineSessionSnapshot,
 } from '../network/onlineSession';
@@ -94,10 +95,13 @@ export function useOnlineInput(
     if (!enabled) return undefined;
     const down = (event: KeyboardEvent) => {
       const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-      const direction = inputDirection(key);
-      if (direction) {
+      const keyDirection = inputDirection(key);
+      if (keyDirection) {
         event.preventDefault();
         if (event.repeat || heldRef.current.some((held) => held.key === key)) return;
+        // The chase camera steers a key when it goes down; held, it keeps
+        // that board direction (input/chaseSteering.ts).
+        const direction = steerFor(null, keyDirection);
         heldRef.current = [...heldRef.current, { key, direction }];
         const fallback = heldRef.current.length > 1
           ? heldRef.current[heldRef.current.length - 2].direction
