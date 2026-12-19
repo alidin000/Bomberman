@@ -441,6 +441,10 @@ export const PlayerKits = styled.ul({
   },
 });
 
+const PHONE_OR_SHORT = '@media (max-width: 640px), (max-height: 560px) and (min-width: 641px)';
+// Up from the bottom edge over the touch band (portrait) and the safe area.
+const ON_TOUCH_BAND = 'var(--touch-bottom, 0px) + env(safe-area-inset-bottom, 0px)';
+
 export const FeedbackCaption = styled.div({
   ...textStyles.body4,
   position: 'absolute',
@@ -486,6 +490,24 @@ export const FeedbackCaption = styled.div({
     // Above the touch band and the one-line strip on it.
     'html[data-touch="on"] &': {
       bottom: `calc(${space[700]}px + var(--touch-bottom, 0px) + env(safe-area-inset-bottom, 0px))`,
+    },
+  },
+  // Online (data-match-bar): over the match bar, whose top is 70 px above
+  // where it starts, and on phones and short screens over the one-line
+  // strip that stands over it (80 px up, 43 px tall: GameHUD.styles
+  // BOTTOM_LINE). MatchBeatOverlay stands its plates over this box.
+  '[data-match-bar] &': {
+    bottom: space[800],
+  },
+  'html[data-touch="on"] [data-match-bar] &': {
+    bottom: `calc(${space[800]}px + ${ON_TOUCH_BAND})`,
+  },
+  [PHONE_OR_SHORT]: {
+    '[data-match-bar] &': {
+      bottom: `calc(${space[800]}px + ${space[600]}px)`,
+    },
+    'html[data-touch="on"] [data-match-bar] &': {
+      bottom: `calc(${space[800]}px + ${space[600]}px + ${ON_TOUCH_BAND})`,
     },
   },
 });

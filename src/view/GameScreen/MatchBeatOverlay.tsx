@@ -18,6 +18,9 @@ type MatchBeatOverlayProps = {
   // The campaign camera centres its lone player, so the plates sit above
   // the bottom HUD band there instead.
   campaign: boolean;
+  // Online: the match bar on the bottom edge, and the caption over it.
+  // eslint-disable-next-line react/require-default-props -- defaulted to false in the signature
+  matchBar?: boolean;
 };
 
 // The feedback caption (GameScreen.styles FeedbackCaption) sits this far up
@@ -30,9 +33,17 @@ const CAPTION_HEIGHT_PX = { row: 44, phone: 64 };
  * HUD band and the caption: a knockout's or a hit's caption arrives with the
  * round-over plate, and the boss's entrance caption with its title card.
  */
-export function bottomPlateOffset(width: number, height: number, insetBottom: number): number {
+export function bottomPlateOffset(
+  width: number,
+  height: number,
+  insetBottom: number,
+  matchBar = false
+): number {
   const layout = hudLayout(width, height) === 'phone' ? 'phone' : 'row';
   const band = Math.round(insetBottom * height) + 8;
+  // Online the caption stands on the bottom band (over the match bar, and
+  // the one-line strip over it), so the plate goes a caption higher.
+  if (matchBar) return band + CAPTION_HEIGHT_PX[layout] + 8;
   return Math.max(band, CAPTION_BOTTOM_PX[layout] + CAPTION_HEIGHT_PX[layout] + 8);
 }
 
@@ -46,16 +57,16 @@ export function bottomPlateOffset(width: number, height: number, insetBottom: nu
 // Memoised: GameScreen renders on every engine publish, these props change
 // a few times per round.
 export const MatchBeatOverlay = React.memo(({
-  countdown, go, line, roundOver, hudScale, campaign,
+  countdown, go, line, roundOver, hudScale, campaign, matchBar = false,
 }: MatchBeatOverlayProps) => {
   const { width, height } = useViewportSize();
   // Touch controls and the safe area move the bands (and so the plates).
   const device = useHudDevice();
   if (!countdown && !go && !roundOver) return null;
-  const insets = hudInsets(hudScale, width, height, device);
+  const insets = hudInsets(hudScale, width, height, device, { matchBar, sidePanels: campaign });
   let place: React.CSSProperties = { top: Math.round(insets.top * height) + 8 };
   if (hudLayout(width, height) === 'short') place = { top: 8 };
-  else if (campaign) place = { bottom: bottomPlateOffset(width, height, insets.bottom) };
+  else if (campaign) place = { bottom: bottomPlateOffset(width, height, insets.bottom, matchBar) };
   return (
     <BeatLayer style={place}>
       {countdown && (

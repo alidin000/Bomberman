@@ -221,7 +221,7 @@ export function OnlineGameScreen() {
       {overviewShowing && cityArena && (
         <RoundOverviewPlate store={engine.store} entry={cityArena} named onSkip={skipOverview} />
       )}
-      <MatchAnnouncer store={engine.store} caption={feedback.caption} eventId={feedback.eventId} roundOver={roundOver} held={state.paused || state.phase !== 'playing'} hudScale={preferences.hudScale} campaign={state.campaign} overview={overviewShowing} />
+      <MatchAnnouncer store={engine.store} caption={feedback.caption} eventId={feedback.eventId} roundOver={roundOver} held={state.paused || state.phase !== 'playing'} hudScale={preferences.hudScale} campaign={state.campaign} overview={overviewShowing} matchBar />
       {touchMode && online.seat !== null && (
         // Online has one local control set; the server seat only selects the
         // fighter whose kit and ultimate charge the overlay displays.

@@ -92,6 +92,9 @@ type MatchAnnouncerProps = {
    */
   // eslint-disable-next-line react/require-default-props -- defaulted to false in the signature
   overview?: boolean;
+  /** Online: the match bar on the bottom edge (MatchBeatOverlay keeps its plates over it). */
+  // eslint-disable-next-line react/require-default-props -- defaulted to false in the signature
+  matchBar?: boolean;
 };
 
 /**
@@ -101,7 +104,7 @@ type MatchAnnouncerProps = {
  * frozen), then captions. Re-renders per countdown number, not per tick.
  */
 export function MatchAnnouncer({
-  store, caption, eventId, roundOver, held, hudScale, campaign, overview = false,
+  store, caption, eventId, roundOver, held, hudScale, campaign, overview = false, matchBar = false,
 }: MatchAnnouncerProps) {
   const selectBeat = useMemo(createRoundBeatSelector, []);
   const beat = useEngineSelector(store, selectBeat);
@@ -133,6 +136,7 @@ export function MatchAnnouncer({
         roundOver={roundOver}
         hudScale={hudScale}
         campaign={campaign}
+        matchBar={matchBar}
       />
     </>
   );
