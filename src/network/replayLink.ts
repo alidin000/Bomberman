@@ -49,7 +49,7 @@ const MAX_LINK_TICKS = (2 * 60 * 60 * 1000) / TICK_MS;
 // The live loop only ever ticks TICK_MS; a recording may also hold other
 // lengths, but never a negative or a huge one.
 const MAX_TICK_MS = 1000;
-// The largest arena is a city of about 40 cells a side.
+// The largest arena (a city or a village) is 35 cells a side.
 const MAX_MAP_SIDE = 64;
 const MAX_ROUNDS = 9;
 
@@ -326,9 +326,10 @@ export async function createReplayLink(
   replay: PackedReplay,
   origin: string = window.location.origin
 ): Promise<ReplayLinkResult> {
-  // What the opener will check, checked here first: a link that would only
-  // say "broken" is never handed out.
-  const config = readSharedConfig(replay.config);
+  // What the opener will check, checked here first on the JSON it will get
+  // (a recorded config keeps unset fields as undefined, which JSON drops):
+  // a link that would only say "broken" is never handed out.
+  const config = readSharedConfig(JSON.parse(JSON.stringify(replay.config)));
   if (!config || !isSharedStream(replay.stream, config.numPlayers)) {
     return { ok: false, problem: 'unshareable' };
   }

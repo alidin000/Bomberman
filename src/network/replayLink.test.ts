@@ -170,6 +170,20 @@ describe('replay links', () => {
     expect(await problemOf(fragment)).toBe('broken');
   });
 
+  it('shares the config the match screen recorded, with its unset fields', async () => {
+    // GameScreen builds every match config with these keys present but
+    // undefined; the JSON a link carries has none of them.
+    const fromMatchScreen = {
+      ...replay,
+      config: {
+        ...replay.config, selectedUpgrade: undefined, loadout: undefined, village: undefined,
+      },
+    };
+    const link = await createReplayLink(fromMatchScreen, 'https://arena.example');
+    if (!link.ok) throw new Error(link.problem);
+    expect(await readReplayFragment(new URL(link.url).hash)).toEqual(replay);
+  });
+
   it('offers no link for a match a link cannot carry', async () => {
     const daily = { ...replay, config: { ...replay.config, mode: 'daily' as const } };
     expect(await createReplayLink(daily, 'https://arena.example'))
