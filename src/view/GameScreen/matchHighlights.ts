@@ -3,7 +3,7 @@
 // final board. A highlight nobody earned is left out.
 import { TICK_MS } from '../../engine/constants';
 import { GameEngineState, PlayerMatchStats } from '../../engine/types';
-import { slotName } from './matchCopy';
+import { isVersus, slotName } from './matchCopy';
 
 export type MatchHighlightId = 'eliminations' | 'survival' | 'chain' | 'escape' | 'powerUps';
 
@@ -39,6 +39,10 @@ type HighlightRule = {
   counts: (value: number) => boolean;
   // Only with rivals: alone, the best survivor or eliminator is trivially you.
   needsRivals?: boolean;
+  // Also when the players are one team (an online co-op mission or boss
+  // raid). A teammate's elimination there is friendly fire, and fallen
+  // ninjas regroup, so neither kills nor survival read as a feat.
+  team?: boolean;
   describe: (value: number) => string;
 };
 
@@ -64,6 +68,7 @@ const RULES: HighlightRule[] = [
     title: 'Biggest chain reaction',
     read: (stats) => stats.biggestChain,
     counts: (value) => value >= 2,
+    team: true,
     describe: (value) => `Chain of ${value} bombs`,
   },
   {
@@ -72,6 +77,7 @@ const RULES: HighlightRule[] = [
     read: (stats) => stats.closestEscape,
     lowest: true,
     counts: () => true,
+    team: true,
     describe: (value) => `${value.toFixed(2)} tiles from the flames`,
   },
   {
@@ -79,16 +85,24 @@ const RULES: HighlightRule[] = [
     title: 'Most power-ups',
     read: (stats) => stats.powerUps,
     counts: (value) => value > 0,
+    team: true,
     describe: (value) => plural(value, 'power-up'),
   },
 ];
 
-/** The highlights of a match so far, in a fixed order. Empty without a log. */
+/**
+ * The highlights of a match so far, in a fixed order. Versus shows them all;
+ * a team of two or more (online co-op or a boss raid) only the team ones; a
+ * lone campaign or training run none. Empty without a log.
+ */
 export function matchHighlights(state: GameEngineState): MatchHighlight[] {
   const stats = state.matchStats;
   if (!stats) return [];
+  const versus = isVersus(state);
   const rivals = state.players.length > 1;
+  if (!versus && !rivals) return [];
   return RULES.flatMap((pick) => {
+    if (!versus && !pick.team) return [];
     if (pick.needsRivals && !rivals) return [];
     const values = state.players.map((player) => {
       const own = stats.players[player.id];

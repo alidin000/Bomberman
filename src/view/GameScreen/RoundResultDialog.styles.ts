@@ -310,15 +310,18 @@ export const ResultActions = styled.div`
 
 // The match highlights under the final tally: one card per stat, the
 // earner's name after a square of their slot colour. Nothing animates in, so
-// reduced motion needs no other version.
-export const ResultHighlights = styled.section`
+// reduced motion needs no other version. On the online result's night panel
+// the heading turns paper; the cards keep their own paper.
+export const ResultHighlights = styled('section', {
+  shouldForwardProp: (prop) => prop !== 'onNight',
+})<{ onNight?: boolean }>`
   margin-top: ${space[200]}px;
   text-align: left;
 
   h3 {
     ${textStyles.buttonMd}
     margin: 0 0 ${space[75]}px;
-    color: var(--anime-teal);
+    color: ${(props) => (props.onNight ? 'var(--anime-paper-light)' : 'var(--anime-teal)')};
   }
 
   ul {
@@ -353,7 +356,7 @@ export const HighlightTitle = styled.span`
   letter-spacing: 0.06em;
 `;
 
-export const HighlightName = styled.strong`
+export const HighlightName = styled.span`
   ${textStyles.body4}
   display: flex;
   flex-wrap: wrap;

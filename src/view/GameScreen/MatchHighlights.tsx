@@ -10,16 +10,24 @@ import {
   ResultHighlights,
 } from './RoundResultDialog.styles';
 
+type MatchHighlightsProps = {
+  state: GameEngineState;
+  // Drawn on a dark panel (the online result).
+  // eslint-disable-next-line react/require-default-props -- defaulted in the signature
+  onNight?: boolean;
+};
+
 /**
  * The post-match highlights from the match's recorded events: most
  * eliminations, longest survival, biggest chain reaction, closest escape and
- * most power-ups. Nothing shows when nobody earned any.
+ * most power-ups (a team's result shows only the last three). Nothing shows
+ * when nobody earned any.
  */
-export const MatchHighlights = ({ state }: { state: GameEngineState }) => {
+export const MatchHighlights = ({ state, onNight = false }: MatchHighlightsProps) => {
   const highlights = matchHighlights(state);
   if (highlights.length === 0) return null;
   return (
-    <ResultHighlights aria-labelledby="match-highlights-title">
+    <ResultHighlights aria-labelledby="match-highlights-title" onNight={onNight}>
       <h3 id="match-highlights-title">Match highlights</h3>
       <ul>
         {highlights.map((highlight) => (
