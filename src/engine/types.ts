@@ -480,6 +480,65 @@ export interface TrainingSetup {
   sentries?: TrainingSentry[];
 }
 
+// Optional arena rules (engine/arenaModifiers.ts), chosen per match.
+// - volatileWalls: marked crates light themselves during the round.
+// - chainReaction: marked crates burst when a blast breaks them.
+export type ArenaModifierId = 'volatileWalls' | 'chainReaction';
+
+// Marked crates this round. Ticks are engine ticks (TICK_MS each), like the
+// campaign puzzles' windows, so the state changes only when a crate does.
+export interface ArenaRulesState {
+  // Volatile crates still standing, and the tick each one lights itself.
+  volatile: { x: number; y: number; lightTick: number }[];
+  // Powder crates still standing (chain reaction).
+  powder: Point[];
+}
+
+// The daily challenge's objective (engine/challenge.ts).
+// - hunt: defeat `target` enemies before the time runs out.
+// - demolish: break `target` crates before the time runs out.
+// - survive: be standing when the time runs out.
+export type ChallengeObjective =
+  | { kind: 'hunt'; target: number }
+  | { kind: 'demolish'; target: number }
+  | { kind: 'survive' };
+
+export interface ChallengeEnemy {
+  kind: MonsterKind;
+  name: string;
+  x: number;
+  y: number;
+}
+
+// Everything the day's seed decided that the engine plays: the map itself
+// travels in GameConfig.map, the drops follow GameConfig.seed.
+export interface ChallengeSetup {
+  // The UTC day it belongs to, "2026-12-18".
+  id: string;
+  objective: ChallengeObjective;
+  timeLimitMs: number;
+  // Bombs the player may drop with the bomb key; missing means no limit.
+  bombLimit?: number;
+  enemies: ChallengeEnemy[];
+}
+
+export type ChallengeResult = 'running' | 'cleared' | 'failed';
+
+export interface ChallengeState {
+  // Engine ticks: the clock starts at GO and the time is up at deadlineTick.
+  startTick: number;
+  deadlineTick: number;
+  enemyIds: string[];
+  defeated: number;
+  cratesAtStart: number;
+  cratesBroken: number;
+  // null without a bomb limit.
+  bombsLeft: number | null;
+  result: ChallengeResult;
+  // The tick it ended on; missing while it runs.
+  endTick?: number;
+}
+
 export interface GameConfig {
   mode?: GameMode;
   numPlayers: number;
@@ -515,6 +574,11 @@ export interface GameConfig {
   // Online boss raids only (bossRaid.ts): the stage's mission starts in its
   // boss arena with the boss out, scaled for the number of players.
   bossRaid?: boolean;
+  // Arena rules for this match (arenaModifiers.ts). Missing means none, so
+  // older configs and replays play as they did.
+  modifiers?: ArenaModifierId[];
+  // Daily challenge only (mode 'daily'): the day's objective and enemies.
+  challenge?: ChallengeSetup;
 }
 
 // What happened in a match, recorded by the reducer from what each step
@@ -605,4 +669,8 @@ export interface GameEngineState {
   // Match events so far (matchStats.ts). Missing until the first one; a new
   // match starts without, a new round keeps it.
   matchStats?: MatchStats;
+  // This round's marked crates; missing or null without arena rules.
+  arenaRules?: ArenaRulesState | null;
+  // The daily challenge's clock and counts; missing or null outside it.
+  challenge?: ChallengeState | null;
 }

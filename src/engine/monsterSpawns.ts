@@ -4,7 +4,7 @@ import { MONSTER_MOVE_MS } from './constants';
 import { EnemyArchetype, getEnemyArchetypeDefinition } from '../content/enemies';
 import { arenaMonsterRule } from '../content/arenaMaps';
 
-interface SpawnDef {
+export interface SpawnDef {
   id: string;
   name: string;
   x: number;
@@ -20,7 +20,8 @@ const LEGACY_BEAST_NAMES: Record<MonsterKind, string> = {
   fork: 'ANBU Captain',
 };
 
-function spawn(def: SpawnDef): MonsterState {
+// Also builds the daily challenge's enemies (challenge.ts).
+export function spawn(def: SpawnDef): MonsterState {
   const archetype = def.archetype ?? getArchetypeForSpawn(def);
   const enemy = getEnemyArchetypeDefinition(archetype);
   return {

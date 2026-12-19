@@ -27,6 +27,8 @@ import { getActiveVillageSquare, withVillageVisit } from './villageSquare';
 import {
   isBossRaid, raidBossScale, raidPlayerSpawn,
 } from './bossRaid';
+import { withArenaRules } from './arenaModifiers';
+import { createChallengeEnemies, isChallengeConfig, withChallenge } from './challenge';
 
 const PLAYER_NAMES = ['player1', 'player2', 'player3', 'player4'];
 const ULTIMATE_COOLDOWN_MS = 12000;
@@ -226,8 +228,11 @@ function openingMonsters(
   if (config.mode === 'solo') return campaignMonsters;
   // A training room brings its own scripted sentries and nothing else.
   if (isTrainingConfig(config)) return createTrainingSentries(config);
+  // The daily challenge brings the day's enemies in place of the map's set.
   return placeVersusMonsters(
-    getMonstersForMap(config.selectedMap, config.numPlayers),
+    isChallengeConfig(config)
+      ? createChallengeEnemies(config)
+      : getMonstersForMap(config.selectedMap, config.numPlayers),
     map,
     players
   );
@@ -292,7 +297,7 @@ export function createInitialState(config: GameConfig): GameEngineState {
   // A raid's boss is out from the start: its entrance plays after "GO".
   if (state.boss && isBossRaid(config)) state.bossIntroMsRemaining = BOSS_INTRO_MS;
 
-  return withUpdatedFogOfWar(applyLoadoutAtInit(state));
+  return withUpdatedFogOfWar(applyLoadoutAtInit(withChallenge(withArenaRules(state))));
 }
 
 export function resetRoundState(state: GameEngineState): GameEngineState {
@@ -345,5 +350,5 @@ export function resetRoundState(state: GameEngineState): GameEngineState {
     entityIds,
   };
 
-  return withUpdatedFogOfWar(applyLoadoutAtInit(next));
+  return withUpdatedFogOfWar(applyLoadoutAtInit(withChallenge(withArenaRules(next))));
 }

@@ -19,6 +19,7 @@ import {
   ClockNode,
   SuddenDeathCell,
   PhoneSuddenDeathBanner,
+  ArenaRulesTag,
   PlayerCards,
   PlayerCardPaper,
   PowerChips,
@@ -60,6 +61,7 @@ import { isFragmentSecret } from '../../content/hubShop';
 import { loadStoryProgress } from '../../story/progress';
 import RosterBoard from '../../assets/ninja-bomber-roster-hud.webp';
 import { CharacterId } from '../../content/types';
+import { arenaModifierNames } from '../../content/arenaModifiers';
 import { playerSlotColor, playerSlotLabel, playerSlotTextColor } from './playerSlots';
 import { HudLayout, hudLayout, hudZoom } from './scene/cameraFraming';
 import { useViewportSize } from './useViewportSize';
@@ -379,6 +381,8 @@ type MissionModel = {
   clock: { value: string; urgent: boolean; phoneLabel: string } | null;
   gateOpen: boolean;
   suddenDeath: SuddenDeathCue;
+  // The match's arena rules by name; empty for classic rules.
+  rules: string;
 };
 
 function toMissionModel(state: GameEngineState, layout: HudLayout): MissionModel {
@@ -409,6 +413,7 @@ function toMissionModel(state: GameEngineState, layout: HudLayout): MissionModel
     // A raid's gates stay shut: the arena is sealed until the boss falls.
     gateOpen: !!campaign?.bossUnlocked && !isBossRaid(state.config),
     suddenDeath: suddenDeathCue(state),
+    rules: arenaModifierNames(state.config.modifiers),
   };
 }
 
@@ -462,6 +467,12 @@ const MissionSummary = React.memo(({ model }: { model: MissionModel }) => {
               {!phone && (model.gateOpen ? 'Open' : 'Locked')}
             </strong>
           </ClockNode>
+        )}
+        {model.rules && (
+          <ArenaRulesTag>
+            <span>Rules</span>
+            <strong>{model.rules}</strong>
+          </ArenaRulesTag>
         )}
       </MissionStrip>
       {phone && model.suddenDeath && (
@@ -808,8 +819,8 @@ export function GameHUD({ state, scale }: GameHUDRootProps) {
 
   return (
     <HudRoot hudZoom={zoom}>
-      {/* A Training Dojo room has no round or clock: its goal line takes this place. */}
-      {state.config.mode !== 'training' && (
+      {/* A Training Dojo room and the daily have no rounds: their bands take this place. */}
+      {state.config.mode !== 'training' && state.config.mode !== 'daily' && (
         <MissionSummary model={toMissionModel(state, layout)} />
       )}
       <PlayerCards>

@@ -1,5 +1,7 @@
 // `training`: a Training Dojo room (one player, a handcrafted map, a goal).
-export type GameMode = 'solo' | 'local' | 'onlinePreview' | 'training';
+// `daily`: the daily challenge (one player, a catalog arena reshaped by the
+// day's seed, an objective against the clock; engine/challenge.ts).
+export type GameMode = 'solo' | 'local' | 'onlinePreview' | 'training' | 'daily';
 
 export type CharacterId =
   | 'deidara'

@@ -50,6 +50,11 @@ import { TICK_MS } from '../engine/constants';
 //   reactions, pickups, close escapes, time survived) for the post-match
 //   highlights; rules are unchanged. Recordings may also be packed: the
 //   INIT config plus the action stream as short tokens (packReplay).
+// - Arena rules (config.modifiers): volatile crates that light themselves
+//   and powder crates that burst when broken, both marked from the
+//   round's seed. The daily challenge mode (config.challenge): the day's
+//   enemies, a bomb limit, its own clock and end, no sudden death, and a
+//   restart keeps the day's seed.
 // SIMULATION_VERSION follows.
 export const REPLAY_VERSION = 12;
 

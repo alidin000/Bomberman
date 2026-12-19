@@ -241,8 +241,9 @@ describe('ConfigScreen', () => {
 
     expect(groups.length).toBeGreaterThanOrEqual(4);
     groups.forEach((group) => expect(tabStops(group)).toHaveLength(1));
-    // Mode, seats, stage, rounds and the three footer actions.
-    expect(tabStops(dialog).length).toBeLessThanOrEqual(8);
+    // Mode, seats, stage, rounds, arena rules, today's challenge and the
+    // three footer actions.
+    expect(tabStops(dialog).length).toBeLessThanOrEqual(10);
 
     // The stop follows the focus, so Tab returns to the last seat control used.
     const chip = screen.getByRole('button', { name: 'P2 controller: Human' });
@@ -463,6 +464,48 @@ describe('ConfigScreen', () => {
     await waitFor(() => {
       expect(mockNavigate).toHaveBeenCalledWith('/game/2/5/hiddenCloud');
     });
+  });
+
+  it('starts a local battle with arena rules, says them before the start and reopens on them', async () => {
+    setup();
+    fireEvent.click(screen.getByText('Local Arena'));
+    const rules = screen.getByRole('group', { name: 'Arena rules' });
+    expect(screen.getByText(/Off: classic rules/)).toBeInTheDocument();
+    fireEvent.click(within(rules).getByRole('button', { name: 'Volatile walls' }));
+    expect(within(rules).getByRole('button', { name: 'Volatile walls' }))
+      .toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(/Marked crates light themselves/)).toBeInTheDocument();
+
+    // The keys step's summary repeats them next to the start button.
+    fireEvent.click(screen.getByText('Next'));
+    expect(screen.getByText('Rules').nextSibling).toHaveTextContent('Volatile walls');
+    fireEvent.click(screen.getByRole('button', { name: /start battle/i }));
+    await waitFor(() => {
+      expect(JSON.parse(localStorage.getItem('gameSetup') as string)).toMatchObject({
+        mode: 'local', modifiers: ['volatileWalls'],
+      });
+    });
+  });
+
+  it('reopens a local battle on its saved arena rules', () => {
+    localStorage.setItem('gameSetup', JSON.stringify({
+      mode: 'local',
+      stageId: 'hiddenCloud',
+      selectedCharacters: ['gaara', 'itachi'],
+      modifiers: ['chainReaction', 'unknownRule'],
+    }));
+    setup();
+    const rules = screen.getByRole('group', { name: 'Arena rules' });
+    expect(within(rules).getByRole('button', { name: 'Chain reaction' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(rules).getByRole('button', { name: 'Volatile walls' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('offers today\'s daily challenge from the deck', () => {
+    setup();
+    const card = screen.getByRole('region', { name: /^(Hunt|Demolition|Survival) in / });
+    expect(card).toHaveTextContent('Today\'s best: Not played yet');
+    fireEvent.click(within(card).getByRole('button', { name: /today's challenge/i }));
+    expect(mockNavigate).toHaveBeenCalledWith('/daily');
   });
 
   it('goes back one step on Escape instead of leaving the deck', () => {

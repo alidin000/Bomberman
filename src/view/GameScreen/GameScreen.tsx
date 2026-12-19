@@ -86,6 +86,7 @@ import { useMatchMusic } from './useMatchMusic';
 import { playerSlotColor, playerSlotLabel, playerSlotTextColor } from './playerSlots';
 import { loadCampaignDifficulty } from '../ConfigScreen/campaignDifficulty';
 import { isCpuSlot, normalizeControllers } from '../../ai/controllers';
+import { normalizeModifiers } from '../../engine/arenaModifiers';
 import { usePadGameSurface } from '../../input/MenuPad';
 import { PAD_START_EVENT } from '../../input/padNavigator';
 import { getPlayerBindings } from '../../input/humanController';
@@ -414,6 +415,8 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
       selectedUpgrade: setup.selectedUpgrade,
       difficulty: loadCampaignDifficulty(),
       controllers: mode === 'local' ? normalizeControllers(setup.controllers, players) : undefined,
+      // The arena rules the deck saved with a Local Arena setup.
+      ...(mode === 'local' ? { modifiers: normalizeModifiers(setup.modifiers) } : {}),
       // The hub pack and upgrades this campaign mission deployed with.
       loadout: mode === 'solo' ? setup.loadout : undefined,
       // Its village square: standing, the stall's Embers and the board.
