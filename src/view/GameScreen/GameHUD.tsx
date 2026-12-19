@@ -54,6 +54,20 @@ import {
   PatrolLine,
   MissionLine,
   MissionLineProgress,
+  CompactRow,
+  CompactSide,
+  CompactMiddle,
+  CompactClockSlot,
+  CompactChips,
+  PlayerChip,
+  ChipBadge,
+  ChipStat,
+  ChipStats,
+  ChipPips,
+  ChipOut,
+  ChipUltimate,
+  ClockChip,
+  SuddenDeathChip,
 } from './GameHUD.styles';
 import { getCharacterDefinition } from '../../content';
 import { getCharacterPowerTheme } from '../../content/characterPowerups';
@@ -63,8 +77,11 @@ import RosterBoard from '../../assets/ninja-bomber-roster-hud.webp';
 import { CharacterId } from '../../content/types';
 import { arenaModifierNames } from '../../content/arenaModifiers';
 import { playerSlotColor, playerSlotLabel, playerSlotTextColor } from './playerSlots';
-import { HudLayout, hudLayout, hudZoom } from './scene/cameraFraming';
+import {
+  CompactHud, HudLayout, compactHud, hudLayout, hudZoom,
+} from './scene/cameraFraming';
 import { useViewportSize } from './useViewportSize';
+import { useTouchMode } from '../../input/touchMode';
 import {
   cpuLevelLabel,
   deathNote,
@@ -802,6 +819,192 @@ const BossSummary = React.memo(({ model }: { model: BossModel }) => {
 }, (prev, next) => sameModel(prev.model, next.model));
 BossSummary.displayName = 'BossSummary';
 
+// Phones played by touch (scene/cameraFraming compactHud): the arena comes
+// first. Each player is one chip and the round clock another, along the top
+// edge; the names, portraits, powers and match details are in the pause menu.
+type PlayerChipModel = {
+  slot: number;
+  characterId: CharacterId;
+  name: string;
+  alive: boolean;
+  cpuLevel: string | null;
+  wins: number;
+  winsNeeded: number | null;
+  health: number;
+  bombsLeft: number;
+  maxBombs: number;
+  maxHealth: number;
+  bombRange: number;
+  ultimateCharge: number;
+};
+
+function toPlayerChipModel(card: PlayerCardModel): PlayerChipModel {
+  return {
+    slot: card.slot,
+    characterId: card.characterId,
+    name: card.name,
+    alive: card.alive,
+    cpuLevel: card.cpuLevel,
+    wins: card.wins,
+    winsNeeded: card.winsNeeded,
+    health: card.health,
+    maxHealth: card.maxHealth,
+    bombsLeft: card.bombsLeft,
+    maxBombs: card.maxBombs,
+    bombRange: card.bombRange,
+    ultimateCharge: card.ultimateCharge,
+  };
+}
+
+// The slot badge, then health, bombs ready, win pips and blast reach as far
+// as the chip has room, and the ultimate's charge along its foot. Its label
+// is the player card's, so a seat reads the same on every screen.
+const PlayerChipView = React.memo(({ model }: { model: PlayerChipModel }) => {
+  const character = getCharacterDefinition(model.characterId);
+  const slotLabel = playerSlotLabel(model.slot);
+  const displayName = character.name || model.name;
+  const ready = model.alive && model.ultimateCharge >= 100;
+  const order = CARD_ORDER.indexOf(model.slot);
+  return (
+    <PlayerChip
+      role="group"
+      aria-label={`${slotLabel} ${displayName}${model.cpuLevel ? ` · CPU ${model.cpuLevel}` : ''}`}
+      alive={model.alive}
+      ready={ready}
+      chipOrder={order >= 0 ? order : model.slot}
+    >
+      <ChipBadge
+        slotColor={playerSlotColor(model.slot)}
+        textColor={playerSlotTextColor(model.slot)}
+        aria-hidden
+      >
+        {slotLabel}
+      </ChipBadge>
+      <ChipStats>
+        {model.alive ? (
+          <>
+            <ChipStat role="img" aria-label={`Health ${model.health} of ${model.maxHealth}`}>
+              <HealthGlyph />
+              <strong>{model.health}</strong>
+            </ChipStat>
+            <ChipStat role="img" aria-label={`Bombs ready ${model.bombsLeft} of ${model.maxBombs}`}>
+              <BombGlyph />
+              <strong>{model.bombsLeft}</strong>
+            </ChipStat>
+          </>
+        ) : (
+          <ChipOut>Out</ChipOut>
+        )}
+        {model.winsNeeded !== null && (
+          <ChipPips role="img" aria-label={`${model.wins} of ${model.winsNeeded} wins`}>
+            {Array.from({ length: model.winsNeeded }, (_, index) => (
+              <Pip key={index} filled={index < model.wins} />
+            ))}
+          </ChipPips>
+        )}
+        {model.alive && (
+          <ChipStat role="img" aria-label={`Blast range ${model.bombRange}`}>
+            <BlastGlyph />
+            <strong>{model.bombRange}</strong>
+          </ChipStat>
+        )}
+      </ChipStats>
+      {model.alive && (
+        <ChipUltimate
+          aria-label={`${displayName} ultimate`}
+          aria-valuetext={ready ? 'Ready' : `${model.ultimateCharge}%`}
+          variant="determinate"
+          value={Math.min(100, model.ultimateCharge)}
+          ready={ready}
+        />
+      )}
+    </PlayerChip>
+  );
+}, (prev, next) => sameModel(prev.model, next.model));
+PlayerChipView.displayName = 'PlayerChipView';
+
+// The round clock ("R2 1:24"), or a campaign's gate, as one chip; sudden
+// death beside it in landscape (portrait keeps the bottom-edge banner).
+const CompactMission = React.memo(({ model, compact }: {
+  model: MissionModel;
+  compact: NonNullable<CompactHud>;
+}) => (
+  <>
+    {model.clock ? (
+      <ClockChip role="timer" aria-label="round clock" urgent={model.clock.urgent}>
+        <span>{model.clock.phoneLabel}</span>
+        <strong>{model.clock.value}</strong>
+      </ClockChip>
+    ) : (
+      <ClockChip urgent={false} role="img" aria-label={model.gateOpen ? 'Gate open' : 'Gate locked'}>
+        <span>Gate</span>
+        <strong>
+          <LockGlyph open={model.gateOpen} />
+        </strong>
+      </ClockChip>
+    )}
+    {compact === 'landscape' && model.suddenDeath && (
+      <SuddenDeathChip aria-label="sudden death">
+        <strong>{model.suddenDeath.title}</strong>
+      </SuddenDeathChip>
+    )}
+  </>
+), (prev, next) => prev.compact === next.compact && sameModel(prev.model, next.model));
+CompactMission.displayName = 'CompactMission';
+
+function CompactHudView({ state, compact, layout }: {
+  state: GameEngineState;
+  compact: NonNullable<CompactHud>;
+  layout: HudLayout;
+}) {
+  const wins = winsBySlot(state);
+  const chips = state.players.map((player, index) => (
+    <PlayerChipView
+      key={player.id}
+      model={toPlayerChipModel(toPlayerCardModel(state, player, index, wins[index], layout))}
+    />
+  ));
+  // A Training Dojo room and the daily have no rounds: their bands take this place.
+  const mission = state.config.mode !== 'training' && state.config.mode !== 'daily'
+    ? toMissionModel(state, layout)
+    : null;
+  const lineModel = toMissionLineModel(state);
+  if (compact === 'landscape') {
+    // P1 and P3 from the left, P4 and P2 toward the pause button.
+    return (
+      <>
+        <CompactRow>
+          <CompactSide end={false}>
+            {chips.filter((_, slot) => slot === 0 || slot === 2)}
+          </CompactSide>
+          <CompactMiddle aria-label="match status">
+            {mission && <CompactMission model={mission} compact={compact} />}
+          </CompactMiddle>
+          <CompactSide end>{chips.filter((_, slot) => slot === 1 || slot === 3)}</CompactSide>
+        </CompactRow>
+        {lineModel && <CampaignLine model={lineModel} />}
+      </>
+    );
+  }
+  return (
+    <>
+      {mission && (
+        <CompactClockSlot aria-label="match status">
+          <CompactMission model={mission} compact={compact} />
+        </CompactClockSlot>
+      )}
+      <CompactChips>{chips}</CompactChips>
+      {mission?.suddenDeath && (
+        <PhoneSuddenDeathBanner aria-label="sudden death">
+          <strong>{mission.suddenDeath.title}</strong>
+          <span>{mission.suddenDeath.detail}</span>
+        </PhoneSuddenDeathBanner>
+      )}
+      {lineModel && <CampaignLine model={lineModel} />}
+    </>
+  );
+}
+
 function useStoryProgress(state: GameEngineState) {
   return React.useMemo(() => loadStoryProgress(), [
     state.campaign?.stageId,
@@ -820,6 +1023,7 @@ export function GameHUD({ state, scale }: GameHUDRootProps) {
   const viewport = useViewportSize();
   const layout = hudLayout(viewport.width, viewport.height);
   const zoom = hudZoom(scale, viewport.width, viewport.height);
+  const compactTouch = compactHud(viewport.width, viewport.height, useTouchMode());
   const storyProgress = useStoryProgress(state);
   // Full panels where there is room; one line on phones and short screens.
   const compact = layout !== 'row';
@@ -828,6 +1032,13 @@ export function GameHUD({ state, scale }: GameHUDRootProps) {
   const lineModel = compact ? toMissionLineModel(state) : null;
   const wins = winsBySlot(state);
 
+  if (compactTouch) {
+    return (
+      <HudRoot hudZoom={zoom}>
+        <CompactHudView state={state} compact={compactTouch} layout={layout} />
+      </HudRoot>
+    );
+  }
   return (
     <HudRoot hudZoom={zoom}>
       {/* A Training Dojo room and the daily have no rounds: their bands take this place. */}

@@ -212,6 +212,24 @@ export const ControlButton = styled(IconButton)({
   },
 });
 
+// A phone played by touch: Pause alone in the top-right corner, 8 px in
+// from the safe area, with no plate around it (scene/cameraFraming's
+// compact bands keep the fighters below it). 44 px, Apple's touch minimum.
+export const CompactTopControls = styled.div({
+  position: 'absolute',
+  top: `calc(${space[75]}px + env(safe-area-inset-top, 0px))`,
+  right: `calc(${space[75]}px + env(safe-area-inset-right, 0px))`,
+  zIndex: 20,
+  display: 'flex',
+});
+
+export const CompactPauseButton = styled(ControlButton)({
+  width: 44,
+  height: 44,
+  border: '2px solid var(--anime-ink)',
+  boxShadow: '2px 2px 0 rgba(23, 18, 15, 0.9)',
+});
+
 // Above TopControls (20): the menu is modal, and the bar under its scrim is
 // inert while it is up.
 export const PauseOverlay = styled.div({
@@ -234,6 +252,10 @@ export const PauseOverlay = styled.div({
   [PHONE]: {
     padding: space[200],
     paddingTop: space[900],
+    // Touch: only the 44 px pause button stands in the corner.
+    'html[data-touch="on"] &': {
+      paddingTop: space[700],
+    },
   },
 });
 
@@ -479,9 +501,11 @@ export const FeedbackCaption = styled.div({
   // strip there.
   '@media (max-height: 560px) and (min-width: 641px)': {
     bottom: `calc(${space[100]}px + 80px + ${space[100]}px)`,
-    // The cards moved up beside the match bar; the controls hold the corners.
+    // A phone played by touch: the chips are on the top row and the
+    // controls hold the corners; a campaign's line takes the bottom edge
+    // between them (12 px up, 43 px tall), so the caption stands over it.
     'html[data-touch="on"] &': {
-      bottom: `calc(${space[300]}px + env(safe-area-inset-bottom, 0px))`,
+      bottom: `calc(${space[700]}px + env(safe-area-inset-bottom, 0px))`,
       maxWidth: 'calc(100vw - 40px - 2 * var(--touch-side, 0px))',
     },
   },
@@ -506,8 +530,10 @@ export const FeedbackCaption = styled.div({
     '[data-match-bar] &': {
       bottom: `calc(${space[800]}px + ${space[600]}px)`,
     },
+    // Played by touch the match bar is in the top-right corner
+    // (OnlineScreen.styles), so the caption stands as in a local match.
     'html[data-touch="on"] [data-match-bar] &': {
-      bottom: `calc(${space[800]}px + ${space[600]}px + ${ON_TOUCH_BAND})`,
+      bottom: `calc(${space[700]}px + ${ON_TOUCH_BAND})`,
     },
   },
 });

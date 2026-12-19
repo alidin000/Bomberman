@@ -17,7 +17,7 @@ import {
   maxFramingFor,
 } from './cameraFraming';
 import {
-  HudDevice, NO_HUD_DEVICE, NO_SAFE_AREA, TouchSize, touchLayout,
+  HudDevice, NO_HUD_DEVICE, NO_SAFE_AREA, ONLINE_CORNER_PX, TouchSize, touchLayout,
 } from '../../../input/touchLayout';
 
 // Place a real three.js camera the way CameraRig does and project world
@@ -312,28 +312,29 @@ describe('camera framing on compact layouts', () => {
 });
 
 // The HUD with the touch controls up, measured in Chromium with touch
-// emulation (p6work/meas.cjs) at 100% HUD: the match bar, the top controls,
-// the union of the cards (three players, P2/P3 CPU, best of 5), the
-// campaign's mission line, then the bomb, ultimate and pad ring as drawn at
-// the medium size. Portrait phones keep the cards on top and lift the line
-// onto the controls; short landscape screens stand the cards in the side
-// columns (P1 and P3 left, P2 right) and the line under P1's card.
+// emulation at 100% HUD. Phones (GameHUD's compact HUD) draw the match
+// status, the pause button, the union of the chips (three players, P2/P3
+// CPU, best of 5, and a campaign's one chip) and in portrait the campaign's
+// mission line on top of the controls; tablets the match strip, the top
+// controls and the cards. Then the bomb, ultimate and pad ring as drawn at
+// the medium size. A phone on its side keeps everything in one row along
+// the top edge; its campaign line is checked with the campaign below.
 const MEASURED_TOUCH_HUD: Record<string, Rect[]> = {
   '390x844': [
-    [12, 12, 76, 66], [156, 18, 372, 78], [12, 84, 378, 183], [12, 601, 378, 644],
+    [8, 8, 76, 52], [338, 8, 382, 52], [8, 64, 382, 96], [12, 603, 378, 644],
     [278, 732, 374, 828], [194, 744, 266, 816], [24, 688, 156, 820],
   ],
   '360x780': [
-    [12, 12, 76, 66], [126, 18, 342, 78], [12, 84, 348, 183], [12, 537, 348, 580],
-    [248, 668, 344, 764], [164, 680, 236, 752], [24, 624, 156, 756],
+    [8, 8, 76, 52], [308, 8, 352, 52], [8, 64, 352, 96], [12, 539, 348, 580],
+    [248, 668, 344, 764], [164, 680, 236, 752], [24, 628, 152, 756],
   ],
   '844x390': [
-    [194, 12, 554, 69], [610, 18, 826, 78], [12, 84, 218, 252], [626, 84, 832, 164],
-    [12, 172, 218, 215], [724, 274, 820, 370], [640, 286, 712, 358], [24, 238, 156, 370],
+    [336, 14, 404, 46], [792, 8, 836, 52], [8, 14, 298, 46], [589, 14, 732, 46],
+    [724, 274, 820, 370], [640, 286, 712, 358], [24, 238, 156, 370],
   ],
   '932x430': [
-    [282, 12, 642, 69], [698, 18, 914, 78], [12, 84, 260, 252], [672, 84, 920, 164],
-    [12, 172, 218, 215], [812, 314, 908, 410], [728, 326, 800, 398], [24, 278, 156, 410],
+    [380, 14, 448, 46], [880, 8, 924, 52], [8, 14, 298, 46], [677, 14, 820, 46],
+    [812, 314, 908, 410], [728, 326, 800, 398], [24, 278, 156, 410],
   ],
   '768x1024': [
     [118, 12, 478, 69], [534, 18, 750, 78], [12, 84, 756, 164],
@@ -380,7 +381,9 @@ describe('camera framing with the touch controls up', () => {
     const device: HudDevice = { touch: size, safe: NO_SAFE_AREA };
     [false, true].forEach((leftHanded) => {
       const { camera } = frame(players, view, 100, device);
-      const covered = [...MEASURED_TOUCH_HUD[name], ...touchRects(view, size, leftHanded)];
+      // The measured controls are medium and right-handed: draw this size's.
+      const hud = MEASURED_TOUCH_HUD[name].slice(0, -3);
+      const covered = [...hud, ...touchRects(view, size, leftHanded)];
       players.forEach((cell) => {
         const box = spriteBox(camera, view, cell);
         expect(box[0]).toBeGreaterThanOrEqual(0);
@@ -392,15 +395,15 @@ describe('camera framing with the touch controls up', () => {
     });
   });
 
-  // The same at 125% HUD, where the cards grow and wrap.
+  // The same at 125% HUD, where the chips grow.
   const large: Record<string, Rect[]> = {
     '390x844': [
-      [15, 15, 81, 83], [156, 18, 372, 78], [15, 98, 375, 266], [15, 589, 375, 641],
+      [8, 8, 93, 52], [338, 8, 382, 52], [8, 64, 382, 104], [15, 591, 375, 641],
       [278, 732, 374, 828], [194, 744, 266, 816], [24, 688, 156, 820],
     ],
     '844x390': [
-      [104, 15, 554, 86], [610, 18, 826, 78], [15, 98, 273, 306], [572, 98, 829, 197],
-      [15, 208, 273, 260], [724, 274, 820, 370], [640, 286, 712, 358], [24, 238, 156, 370],
+      [328, 10, 412, 50], [792, 8, 836, 52], [8, 10, 319, 50], [554, 10, 732, 50],
+      [724, 274, 820, 370], [640, 286, 712, 358], [24, 238, 156, 370],
     ],
   };
   const largeCases = Object.keys(large).flatMap((name) => TOUCH_SPREADS.map(
@@ -430,16 +433,24 @@ describe('camera framing with the touch controls up', () => {
     });
   });
 
-  it('gives a lone campaign player the band between the cards and the controls', () => {
+  it('gives a lone campaign player the room between the chips and the mission line', () => {
     const view: [number, number] = [390, 844];
     const device: HudDevice = { touch: 'medium', safe: NO_SAFE_AREA };
-    const insets = hudInsets(100, 390, 844, device);
-    // Above the lifted mission line (601 px), below the cards (183 px).
-    expect((1 - insets.bottom) * 844).toBeLessThanOrEqual(601);
-    expect(insets.top * 844).toBeGreaterThanOrEqual(183);
-    const { camera } = frame([{ x: 10, y: 10 }], view, 100, device);
+    const campaign: HudExtras = { sidePanels: true };
+    const insets = hudInsets(100, 390, 844, device, campaign);
+    // Above the mission line on the controls (603 px), below the chip (96 px).
+    expect((1 - insets.bottom) * 844).toBeLessThanOrEqual(603);
+    expect(insets.top * 844).toBeGreaterThanOrEqual(96);
+    const { camera } = frame([{ x: 10, y: 10 }], view, 100, device, campaign);
     expect(toScreen(camera, 10, 0, 10).x).toBeCloseTo(0.5, 5);
     expect(pxPerCell(camera, view, { x: 10, y: 10 })).toBeGreaterThan(24);
+    // On its side the line stands on the bottom edge between the thumbs
+    // (from 337 px down at 844x390, 377 px at 932x430), under the one row.
+    [[844, 390, 337], [932, 430, 377]].forEach(([width, height, lineTop]) => {
+      const sideways = hudInsets(100, width, height, device, campaign);
+      expect((1 - sideways.bottom) * height).toBeLessThanOrEqual(lineTop);
+      expect(sideways.top * height).toBeGreaterThanOrEqual(52);
+    });
   });
 
   it('adds the notch and the home indicator to the bands', () => {
@@ -467,10 +478,9 @@ describe('camera framing with the touch controls up', () => {
 // The online HUD, measured in Chromium (e2e/raidHud.spec.ts, a three-seat
 // Shukaku raid at 100% HUD, the round trip readout up; left, top, right,
 // bottom in CSS px): the online match bar, the match strip and the cards
-// (P1, P3, P2), the raid's one-line boss bar on phones and short screens
-// (over the match bar), then the boss and mission panels on wider screens,
-// with the cards' row ending left of them. An arena room draws the same
-// bar. Online rooms have no top controls.
+// (P1, P3, P2), then the boss and mission panels, with the cards' row
+// ending left of them. An arena room draws the same bar. Online rooms have
+// no top controls.
 type OnlineHud = { device: HudDevice; bar: Rect; hud: Rect[]; panels: Rect[] };
 const TOUCH_MEDIUM: HudDevice = { touch: 'medium', safe: NO_SAFE_AREA };
 const MEASURED_ONLINE_HUD: Record<string, OnlineHud> = {
@@ -486,23 +496,21 @@ const MEASURED_ONLINE_HUD: Record<string, OnlineHud> = {
     hud: [[707, 17, 1213, 102], [17, 110, 365, 220], [566, 110, 915, 220], [1116, 110, 1465, 220]],
     panels: [[1481, 84, 1903, 212], [1481, 223, 1903, 362]],
   },
+};
+
+// The same raid and a four-seat arena on phones played by touch (GameHUD's
+// compact HUD): the match bar in the top-right corner, round trip and Leave
+// only, then the match status, the chips (union of both rooms) and the
+// raid's one line, on the controls upright and on the bottom edge between
+// them on its side.
+const MEASURED_ONLINE_TOUCH_HUD: Record<string, { bar: Rect; hud: Rect[] }> = {
   '412x915': {
-    device: TOUCH_MEDIUM,
-    bar: [51, 657, 361, 719],
-    hud: [
-      [12, 12, 74, 66], [12, 84, 136, 184], [144, 84, 268, 184], [276, 84, 400, 184],
-      [12, 606, 400, 647],
-    ],
-    panels: [],
+    bar: [261, 8, 404, 52],
+    hud: [[8, 8, 76, 52], [8, 64, 404, 96], [12, 674, 400, 715]],
   },
   '915x412': {
-    device: TOUCH_MEDIUM,
-    bar: [302, 338, 613, 400],
-    hud: [
-      [265, 12, 625, 74], [12, 84, 260, 162], [655, 84, 903, 162], [12, 170, 260, 248],
-      [268, 291, 648, 332],
-    ],
-    panels: [],
+    bar: [764, 8, 907, 52],
+    hud: [[298, 14, 366, 46], [8, 14, 274, 46], [421, 14, 655, 46], [268, 359, 648, 400]],
   },
 };
 
@@ -555,11 +563,30 @@ describe('camera framing in online rooms', () => {
     const view = viewOf(name);
     const { device, hud, panels } = MEASURED_ONLINE_HUD[name];
     const insets = hudInsets(100, view[0], view[1], device, online);
-    const drawn = device.touch ? [...hud, ...touchRects(view, device.touch)] : hud;
-    drawn.forEach((rect) => expect(inBand(rect, view, insets)).toBe(true));
+    hud.forEach((rect) => expect(inBand(rect, view, insets)).toBe(true));
     panels.forEach((rect) => expect(rect[0]).toBeGreaterThanOrEqual(insets.panelLeft ?? Infinity));
-    // Phones and short screens show the boss on one line, inside the bands.
-    if (panels.length === 0) expect(insets.panelLeft).toBeUndefined();
+  });
+
+  const touchViews = Object.keys(MEASURED_ONLINE_TOUCH_HUD);
+  it.each(touchViews)('at %s played by touch keeps the match bar in the top corner', (name) => {
+    const view = viewOf(name);
+    const { bar, hud } = MEASURED_ONLINE_TOUCH_HUD[name];
+    const insets = hudInsets(100, view[0], view[1], TOUCH_MEDIUM, online);
+    [bar, ...hud, ...touchRects(view, 'medium')].forEach((rect) => {
+      expect(inBand(rect, view, insets)).toBe(true);
+    });
+    expect(bar[3]).toBeLessThanOrEqual(insets.top * view[1]);
+    expect(insets.panelLeft).toBeUndefined();
+    // The bar costs the arena nothing: the bands are a campaign's.
+    expect(insets).toEqual(hudInsets(100, view[0], view[1], TOUCH_MEDIUM, { sidePanels: true }));
+    // Nothing under it, the chase camera's recenter slot included.
+    (['small', 'medium', 'large'] as TouchSize[]).forEach((size) => {
+      const layout = touchLayout(view[0], view[1], size, false, ONLINE_CORNER_PX);
+      const { x, y, size: across } = layout.slots.recenter;
+      const slotRect: Rect = [x - across / 2, y - across / 2, x + across / 2, y + across / 2];
+      [bar, ...hud].forEach((rect) => expect(overlaps(slotRect, rect)).toBe(false));
+    });
+    hud.forEach((rect) => expect(overlaps(bar, rect)).toBe(false));
   });
 
   const keyViews = Object.keys(MEASURED_ONLINE_KEYS_HUD);
@@ -607,10 +634,11 @@ describe('camera framing in online rooms', () => {
 
 // Every player card with two to four seats, measured in Chromium at 100% HUD
 // (left, top, right, bottom in CSS px), the tallest of an online arena, a
-// raid and local versus. Touch controls do not move them on these screens;
-// they do stand short screens' cards in the side columns, as online does.
-// Phones put four cards in two rows of two (P1 P3 over P4 P2), short
-// screens a third and fourth card under the first two.
+// raid and local versus. Short screens online stand the cards in the side
+// columns (MEASURED_ONLINE_KEYS_HUD). Phones played with keys put four
+// cards in two rows of two (P1 P3 over P4 P2). Phones played by touch draw
+// one chip per player instead (GameHUD's compact HUD), in one row: under
+// the clock upright, along the top edge on its side.
 const MEASURED_CARDS: Record<string, { device: HudDevice; cards: Record<number, Rect[]> }> = {
   '1366x768': {
     device: NO_HUD_DEVICE,
@@ -632,27 +660,35 @@ const MEASURED_CARDS: Record<string, { device: HudDevice; cards: Record<number, 
     },
   },
   '412x915': {
-    device: TOUCH_MEDIUM,
+    device: NO_HUD_DEVICE,
     cards: {
       2: [[12, 84, 202, 180], [210, 84, 400, 180]],
       3: [[12, 84, 136, 202], [144, 84, 268, 202], [276, 84, 400, 202]],
       4: [[12, 84, 202, 180], [210, 84, 400, 180], [12, 188, 202, 284], [210, 188, 400, 284]],
     },
   },
-  '915x412': {
+  '412x915 touch': {
     device: TOUCH_MEDIUM,
     cards: {
-      2: [[12, 84, 260, 164], [655, 84, 903, 164]],
-      3: [[12, 84, 260, 164], [655, 84, 903, 164], [12, 172, 260, 252]],
-      4: [[12, 84, 260, 164], [655, 84, 903, 164], [12, 172, 260, 252], [655, 172, 903, 252]],
+      2: [[8, 64, 202, 96], [210, 64, 404, 96]],
+      3: [[8, 64, 135, 96], [143, 64, 269, 96], [277, 64, 404, 96]],
+      4: [[8, 64, 101, 96], [109, 64, 202, 96], [210, 64, 303, 96], [311, 64, 404, 96]],
+    },
+  },
+  '915x412 touch': {
+    device: TOUCH_MEDIUM,
+    cards: {
+      2: [[8, 14, 148, 46], [660, 14, 803, 46]],
+      3: [[8, 14, 148, 46], [156, 14, 298, 46], [660, 14, 803, 46]],
+      4: [[8, 14, 136, 46], [144, 14, 274, 46], [421, 14, 551, 46], [559, 14, 655, 46]],
     },
   },
 };
 
-// Where the cards end on portrait phones at 80-125% HUD (the same runs, at
-// 412x915 and 360x780): [width, height, HUD %, seats, lowest card bottom].
-// Three narrow cards wrap to more lines than two; local versus adds a CPU
-// badge. Four end at the foot of their second row.
+// Where the cards end on portrait phones played with keys at 80-125% HUD
+// (the same runs, at 412x915 and 360x780): [width, height, HUD %, seats,
+// lowest card bottom]. Three narrow cards wrap to more lines than two; local
+// versus adds a CPU badge. Four end at the foot of their second row.
 const MEASURED_PHONE_CARD_BOTTOMS: [number, number, number, number, number][] = [
   [412, 915, 80, 2, 159], [412, 915, 100, 2, 180], [412, 915, 125, 2, 232],
   [360, 780, 80, 2, 159], [360, 780, 100, 2, 180], [360, 780, 125, 2, 259],
@@ -677,7 +713,7 @@ const FOUR_PLAYER_SPREADS: [string, Cell[]][] = [
 
 describe('camera framing with one to four player cards', () => {
   const views = Object.keys(MEASURED_CARDS);
-  const viewOf = (name: string) => name.split('x').map(Number) as [number, number];
+  const viewOf = (name: string) => name.split(' ')[0].split('x').map(Number) as [number, number];
   // Four seats are online only (rooms take four, local versus three).
   const modes: [string, HudExtras][] = [
     ['online', { matchBar: true }], ['a raid', { matchBar: true, sidePanels: true }], ['local', {}],
@@ -702,8 +738,9 @@ describe('camera framing with one to four player cards', () => {
         expect(hudInsets(100, view[0], view[1], device, { ...extras, seats })).toEqual(before);
       });
       // Off phones three and four cards still stand in one row, or in the
-      // side columns, so nothing changes there either.
-      if (hudLayout(view[0], view[1]) !== 'phone') {
+      // side columns, and phones played by touch draw one row of chips, so
+      // nothing changes there either.
+      if (hudLayout(view[0], view[1]) !== 'phone' || device.touch) {
         [3, 4].forEach((seats) => {
           expect(hudInsets(100, view[0], view[1], device, { ...extras, seats })).toEqual(before);
         });
@@ -713,24 +750,40 @@ describe('camera framing with one to four player cards', () => {
 
   it('reaches below every row of cards on portrait phones at 80-125% HUD', () => {
     MEASURED_PHONE_CARD_BOTTOMS.forEach(([width, height, hud, seats, bottom]) => {
-      [NO_HUD_DEVICE, TOUCH_MEDIUM].forEach((device) => {
-        modes.forEach(([, extras]) => {
-          const insets = hudInsets(hud, width, height, device, { ...extras, seats });
-          expect(insets.top * height).toBeGreaterThanOrEqual(bottom);
-        });
+      modes.forEach(([, extras]) => {
+        const insets = hudInsets(hud, width, height, NO_HUD_DEVICE, { ...extras, seats });
+        expect(insets.top * height).toBeGreaterThanOrEqual(bottom);
       });
     });
     // Before: one band for every seat count, which ended above the foot of
     // three narrow cards (202 px) and of the second row (284 px).
-    const oneRow = hudInsets(100, 412, 915, TOUCH_MEDIUM, { matchBar: true }).top * 915;
+    const oneRow = hudInsets(100, 412, 915, NO_HUD_DEVICE, { matchBar: true }).top * 915;
     expect(oneRow).toBeLessThan(202);
+    // Played by touch the chips' one row ends 90, 96 and 104 px down at 80,
+    // 100 and 125% HUD (measured at both sizes), for any number of seats.
+    [[412, 915], [360, 780]].forEach(([width, height]) => {
+      [[80, 90], [100, 96], [125, 104]].forEach(([hud, bottom]) => [2, 3, 4].forEach((seats) => {
+        modes.forEach(([, extras]) => {
+          const insets = hudInsets(hud, width, height, TOUCH_MEDIUM, { ...extras, seats });
+          expect(insets.top * height).toBeGreaterThanOrEqual(bottom);
+        });
+      }));
+    });
   });
 
-  const phoneCases = FOUR_PLAYER_SPREADS.map(([label, players]) => [label, players] as const);
-  it.each(phoneCases)('frames %s on a 412x915 phone clear of both rows of cards', (_label, players) => {
-    const view = viewOf('412x915');
-    const { device, cards } = MEASURED_CARDS['412x915'];
-    const covered = [...cards[4], ...touchRects(view, 'medium'), MEASURED_ONLINE_HUD['412x915'].bar];
+  // Played with keys the match bar is on the bottom edge; by touch, in the
+  // top-right corner.
+  const phoneHud: Record<string, Rect[]> = {
+    '412x915': [MEASURED_ONLINE_KEYS_HUD['412x915'].bar],
+    '412x915 touch': [MEASURED_ONLINE_TOUCH_HUD['412x915'].bar, ...touchRects([412, 915], 'medium')],
+  };
+  const phoneCases = Object.keys(phoneHud).flatMap((name) => FOUR_PLAYER_SPREADS.map(
+    ([label, players]) => [label, name, players] as const
+  ));
+  it.each(phoneCases)('frames %s on a %s phone clear of the HUD', (_label, name, players) => {
+    const view = viewOf(name);
+    const { device, cards } = MEASURED_CARDS[name];
+    const covered = [...cards[4], ...phoneHud[name]];
     const {
       camera, aim, aspect, insets,
     } = frame(players, view, 100, device, { matchBar: true, seats: 4 });
@@ -747,20 +800,5 @@ describe('camera framing with one to four player cards', () => {
       maxY: Math.max(...players.map((p) => p.y)),
     };
     expect(marginInView(aim, group, aspect, insets)).toBe(true);
-  });
-
-  it('used to frame a player under the second row of cards', () => {
-    const view = viewOf('412x915');
-    const { device, cards } = MEASURED_CARDS['412x915'];
-    const secondRow = cards[4].filter((rect) => rect[1] > 184);
-    const under = (extras: HudExtras) => FOUR_PLAYER_SPREADS.some(([, players]) => {
-      const { camera } = frame(players, view, 100, device, extras);
-      return players.some((cell) => {
-        const box = spriteBox(camera, view, cell);
-        return secondRow.some((rect) => overlaps(box, rect));
-      });
-    });
-    expect(under({ matchBar: true })).toBe(true);
-    expect(under({ matchBar: true, seats: 4 })).toBe(false);
   });
 });

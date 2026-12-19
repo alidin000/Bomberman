@@ -2,9 +2,12 @@ import { Box, Button, styled } from '@mui/material';
 import {
   PRESSED, space, textStyles, transition,
 } from '../../theme/tokens';
+import { ONLINE_CORNER_PX } from '../../input/touchLayout';
 
 const NARROW = '@media (max-width: 700px)';
 const PHONE = '@media (max-width: 520px)';
+// Phones (scene/cameraFraming hudLayout 'phone' or 'short').
+const COMPACT = '@media (max-width: 640px), (max-height: 560px)';
 
 // The house backdrop: flat ink night under static speed lines, with the
 // lobby itself on an unrolled scroll like every other menu. Buttons on the
@@ -461,6 +464,23 @@ export const MatchNetworkBar = styled(Box)({
   'html[data-touch="on"] &': {
     '@media (orientation: portrait)': {
       bottom: 'calc(var(--touch-bottom, 0px) + env(safe-area-inset-bottom, 0px) + 8px)',
+    },
+    // A phone played by touch (scene/cameraFraming compactHud): the thumbs
+    // hold the bottom, so the bar takes the top-right corner, a local
+    // match's pause button's place, with the round trip and Leave only
+    // (input/touchLayout ONLINE_CORNER_PX wide at most).
+    [COMPACT]: {
+      top: `calc(${space[75]}px + env(safe-area-inset-top, 0px))`,
+      right: `calc(${space[75]}px + env(safe-area-inset-right, 0px))`,
+      bottom: 'auto',
+      left: 'auto',
+      transform: 'none',
+      boxSizing: 'border-box',
+      height: 44,
+      maxWidth: ONLINE_CORNER_PX,
+      padding: `0 ${space[75]}px`,
+      gap: space[75],
+      '& [data-room-detail]': { display: 'none' },
     },
   },
 });

@@ -57,6 +57,8 @@ import { settleCampaignMission } from '../../story/hubEconomy';
 import {
   GameSceneContainer,
   TopControls,
+  CompactTopControls,
+  CompactPauseButton,
   LoadingArena,
   LoadingCard,
   LoadingControls,
@@ -92,6 +94,8 @@ import { usePadGameSurface } from '../../input/MenuPad';
 import { PAD_START_EVENT } from '../../input/padNavigator';
 import { getPlayerBindings } from '../../input/humanController';
 import { useTouchMode } from '../../input/touchMode';
+import { compactHud } from './scene/cameraFraming';
+import { useViewportSize } from './useViewportSize';
 import {
   getTouchPreferences, setTouchPreferences, useTouchPreferences,
 } from '../../input/touchPreferences';
@@ -240,6 +244,11 @@ type GameTopControlsProps = {
   isPaused: boolean;
   /** Touch controls are up: the guide button shows the touch guide. */
   touch: boolean;
+  /**
+   * A phone played by touch (cameraFraming compactHud): only Pause, in the
+   * corner; Settings, the touch guide and Hide HUD are in the pause menu.
+   */
+  compact: boolean;
   /** A menu is up: the bar is inert, so only that menu takes input. */
   locked: boolean;
   showHud: boolean;
@@ -258,6 +267,7 @@ type GameTopControlsProps = {
 const GameTopControls = React.memo(({
   isPaused,
   touch,
+  compact,
   locked,
   showHud,
   onPauseToggle,
@@ -269,7 +279,21 @@ const GameTopControls = React.memo(({
   // React 18 has no `inert` prop; the attribute is what browsers honour.
   useLayoutEffect(() => {
     barRef.current?.toggleAttribute('inert', locked);
-  }, [locked]);
+  }, [locked, compact]);
+  if (compact) {
+    return (
+      <CompactTopControls ref={barRef} data-match-controls="">
+        <CompactPauseButton
+          aria-label={isPaused ? 'resume game' : 'pause game'}
+          // The touch tips ring this button (TouchCoachMarks).
+          data-control="pause"
+          onClick={onPauseToggle}
+        >
+          {isPaused ? <PlayArrowIcon /> : <PauseIcon />}
+        </CompactPauseButton>
+      </CompactTopControls>
+    );
+  }
   return (
     <TopControls ref={barRef} data-match-controls="">
       <Tooltip title={isPaused ? 'Resume' : 'Pause'}>
@@ -503,6 +527,8 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
   useMatchMusic(store, preferences);
   // A phone is one player: the touch controls play the first human seat.
   const touchMode = useTouchMode();
+  const viewport = useViewportSize();
+  const compactTouch = compactHud(viewport.width, viewport.height, touchMode) !== null;
   const { leftHanded, tipsSeen } = useTouchPreferences();
   const touchSlot = useMemo(() => {
     if (!config) return null;
@@ -976,6 +1002,7 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
       <GameTopControls
         isPaused={isPaused}
         touch={touchMode}
+        compact={compactTouch}
         locked={isPaused && !showControlsGuide}
         showHud={showHud}
         onPauseToggle={showControlsGuide ? handleDismissControlsGuide : handleTogglePause}
@@ -1102,6 +1129,16 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
                 >
                   Settings
                 </PauseMenuButton>
+                {compactTouch && (
+                  // The corner holds only Pause on a phone: the HUD toggle is here.
+                  <PauseMenuButton
+                    variant="outlined"
+                    startIcon={showHud ? <VisibilityOffIcon /> : <VisibilityIcon />}
+                    onClick={handleToggleHud}
+                  >
+                    {showHud ? 'Hide HUD' : 'Show HUD'}
+                  </PauseMenuButton>
+                )}
                 <PauseMenuButton
                   variant="outlined"
                   color="warning"
