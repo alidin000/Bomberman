@@ -300,12 +300,34 @@ export const ResultIntel = styled.div`
   }
 `;
 
+// The one main action leads at full width; the rest pair up beneath it, so
+// a finished match's five choices fit a laptop screen without scrolling. A
+// last button left on its own takes the whole row.
 export const ResultActions = styled.div`
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: ${space[100]}px;
   margin-top: ${space[300]}px;
+
+  & > :first-child,
+  & > button:last-of-type:nth-of-type(even),
+  & > [role='status'] {
+    grid-column: 1 / -1;
+  }
+
+  /* Copy link's status line takes no room until it has something to say,
+     and stays in the page so a screen reader still hears it. */
+  & > [role='status']:empty {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  @media (max-width: 359px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 `;
 
 // The match highlights under the final tally: one card per stat, the
