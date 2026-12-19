@@ -148,6 +148,18 @@ const SettingsScreen: React.FC<Props> = (
               )}
               label="Stage scenery"
             />
+            <FormControlLabel
+              control={(
+                <Switch
+                  checked={preferences.cameraView === 'chase'}
+                  onChange={(event) => onPreferencesChange({
+                    ...preferences,
+                    cameraView: event.target.checked ? 'chase' : 'overhead',
+                  })}
+                />
+              )}
+              label="Chase camera"
+            />
           </PreferenceGrid>
           <PreferenceSlider>
             <span>

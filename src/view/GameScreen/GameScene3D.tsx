@@ -55,6 +55,7 @@ import {
   BoardOverview, boardOverview, hasRoundOverview, overviewInsets, overviewMs, overviewPush,
 } from './scene/roundOverview';
 import {
+  CAMERA_FOV_DEG,
   framedPlayers,
   framingScaleFor,
   groupBounds,
@@ -64,6 +65,11 @@ import {
   maxFramingFor,
 } from './scene/cameraFraming';
 import { probeCamera } from './scene/cameraProbe';
+import {
+  CHASE, ChaseHeading, ChasePose, FORWARD_YAW, chasePose, chaseRigFor, chaseSight, chasedSeat,
+  nextHeading, startHeading, turnYaw,
+} from './scene/chaseCamera';
+import { getChaseSteering, setChaseSteering } from '../../input/chaseSteering';
 import { getVisibleAbilityWarnings } from './scene/abilityWarnings';
 import {
   FUSE_URGENT_MS,
@@ -1132,9 +1138,16 @@ function MovementLockOverlay({ player }: { player: PlayerState }) {
 // "P1"-style chip in the HUD card's colour, over the fighter's head. A CPU
 // slot reads "P2 · CPU" on a square-cornered chip, so who is human shows by
 // text and shape, not by colour.
-function PlayerTag({ slot, color, cpu }: { slot: number; color: string; cpu: boolean }) {
+function PlayerTag({
+  slot, color, cpu, playerId,
+}: { slot: number; color: string; cpu: boolean; playerId: string }) {
   const key = playerTagKey(slot, color, cpu);
   const sprite = useMemo(() => PLAYER_TAG_SPRITES.get(key), [key]);
+  const spriteRef = useRef<THREE.Sprite>(null);
+  // Behind your own fighter the tag would sit in the middle of the view.
+  useFrame(() => {
+    if (spriteRef.current) spriteRef.current.visible = getChaseSteering()?.playerId !== playerId;
+  });
 
   useEffect(() => {
     PLAYER_TAG_SPRITES.retain(key, sprite);
@@ -1143,6 +1156,7 @@ function PlayerTag({ slot, color, cpu }: { slot: number; color: string; cpu: boo
 
   return (
     <sprite
+      ref={spriteRef}
       position={[0, 0.98, 0]}
       scale={[0.39 * sprite.aspect, 0.39, 1]}
       material={sprite.material}
@@ -1329,7 +1343,7 @@ function PlayerMesh({
         </mesh>
         <TransformationOverlay player={player} color={ringColor} />
         <MovementLockOverlay player={player} />
-        {slot !== undefined && <PlayerTag slot={slot} color={playerSlotColor(slot - 1)} cpu={cpu} />}
+        {slot !== undefined && <PlayerTag slot={slot} color={playerSlotColor(slot - 1)} cpu={cpu} playerId={player.id} />}
         <group ref={poseRef} position={[0, FEET_Y, 0]}>
           <group position={[0, -FEET_Y, 0]}>
             {/* Ghost: see-through, and the ink line goes with the solid look. */}
@@ -2410,6 +2424,24 @@ function CameraRig({
   });
   // The round-start overview: its smoothed clock, and whether the camera is on it.
   const overviewRef = useRef({ countdown: createCountdown(), on: false, cut: false });
+  // The chase view (scene/chaseCamera.ts): how far it is blended in, its
+  // smoothed yaw, the heading it follows, and whose round it was set up for.
+  const chaseRef = useRef<{
+    weight: number;
+    yaw: number;
+    heading: ChaseHeading | null;
+    playerId: string | null;
+    round: number;
+    pose: ChasePose | null;
+  }>({
+    weight: 0, yaw: 0, heading: null, playerId: null, round: -1, pose: null,
+  });
+  // Direction keys go back to plain board directions when the arena closes,
+  // and the scenery stops stepping aside.
+  useEffect(() => () => {
+    setChaseSteering(null);
+    chaseSight.active = false;
+  }, []);
   // The HUD bands for this layout, and how far out this screen's shape
   // needs to zoom for the widest spread players can reach. The HUD is laid
   // out on the viewport; the canvas sits inside the arena frame. Online
@@ -2606,14 +2638,72 @@ function CameraRig({
       framingRef.current = kept.scale;
     }
     const framing = framingRef.current;
+    // The chase view: low behind this screen's one fighter. It blends in over
+    // the overhead view, steps aside for the boss's entrance and the board
+    // overview, and hands back to the overhead view when its fighter is out.
+    const chase = chaseRef.current;
+    const seat = preferences.cameraView === 'chase'
+      ? chasedSeat(state.config, state.players, ownSeat)
+      : null;
+    const chased = seat !== null ? (live?.players[seat] ?? state.players[seat]) : undefined;
+    const chasedAt = seat !== null ? drawn[seat] : undefined;
+    if (chased && chasedAt) {
+      const round = live?.round ?? 0;
+      if (!chase.heading || chase.playerId !== chased.id || chase.round !== round) {
+        chase.heading = startHeading(chasedAt.y, boardHeight, chased.facing);
+        chase.yaw = FORWARD_YAW[chase.heading.forward];
+        chase.playerId = chased.id;
+        chase.round = round;
+      }
+      chase.heading = nextHeading(chase.heading, chased.facing);
+      const targetYaw = FORWARD_YAW[chase.heading.forward];
+      chase.yaw = preferences.reducedMotion ? targetYaw : turnYaw(chase.yaw, targetYaw, delta);
+      const [chasedX, , chasedZ] = toWorld(chasedAt.x, chasedAt.y);
+      chase.pose = chasePose(chasedX, chasedZ, chase.yaw, chaseRigFor(aspect));
+      chaseSight.x = chasedX;
+      chaseSight.z = chasedZ;
+    }
+    const chaseTarget = chased?.alive && !steered ? 1 : 0;
+    chase.weight = preferences.reducedMotion
+      ? chaseTarget
+      : chase.weight + (chaseTarget - chase.weight) * (1 - Math.exp(-delta * CHASE.blendRate));
+    if (Math.abs(chase.weight - chaseTarget) < 0.001) chase.weight = chaseTarget;
+    const blend = chase.pose ? chase.weight * chase.weight * (3 - 2 * chase.weight) : 0;
+    // Keys follow the camera once it is mostly behind the fighter.
+    const steering = getChaseSteering();
+    if (chased && chase.heading && chaseTarget === 1 && blend > 0.5) {
+      if (steering?.playerId !== chased.id || steering.forward !== chase.heading.forward) {
+        setChaseSteering({ playerId: chased.id, forward: chase.heading.forward });
+      }
+    } else if (steering) {
+      setChaseSteering(null);
+    }
+    const eye = chase.pose?.eye;
+    const aim = chase.pose?.aim;
     camera.position.set(
-      lookAt.x + shakeX,
-      13.2 * framing,
-      lookAt.z + 9.6 * framing + shakeZ,
+      lookAt.x + shakeX + ((eye ? eye[0] - lookAt.x : 0) * blend),
+      13.2 * framing + ((eye ? eye[1] - 13.2 * framing : 0) * blend),
+      lookAt.z + 9.6 * framing + shakeZ + ((eye ? eye[2] - lookAt.z - 9.6 * framing : 0) * blend),
     );
     // Shake the aim with the eye so the whole view jolts; shaking only the eye
     // pivoted around the aim point and left the middle of the screen still.
-    camera.lookAt(lookAt.x + shakeX, 0, lookAt.z + shakeZ);
+    camera.lookAt(
+      lookAt.x + shakeX + ((aim ? aim[0] - lookAt.x : 0) * blend),
+      (aim ? aim[1] : 0) * blend,
+      lookAt.z + shakeZ + ((aim ? aim[2] - lookAt.z : 0) * blend),
+    );
+    // Scenery between the eye and the fighter steps aside (StageLandmarks).
+    chaseSight.active = blend > 0.05;
+    chaseSight.eyeX = camera.position.x;
+    chaseSight.eyeZ = camera.position.z;
+    const perspective = camera as THREE.PerspectiveCamera;
+    if (perspective.isPerspectiveCamera) {
+      const fov = CAMERA_FOV_DEG + (chaseRigFor(aspect).fovDeg - CAMERA_FOV_DEG) * blend;
+      if (Math.abs(perspective.fov - fov) > 0.01) {
+        perspective.fov = fov;
+        perspective.updateProjectionMatrix();
+      }
+    }
     if (PERF_PROBE_ENABLED) {
       probeCamera(
         camera,
@@ -2622,7 +2712,8 @@ function CameraRig({
           const [x, , z] = toWorld(player.x, player.y);
           return { id: player.id, x, z };
         }),
-        inPlay && shakeStrength === 0,
+        // The probe judges the overhead framing; the chase view frames one fighter.
+        inPlay && shakeStrength === 0 && blend === 0,
       );
     }
   });
@@ -2920,6 +3011,17 @@ function SceneContentBase({
   const overview = useMemo(() => hasRoundOverview({ mode, selectedMap }), [mode, selectedMap]);
   useHighContrastMaterials(highContrast, HIGH_CONTRAST_MATERIALS);
   const mapDimensions = useMemo(() => getMapDimensions(state.map), [state.map]);
+  // The slab's corners: a chase camera can look along any side of the board.
+  const boardCorners = useMemo(() => {
+    const [minX, , minZ] = toWorld(-BOARD_LIP, -BOARD_LIP);
+    const [maxX, , maxZ] = toWorld(
+      mapDimensions.width - 1 + BOARD_LIP,
+      mapDimensions.height - 1 + BOARD_LIP,
+    );
+    return {
+      minX, maxX, minZ, maxZ,
+    };
+  }, [mapDimensions.height, mapDimensions.width]);
   const visibleCellSet = useMemo(
     () => new Set(state.fogOfWar.visible ?? []),
     [state.fogOfWar.visible],
@@ -3005,7 +3107,11 @@ function SceneContentBase({
         overview={overview}
         overviewSkipped={overviewSkipped}
       />
-      <StageAtmosphere look={look} farEdgeZ={toWorld(0, -BOARD_LIP)[2]} />
+      <StageAtmosphere
+        look={look}
+        farEdgeZ={toWorld(0, -BOARD_LIP)[2]}
+        board={boardCorners}
+      />
       <FloorMemo
         palette={palette}
         width={mapDimensions.width}

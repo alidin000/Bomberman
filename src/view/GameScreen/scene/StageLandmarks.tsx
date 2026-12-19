@@ -1,5 +1,6 @@
 /* eslint-disable react/no-unknown-property */
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils';
 import { StageLandmarkKind, StageLook } from '../../../content/stageLooks';
@@ -7,6 +8,7 @@ import { toWorld } from './sceneSpace';
 import { StagePropInstance, StagePropSector, placeStageProps } from './landmarkPlacement';
 import { LANDMARK_MATERIAL, LandmarkColors, getLandmarkGeometry } from './landmarkGeometry';
 import { useScenery } from './scenery';
+import { blocksChaseSight, chaseSight } from './chaseCamera';
 
 /** Landmark bases sit at the slab's underside, so they rise out of the mist. */
 export const PROP_BASE_Y = -0.5;
@@ -105,31 +107,61 @@ function famousGeometry(
   return merged;
 }
 
+function placeProp(mesh: THREE.InstancedMesh, prop: StagePropInstance, index: number, hidden: boolean) {
+  const [wx, , wz] = toWorld(prop.x, prop.y);
+  PROP_POSITION.set(wx, PROP_BASE_Y, wz);
+  PROP_QUATERNION.setFromAxisAngle(UP, prop.rotation);
+  PROP_SCALE.setScalar(hidden ? 0 : prop.scale);
+  PROP_MATRIX.compose(PROP_POSITION, PROP_QUATERNION, PROP_SCALE);
+  mesh.setMatrixAt(index, PROP_MATRIX);
+}
+
 function LandmarkLayer({
   instances,
   geometry,
+  clearsSight = false,
 }: {
   instances: StagePropInstance[];
   geometry: THREE.BufferGeometry;
+  /** Hide the props that stand between the chase camera and its fighter. */
+  // eslint-disable-next-line react/require-default-props -- defaulted to false in the signature
+  clearsSight?: boolean;
 }) {
   const ref = useRef<THREE.InstancedMesh>(null);
+  // Which props the chase camera's line of sight has hidden.
+  const hiddenRef = useRef<boolean[]>([]);
 
   useLayoutEffect(() => {
     const mesh = ref.current;
     if (!mesh) return;
+    hiddenRef.current = [];
     instances.forEach((prop, index) => {
-      const [wx, , wz] = toWorld(prop.x, prop.y);
-      PROP_POSITION.set(wx, PROP_BASE_Y, wz);
-      PROP_QUATERNION.setFromAxisAngle(UP, prop.rotation);
-      PROP_SCALE.setScalar(prop.scale);
-      PROP_MATRIX.compose(PROP_POSITION, PROP_QUATERNION, PROP_SCALE);
-      mesh.setMatrixAt(index, PROP_MATRIX);
+      placeProp(mesh, prop, index, false);
       mesh.setColorAt(index, PROP_COLOR.setScalar(prop.shade));
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.computeBoundingSphere();
   }, [instances]);
+
+  // Overhead nothing is ever hidden, so this loop only runs while the chase
+  // view is on or has just handed back.
+  useFrame(() => {
+    const mesh = ref.current;
+    const hidden = hiddenRef.current;
+    if (!mesh || !clearsSight || (!chaseSight.active && hidden.length === 0)) return;
+    let changed = false;
+    instances.forEach((prop, index) => {
+      const [wx, , wz] = toWorld(prop.x, prop.y);
+      const hide = blocksChaseSight(wx, wz);
+      if (hide === (hidden[index] ?? false)) return;
+      hidden[index] = hide;
+      placeProp(mesh, prop, index, hide);
+      changed = true;
+    });
+    if (!chaseSight.active) hiddenRef.current = [];
+    if (changed) mesh.instanceMatrix.needsUpdate = true;
+  });
 
   return (
     <instancedMesh
@@ -212,6 +244,7 @@ function StageLandmarksBase({
             key={layer.key}
             instances={layer.instances}
             geometry={getLandmarkGeometry(layer.kind, colors)}
+            clearsSight
           />
         );
       })}

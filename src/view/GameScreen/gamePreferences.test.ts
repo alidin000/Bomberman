@@ -47,6 +47,16 @@ describe('game preferences', () => {
   });
 });
 
+describe('the camera view setting', () => {
+  it('starts overhead, keeps a saved chase view, and reads anything else as overhead', () => {
+    expect(DEFAULT_GAME_PREFERENCES.cameraView).toBe('overhead');
+    expect(normalizeGamePreferences({ cameraView: 'chase' }).cameraView).toBe('chase');
+    // Settings saved before the switch existed, or tampered with.
+    expect(normalizeGamePreferences({}).cameraView).toBe('overhead');
+    expect(normalizeGamePreferences({ cameraView: 'first-person' as never }).cameraView).toBe('overhead');
+  });
+});
+
 describe('the Stage scenery default', () => {
   // jsdom reports the test machine's cores; set what a device would report.
   function deviceReports(hints: { hardwareConcurrency?: number; deviceMemory?: number }) {

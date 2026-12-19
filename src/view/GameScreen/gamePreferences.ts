@@ -16,7 +16,15 @@ export type GamePreferences = {
    * Scene code reads it through `useScenery()` (scene/scenery.ts).
    */
   scenery: boolean;
+  /**
+   * Where the camera sits: high over the board (the classic view), or low
+   * behind your fighter (scene/chaseCamera.ts). The chase view needs one
+   * player per screen; with two or more humans on one screen it stays overhead.
+   */
+  cameraView: CameraView;
 };
+
+export type CameraView = 'overhead' | 'chase';
 
 export const GAME_PREFERENCES_KEY = 'shinobiGamePreferences';
 
@@ -31,6 +39,7 @@ export const DEFAULT_GAME_PREFERENCES: GamePreferences = {
   hudScale: 100,
   captions: true,
   scenery: true,
+  cameraView: 'overhead',
 };
 
 function clamp(value: unknown, fallback: number, min: number, max: number): number {
@@ -92,6 +101,7 @@ export function normalizeGamePreferences(
       ? value.captions
       : DEFAULT_GAME_PREFERENCES.captions,
     scenery: typeof value?.scenery === 'boolean' ? value.scenery : defaultScenery,
+    cameraView: value?.cameraView === 'chase' ? 'chase' : 'overhead',
   };
 }
 
