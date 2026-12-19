@@ -181,3 +181,50 @@ test('two thumbs on a phone: one walks on the stick while the other drags the vi
   await expect(minimap).toHaveAttribute('data-heading', 'right');
   await expect(behind).toBeHidden();
 });
+
+// In a city the chase view's buildings stand taller than the overhead
+// view's and often hide a bomb, so the danger shows on the floor instead:
+// the fighter's own tile turns red while a blast will reach it.
+test('danger: a lit bomb turns the fighter\'s own tile red, then stronger, with no late shader', async ({ page }) => {
+  type Probe = {
+    e2eProgramLinks?: number[];
+    __bombermanChase?: { danger: string; opacity: number };
+  };
+  await page.addInitScript(() => {
+    const links: number[] = [];
+    (window as Probe).e2eProgramLinks = links;
+    [WebGLRenderingContext.prototype, WebGL2RenderingContext.prototype].forEach((proto) => {
+      const target = proto;
+      const link = target.linkProgram;
+      target.linkProgram = function linkProgram(program) {
+        links.push(performance.now());
+        return link.call(this, program);
+      };
+    });
+    localStorage.setItem('shinobiGamePreferences', JSON.stringify({ cameraView: 'chase' }));
+    localStorage.setItem('gameSetup', JSON.stringify({
+      mode: 'local',
+      selectedCharacters: ['naruto', 'sasuke'],
+      selectedUpgrade: 'none',
+      rounds: '1',
+      controllers: ['human', 'cpu-easy'],
+    }));
+  });
+  // `?perf` publishes what the tile drew (window.__bombermanChase).
+  await page.goto('/game/2/1/rome?perf');
+  await waitForLiveRound(page);
+  const linked = await page.evaluate(() => (window as Probe).e2eProgramLinks!.length);
+  const tile = () => page.evaluate(() => (
+    // eslint-disable-next-line no-underscore-dangle
+    (window as Probe).__bombermanChase ?? { danger: 'none', opacity: 0 }
+  ));
+  expect((await tile()).danger).toBe('none');
+
+  // P1 lights a bomb under their own feet and stays on it.
+  await page.keyboard.press('2');
+  await expect.poll(async () => (await tile()).danger).toBe('reach');
+  expect((await tile()).opacity).toBeGreaterThan(0.3);
+  await expect.poll(async () => (await tile()).danger).toBe('urgent');
+  expect((await tile()).opacity).toBeGreaterThan(0.5);
+  expect(await page.evaluate(() => (window as Probe).e2eProgramLinks!.length)).toBe(linked);
+});

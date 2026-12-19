@@ -430,13 +430,14 @@ export function sightHeightBehind(
 
 /**
  * How far the chase view is blended in (0 is the overhead view, 1 the chase
- * view), as the camera rig last drew it, for the scene parts that differ
- * between the two views: the city cut-away and the key light's shadow box.
+ * view), and the fighter it follows, as the camera rig last drew them, for
+ * the scene parts that differ between the two views: the city cut-away, the
+ * key light's shadow box and the fighter's danger tile (ChaseDangerTile.tsx).
  *
  * Nothing is lowered or hidden for the chase view: it is a 3D view, so
  * buildings and landmarks keep their full height in it.
  */
-export const chaseSight = { blend: 0 };
+export const chaseSight: { blend: number; playerId: string | null } = { blend: 0, playerId: null };
 
 /**
  * The player this screen's chase camera follows: an online screen's own seat,
