@@ -193,3 +193,67 @@ test('a raid keeps its fighter clear of the boss panels, its health bar and the 
     await guestContext.close();
   }
 });
+
+test('four seats on a portrait phone keep the fighter clear of both rows of cards', async ({ browser, page }) => {
+  // Small guest windows: every seat renders the match on software WebGL.
+  const guestContexts = await Promise.all([2, 3, 4].map(() => (
+    browser.newContext({ viewport: { width: 480, height: 360 } })
+  )));
+  const guests = await Promise.all(guestContexts.map((context) => context.newPage()));
+  try {
+    // The first-run "rotate" hint is dismissed, as players do (it is no HUD).
+    await page.addInitScript(() => {
+      localStorage.setItem('shinobiLandscapeHintDismissed', 'true');
+    });
+    await page.goto('/online');
+    await page.getByLabel('display name').fill('Host');
+    await page.getByRole('button', { name: /Online Arena/i }).click();
+    await page.getByRole('button', { name: 'Create room' }).click();
+    const codeElement = page.locator('strong').filter({ hasText: /^[A-HJ-NP-Z2-9]{6}$/ });
+    await expect(codeElement).toBeVisible();
+    const roomCode = (await codeElement.textContent()) ?? '';
+    // One join at a time, so the seats are P2, P3 and P4 in order.
+    for (let index = 0; index < guests.length; index += 1) {
+      const guest = guests[index];
+      // eslint-disable-next-line no-await-in-loop
+      await guest.goto(new URL(`/online/${roomCode}`, page.url()).toString());
+      // eslint-disable-next-line no-await-in-loop
+      await guest.getByLabel('display name').fill(`Guest ${index + 2}`);
+      // eslint-disable-next-line no-await-in-loop
+      await guest.getByRole('button', { name: 'Join room' }).click();
+      // eslint-disable-next-line no-await-in-loop
+      await expect(page.getByText(`P${index + 2} · Guest ${index + 2}`)).toBeVisible();
+    }
+    await Promise.all([page, ...guests].map((seat) => seat.getByRole('button', { name: 'Ready' }).click()));
+    await page.getByRole('button', { name: 'Start battle' }).click();
+    await expect(page).toHaveURL(new RegExp(`/online/${roomCode}/play`));
+
+    // A phone held upright, its touch controls up: four cards in two rows.
+    await page.setViewportSize({ width: 412, height: 915 });
+    await reloadWithProbe(page);
+    await expect(page.getByLabel('online match status')).toContainText(/\d+ ms/, { timeout: 45_000 });
+    await page.evaluate(() => {
+      window.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'touch' }));
+    });
+    await expect(page.locator('html')).toHaveAttribute('data-touch', 'on');
+    const cards = page.locator('section[role="group"][aria-label^="P"]');
+    await expect(cards).toHaveCount(4);
+    const boxes = await cards.evaluateAll((elements) => elements.map((element) => {
+      const box = element.getBoundingClientRect();
+      return { top: box.top, bottom: box.bottom };
+    }));
+    const firstRowFoot = Math.min(...boxes.map((box) => box.bottom));
+    expect(boxes.filter((box) => box.top >= firstRowFoot)).toHaveLength(2);
+
+    await expect.poll(() => liveFrames(page), { timeout: 60_000 }).toBeGreaterThan(0);
+    expect((await cameraProbe(page))?.framed).toEqual(['player1']);
+    // Both rows of cards, the match bar and the controls lie in the bands.
+    expect(await hudOutsideBands(page)).toEqual([]);
+    const before = await liveFrames(page);
+    // Keys would put the touch controls away: this checks standing play.
+    await expect.poll(() => liveFrames(page)).toBeGreaterThan(before);
+    expect((await cameraProbe(page))?.marginMisses).toBe(0);
+  } finally {
+    await Promise.all(guestContexts.map((context) => context.close()));
+  }
+});
