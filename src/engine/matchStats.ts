@@ -144,7 +144,15 @@ export function trackMatchEvents(
   if (before.players !== after.players) {
     after.players.forEach((player, index) => {
       const previous = before.players[index];
-      if (!previous || previous.id !== player.id || !previous.alive || player.alive) return;
+      if (!previous || previous.id !== player.id || previous.alive === player.alive) return;
+      if (player.alive) {
+        // Back up (a campaign or raid regroup): this life starts now, so take
+        // off the time since the round started that its fall or the round's
+        // end will add. Each life then counts once.
+        const elapsed = after.tick - startTick();
+        if (elapsed > 0) playerStats(edit(), player.id).survivalTicks -= elapsed;
+        return;
+      }
       const by = player.deathCause?.byPlayerId;
       const fallen = playerStats(edit(), player.id);
       fallen.falls += 1;

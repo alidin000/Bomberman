@@ -4,7 +4,7 @@ import { parseMapRows } from './mapLoader';
 import { createBomb } from './bombs';
 import { withBomb } from './entityIds.testutil';
 import {
-  CLOSE_ESCAPE_GAP, MATCH_EVENT_LOG_LIMIT, escapeGap, recordChainReactions,
+  CLOSE_ESCAPE_GAP, MATCH_EVENT_LOG_LIMIT, escapeGap, recordChainReactions, trackMatchEvents,
 } from './matchStats';
 import { GameConfig, GameEngineState, PlayerState } from './types';
 import { TICK_MS } from './constants';
@@ -123,6 +123,28 @@ describe('match event log', () => {
     next = tick(next);
     expect(next.matchStats!.players.player1.survivalTicks).toBe(20);
     expect(next.matchStats!.players.player1.selfEliminations).toBe(2);
+  });
+
+  it('counts each life once when a fallen ninja regroups (campaign and raid lives)', () => {
+    let state = tick(place(liveRound(), 'player2', { x: 9, y: 6 }), 10);
+    state = lit(place(state, 'player1', { x: 3, y: 3 }), 'player1', 3, 3, TICK_MS);
+    state = tick(state); // P1 falls in tick 11, having lived 10.
+    state = tick(state, 9);
+    // The engine brings P1 back at tick 20, as a shared life would.
+    const revived = {
+      ...state,
+      players: state.players.map((player) => (
+        player.id === 'player1' ? { ...player, alive: true, deathCause: undefined } : player
+      )),
+    };
+    state = trackMatchEvents(state, revived, { type: 'TICK', deltaMs: TICK_MS })!;
+    state = tick(state, 5);
+    state = lit(place(state, 'player1', { x: 3, y: 3 }), 'player1', 3, 3, TICK_MS);
+    state = tick(state); // Falls again in tick 26: 5 more.
+
+    const own = state.matchStats!.players.player1;
+    expect(own.falls).toBe(2);
+    expect(own.survivalTicks).toBe(10 + 5);
   });
 
   it('measures a chain reaction from the bomb that started it', () => {
