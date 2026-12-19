@@ -2417,6 +2417,8 @@ function CameraRig({
   // the boss and mission panels in a right-hand column.
   const onlineScreen = localSeat !== null;
   const sidePanels = Boolean(state.campaign || state.boss);
+  // One card per player: on phones three or four reach further down.
+  const seats = state.players.length;
   const frame = useMemo(() => {
     const insets = canvasHudInsets(
       preferences.hudScale,
@@ -2424,11 +2426,11 @@ function CameraRig({
       size.height,
       ARENA_FRAME_PX,
       device,
-      { matchBar: onlineScreen, sidePanels }
+      { matchBar: onlineScreen, sidePanels, seats }
     );
     const aspect = size.width > 0 && size.height > 0 ? size.width / size.height : 16 / 9;
     return { insets, aspect, maxFraming: maxFramingFor(aspect, insets) };
-  }, [preferences.hudScale, size.width, size.height, device, onlineScreen, sidePanels]);
+  }, [preferences.hudScale, size.width, size.height, device, onlineScreen, sidePanels, seats]);
   const boardWidth = state.map[0]?.length ?? 0;
   const boardHeight = state.map.length;
   // The board sits between the HUD bands, above the overview's plate.
