@@ -557,7 +557,9 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
   useEffect(() => {
     const replay = menuState?.phase === 'game_over' ? getFinishedReplay() : null;
     setFinishedReplay(replay);
-    if (!replay || !menuState || savedReplay.current === replay) return;
+    // The daily's run is recorded for its ghost (DailyMatchScreen), not kept here.
+    if (!replay || replay.config.mode !== 'local') return;
+    if (!menuState || savedReplay.current === replay) return;
     savedReplay.current = replay;
     const savedAt = Date.now();
     try {

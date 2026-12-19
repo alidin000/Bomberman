@@ -14,6 +14,7 @@ import {
 import { getArenaModifier } from '../../content/arenaModifiers';
 import { getCharacterDefinition } from '../../content';
 import { loadDailyResults, recentDailyResults } from '../../story/dailyProgress';
+import { loadDailyGhost, loadDailyGhostShown, saveDailyGhostShown } from '../../story/dailyGhost';
 import {
   InstructionsBackground,
   StyledDialog,
@@ -26,6 +27,7 @@ import { MAIN_MENU_LABEL } from '../ConfigScreen/menuCopy';
 import {
   DAILY_LOCAL_NOTE, DAILY_TITLE, describeDailyBest, formatDailyScore,
 } from './dailyCopy';
+import { DailyGhostButton } from './DailyGhostButton';
 import {
   DailyActions,
   DailyBestLine,
@@ -55,6 +57,13 @@ export const DailyScreen = ({ now = () => new Date() }: DailyScreenProps) => {
   const challenge = useMemo(() => createDailyChallenge(dateKey), [dateKey]);
   const [results] = useState(loadDailyResults);
   const best = results[dateKey] ?? null;
+  // Today's best run walks the next try as a ghost, unless turned off here.
+  const [hasGhost] = useState(() => loadDailyGhost(dateKey) !== null);
+  const [ghostShown, setGhostShown] = useState(loadDailyGhostShown);
+  const toggleGhost = () => {
+    saveDailyGhostShown(!ghostShown);
+    setGhostShown(!ghostShown);
+  };
   const history = recentDailyResults(results)
     .filter(([day]) => day !== dateKey)
     .slice(0, HISTORY_DAYS);
@@ -132,6 +141,7 @@ export const DailyScreen = ({ now = () => new Date() }: DailyScreenProps) => {
             >
               {best ? 'Try again' : 'Start challenge'}
             </Button>
+            {hasGhost && <DailyGhostButton shown={ghostShown} onToggle={toggleGhost} />}
             <Button variant="outlined" size="large" onClick={() => navigate('/config')}>
               Mission Deck
             </Button>
