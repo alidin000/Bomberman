@@ -5,7 +5,9 @@ import { getChaseSteering } from '../../input/chaseSteering';
 import { FORWARD_YAW } from './scene/chaseCamera';
 import { PLAYER_SLOT_COLORS } from './playerSlots';
 import { ARENA_FRAME_PX, canvasHudInsets } from './scene/canvasInsets';
-import { HudExtras } from './scene/cameraFraming';
+import {
+  HudExtras, HudLayout, ScreenInsets, hudLayout,
+} from './scene/cameraFraming';
 import { useHudDevice } from '../../input/touchMode';
 import { EASE_OUT, radius } from '../../theme/tokens';
 
@@ -44,6 +46,25 @@ const Frame = styled.div({
   pointerEvents: 'none',
   zIndex: 5,
 });
+
+/** Where the map's frame stands in the scene box, in px; unset sides stay CSS's. */
+export type MinimapPlace = { top?: number; bottom?: number; right?: number; size: number };
+
+export function minimapPlace(
+  box: { width: number; height: number },
+  insets: ScreenInsets,
+  touch: boolean,
+  layout: HudLayout
+): MinimapPlace {
+  const size = Math.min(MAP_PX, Math.floor(box.width * MAX_WIDTH_SHARE));
+  if (!touch) return { bottom: Math.round(insets.bottom * box.height + 8), size };
+  const top = Math.round(insets.top * box.height + 8);
+  if (layout !== 'short') return { top, size };
+  // Short landscape screens with touch controls: P2's and P4's cards stand in
+  // the right column just under the top band (GameHUD.styles SIDE_COLUMNS),
+  // so the map stands inside that column, at the top of the open middle.
+  return { top, right: Math.round(insets.side * box.width + 8), size };
+}
 
 function cellKind(cell: unknown): keyof typeof COLORS | null {
   if (cell === 'Wall') return 'wall';
@@ -161,7 +182,7 @@ export function ChaseMinimap({
       }
       frame.style.display = 'grid';
       const box = frame.parentElement?.getBoundingClientRect();
-      const mapPx = Math.min(MAP_PX, Math.floor((box?.width ?? MAP_PX * 4) * MAX_WIDTH_SHARE));
+      let mapPx = Math.min(MAP_PX, Math.floor((box?.width ?? MAP_PX * 4) * MAX_WIDTH_SHARE));
       if (box && box.height > 0) {
         const layout = layoutRef.current;
         const insets = canvasHudInsets(
@@ -173,13 +194,17 @@ export function ChaseMinimap({
           layout.extras
         );
         // The touch controls own the bottom corners.
-        if (layout.device.touch) {
-          frame.style.top = `${Math.round(insets.top * box.height + 8)}px`;
-          frame.style.bottom = '';
-        } else {
-          frame.style.top = '';
-          frame.style.bottom = `${Math.round(insets.bottom * box.height + 8)}px`;
-        }
+        const place = minimapPlace(
+          box,
+          insets,
+          Boolean(layout.device.touch),
+          hudLayout(box.width + 2 * ARENA_FRAME_PX, box.height + 2 * ARENA_FRAME_PX)
+        );
+        const px = (value: number | undefined) => (value === undefined ? '' : `${value}px`);
+        frame.style.top = px(place.top);
+        frame.style.bottom = px(place.bottom);
+        frame.style.right = px(place.right);
+        mapPx = place.size;
         frame.style.width = `${mapPx + 12}px`;
         frame.style.height = `${mapPx + 12}px`;
       }

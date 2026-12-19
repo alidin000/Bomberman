@@ -15,17 +15,22 @@ test('the chase camera follows the human against a CPU and shows the minimap', {
 
   const minimap = page.getByRole('img', { name: 'minimap' });
   await expect(minimap).toBeVisible();
-  // It stays clear of the HUD: the pause button and both player cards.
-  const map = await minimap.boundingBox();
-  const cards = await page.getByRole('group', { name: /^P[12] / }).all();
-  const boxes = await Promise.all(cards.map((card) => card.boundingBox()));
-  expect(boxes).toHaveLength(2);
-  boxes.forEach((box) => {
-    const overlaps = !!map && !!box
+  // It stays clear of both player cards, and still does with the phone
+  // turned on its side, where P2's card stands in the right column.
+  const coversACard = async () => {
+    const map = await minimap.boundingBox();
+    const cards = await page.getByRole('group', { name: /^P[12] / }).all();
+    const boxes = await Promise.all(cards.map((card) => card.boundingBox()));
+    expect(boxes).toHaveLength(2);
+    return boxes.some((box) => !!map && !!box
       && map.x < box.x + box.width && box.x < map.x + map.width
-      && map.y < box.y + box.height && box.y < map.y + map.height;
-    expect(overlaps, 'the minimap covers a player card').toBe(false);
-  });
+      && map.y < box.y + box.height && box.y < map.y + map.height);
+  };
+  expect(await coversACard(), 'the minimap covers a player card').toBe(false);
+  await page.setViewportSize({ width: 915, height: 412 });
+  // The map takes its new place on its next draws (every 80 ms).
+  await page.waitForTimeout(500);
+  expect(await coversACard(), 'the minimap covers a player card on its side').toBe(false);
 });
 
 test('the classic view has no minimap', async ({ page }) => {
