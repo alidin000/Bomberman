@@ -4,7 +4,6 @@ import type { GameMode } from '../../../content/types';
 import { arenaMapForConfig } from '../../../content/arenaMaps';
 import { OVERVIEW_PLATE } from '../../CityArena/overviewPlate';
 import { ScreenInsets, framingScaleFor, groupShift } from './cameraFraming';
-import { ARENA_FRAME_PX } from './canvasInsets';
 
 // The round-start overview of a city arena. The play camera frames the
 // players, so at spawn it shows the top-left fifth of the board. In the first
@@ -72,17 +71,18 @@ export type BoardOverview = {
  * The canvas bands the overview frames the board inside: the HUD's, with the
  * bottom one at least as tall as the overview plate's (it stands
  * `safeBottomPx` above the screen's edge), so the plate, with the countdown
- * in it, covers no cell. `canvasHeight` is in CSS px.
+ * in it, covers no cell. `canvasHeight` is in CSS px; the canvas sits
+ * `framePx` inside the screen (canvasInsets arenaFramePx).
  */
 export function overviewInsets(
   insets: ScreenInsets,
   canvasHeight: number,
-  safeBottomPx = 0
+  safeBottomPx: number,
+  framePx: number
 ): ScreenInsets {
-  // The plate's top above the canvas's bottom edge, air included: the canvas
-  // sits ARENA_FRAME_PX inside the screen.
+  // The plate's top above the canvas's bottom edge, air included.
   const platePx = safeBottomPx + OVERVIEW_PLATE.gapPx + OVERVIEW_PLATE.heightPx
-    + OVERVIEW_PLATE.airPx - ARENA_FRAME_PX;
+    + OVERVIEW_PLATE.airPx - framePx;
   return { ...insets, bottom: Math.max(insets.bottom, platePx / Math.max(canvasHeight, 1)) };
 }
 

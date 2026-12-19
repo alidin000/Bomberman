@@ -16,7 +16,7 @@ import {
   screenX,
   screenY,
 } from '../cameraFraming';
-import { ARENA_FRAME_PX, canvasHudInsets } from '../canvasInsets';
+import { arenaFramePx, canvasHudInsets } from '../canvasInsets';
 import { HudDevice, NO_HUD_DEVICE, NO_SAFE_AREA } from '../../../../input/touchLayout';
 import { toWorld } from '../sceneSpace';
 import {
@@ -68,9 +68,10 @@ function spawnViewPoint(
   h: number,
   screen: Screen = LAPTOP
 ): { px: number; py: number } {
-  const width = screen.width - 2 * ARENA_FRAME_PX;
-  const height = screen.height - 2 * ARENA_FRAME_PX;
-  const insets = canvasHudInsets(100, width, height, ARENA_FRAME_PX, screen.device);
+  const frame = arenaFramePx(screen.width, screen.height, Boolean(screen.device.touch));
+  const width = screen.width - 2 * frame;
+  const height = screen.height - 2 * frame;
+  const insets = canvasHudInsets(100, width, height, frame, screen.device);
   const aspect = width / height;
   const xs = PLAYER_SPAWNS.map((spawn) => spawn.x);
   const ys = PLAYER_SPAWNS.map((spawn) => spawn.y);
@@ -82,8 +83,8 @@ function spawnViewPoint(
   const aimY = (Math.max(...ys) + Math.min(...ys)) / 2
     + groupShift(scale, halfWidth, halfDepth, insets);
   return {
-    px: ARENA_FRAME_PX + screenX(scale, x - aimX, y - aimY, h, aspect) * width,
-    py: ARENA_FRAME_PX + screenY(scale, y - aimY, h) * height,
+    px: frame + screenX(scale, x - aimX, y - aimY, h, aspect) * width,
+    py: frame + screenY(scale, y - aimY, h) * height,
   };
 }
 
@@ -311,8 +312,9 @@ describe('the city skylines\' famous places', () => {
     // Its top and its upper stage, 0.8 lower: more than the tip must show.
     const seen = SCREENS.flatMap((screen) => [top, top - 0.8].map((height) => {
       const { px, py } = at(height, screen);
-      const onCanvas = px > ARENA_FRAME_PX && px < screen.width - ARENA_FRAME_PX
-        && py > ARENA_FRAME_PX && py < screen.height - ARENA_FRAME_PX;
+      const frame = arenaFramePx(screen.width, screen.height, Boolean(screen.device.touch));
+      const onCanvas = px > frame && px < screen.width - frame
+        && py > frame && py < screen.height - frame;
       const underHud = hudPanels(screen).some((panel) => (
         px > panel.left && px < panel.right && py > panel.top && py < panel.bottom
       ));

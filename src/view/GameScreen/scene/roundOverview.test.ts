@@ -66,7 +66,7 @@ describe('round-start overview', () => {
     const width = view.width - 2 * ARENA_FRAME_PX;
     const height = view.height - 2 * ARENA_FRAME_PX;
     const hud = canvasHudInsets(100, width, height);
-    const insets = overviewInsets(hud, height);
+    const insets = overviewInsets(hud, height, 0, ARENA_FRAME_PX);
     // The plate's top edge on the canvas, as a fraction from the top.
     const platePx = OVERVIEW_PLATE.gapPx + OVERVIEW_PLATE.heightPx - ARENA_FRAME_PX;
     const plateTop = 1 - platePx / height;

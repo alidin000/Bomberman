@@ -147,7 +147,7 @@ import {
   sealPose,
 } from './scene/bossPresentation';
 import { BombClockState, createBombClock, refreshBombClock } from './scene/bombClock';
-import { ARENA_FRAME_PX, canvasHudInsets } from './scene/canvasInsets';
+import { arenaFramePx, canvasHudInsets } from './scene/canvasInsets';
 import { PuzzleMarkers } from './scene/PuzzleMarkers';
 import { DojoMarkers } from './scene/DojoMarkers';
 import { ArenaRuleMarkers } from './scene/ArenaRuleMarkers';
@@ -2458,23 +2458,28 @@ function CameraRig({
   // One card per player: on phones three or four reach further down.
   const seats = state.players.length;
   const frame = useMemo(() => {
+    // The window's size is what the HUD's media queries read; the canvas
+    // follows it, so this runs again whenever it changes.
+    const framePx = arenaFramePx(window.innerWidth, window.innerHeight, Boolean(device.touch));
     const insets = canvasHudInsets(
       preferences.hudScale,
       size.width,
       size.height,
-      ARENA_FRAME_PX,
+      framePx,
       device,
       { matchBar: onlineScreen, sidePanels, seats }
     );
     const aspect = size.width > 0 && size.height > 0 ? size.width / size.height : 16 / 9;
-    return { insets, aspect, maxFraming: maxFramingFor(aspect, insets) };
+    return {
+      insets, aspect, framePx, maxFraming: maxFramingFor(aspect, insets),
+    };
   }, [preferences.hudScale, size.width, size.height, device, onlineScreen, sidePanels, seats]);
   const boardWidth = state.map[0]?.length ?? 0;
   const boardHeight = state.map.length;
   // The board sits between the HUD bands, above the overview's plate.
   const board = useMemo<BoardOverview | null>(() => {
     if (!overview) return null;
-    const insets = overviewInsets(frame.insets, size.height, device.safe.bottom);
+    const insets = overviewInsets(frame.insets, size.height, device.safe.bottom, frame.framePx);
     return boardOverview(boardWidth, boardHeight, frame.aspect, insets);
   }, [boardHeight, boardWidth, device, frame, overview, size.height]);
   // The ground the chase camera's eye stays over: the board's slab.

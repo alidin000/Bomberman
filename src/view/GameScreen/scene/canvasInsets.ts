@@ -1,5 +1,7 @@
 import { HudDevice, NO_HUD_DEVICE } from '../../../input/touchLayout';
-import { HudExtras, ScreenInsets, hudInsets } from './cameraFraming';
+import {
+  HudExtras, ScreenInsets, compactHud, hudInsets,
+} from './cameraFraming';
 
 /**
  * Width of the paper frame around the arena (GameScreen.styles: the scene
@@ -7,6 +9,16 @@ import { HudExtras, ScreenInsets, hudInsets } from './cameraFraming';
  * 8 px ring drawn over the canvas; the canvas now sits inside it instead.
  */
 export const ARENA_FRAME_PX = 8;
+
+/**
+ * The frame on a `width` x `height` screen (the viewport the HUD's media
+ * queries read): none on a phone played by touch (compactHud), where the
+ * arena runs to the screen's edges and the HUD keeps to the safe areas,
+ * ARENA_FRAME_PX elsewhere. GameScreen.styles draws the same.
+ */
+export function arenaFramePx(width: number, height: number, touch: boolean): number {
+  return compactHud(width, height, touch) ? 0 : ARENA_FRAME_PX;
+}
 
 /**
  * hudInsets() measures the HUD on the viewport, but the camera frames the

@@ -1,5 +1,5 @@
 import { hudInsets } from './cameraFraming';
-import { ARENA_FRAME_PX, canvasHudInsets } from './canvasInsets';
+import { ARENA_FRAME_PX, arenaFramePx, canvasHudInsets } from './canvasInsets';
 
 // Screen pixels from the top of the viewport where the camera keeps players.
 const viewportTopPx = (insets: { top: number }, canvasHeight: number) => (
@@ -16,6 +16,16 @@ describe('canvasHudInsets', () => {
     const onCanvas = canvasHudInsets(100, canvas.width, canvas.height);
     const onViewport = hudInsets(100, viewport.width, viewport.height);
     expect(viewportTopPx(onCanvas, canvas.height)).toBeCloseTo(onViewport.top * viewport.height, 6);
+  });
+
+  it('gives the frame to the arena on a phone played by touch, as the CSS does', () => {
+    // An iPhone 16/17 Pro in Safari, both ways up.
+    expect(arenaFramePx(402, 874, true)).toBe(0);
+    expect(arenaFramePx(874, 370, true)).toBe(0);
+    // With keys, and on a touch tablet's or a desktop's wide row, it stays.
+    expect(arenaFramePx(402, 874, false)).toBe(ARENA_FRAME_PX);
+    expect(arenaFramePx(1024, 768, true)).toBe(ARENA_FRAME_PX);
+    expect(arenaFramePx(1366, 768, false)).toBe(ARENA_FRAME_PX);
   });
 
   it('picks the HUD layout the CSS picks, from the viewport size', () => {

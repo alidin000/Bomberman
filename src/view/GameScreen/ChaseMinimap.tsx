@@ -6,7 +6,7 @@ import { squareBlastStop } from '../../engine/villageSquare';
 import { FORWARD_YAW } from './scene/chaseCamera';
 import { blastPreviewCells, bombDetonationTimes } from './scene/bombFuse';
 import { PLAYER_SLOT_COLORS } from './playerSlots';
-import { ARENA_FRAME_PX, canvasHudInsets } from './scene/canvasInsets';
+import { arenaFramePx, canvasHudInsets } from './scene/canvasInsets';
 import {
   HudExtras, HudLayout, ScreenInsets, compactHud, hudLayout,
 } from './scene/cameraFraming';
@@ -119,7 +119,8 @@ export function minimapFrame(
 
 /**
  * The pad's column on a phone in landscape played by touch, for a scene box
- * inset ARENA_FRAME_PX from a `width` x `height` screen; null elsewhere.
+ * that fills a `width` x `height` screen (no arena frame there:
+ * canvasInsets arenaFramePx); null elsewhere.
  */
 export function minimapPadColumn(
   device: HudDevice,
@@ -130,7 +131,7 @@ export function minimapPadColumn(
   if (!device.touch || compactHud(width, height, true) !== 'landscape') return null;
   return {
     side: leftHanded ? 'right' : 'left',
-    reach: touchPadReach(device.touch) + device.safe.bottom - ARENA_FRAME_PX,
+    reach: touchPadReach(device.touch) + device.safe.bottom,
   };
 }
 
@@ -301,17 +302,22 @@ export function ChaseMinimap({
       let mapPx = Math.min(MAP_PX, Math.floor((box?.width ?? MAP_PX * 4) * MAX_WIDTH_SHARE));
       if (box && box.height > 0) {
         const layout = layoutRef.current;
+        const framePx = arenaFramePx(
+          window.innerWidth,
+          window.innerHeight,
+          Boolean(layout.device.touch)
+        );
         const insets = canvasHudInsets(
           layout.hudScale,
           box.width,
           box.height,
-          ARENA_FRAME_PX,
+          framePx,
           layout.device,
           layout.extras
         );
         // The touch controls own the bottom corners.
-        const screenWidth = box.width + 2 * ARENA_FRAME_PX;
-        const screenHeight = box.height + 2 * ARENA_FRAME_PX;
+        const screenWidth = box.width + 2 * framePx;
+        const screenHeight = box.height + 2 * framePx;
         const padColumn = minimapPadColumn(
           layout.device,
           screenWidth,

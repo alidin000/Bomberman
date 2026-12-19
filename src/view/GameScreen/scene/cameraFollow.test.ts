@@ -19,7 +19,7 @@ import {
   marginInView,
   maxFramingFor,
 } from './cameraFraming';
-import { canvasHudInsets } from './canvasInsets';
+import { arenaFramePx, canvasHudInsets } from './canvasInsets';
 import { cameraFollowRate } from './motionFeel';
 import { FAST_MOVE_REPEAT_MS, MOVE_REPEAT_MS } from '../../../hooks/engineLoop';
 import { PLAYER_MOVE_STEP } from '../../../engine/grid';
@@ -47,11 +47,13 @@ const VIEWS: View[] = [
   viewOf('915x412 phone', 915, 412, TOUCH),
 ];
 
-// The canvas sits inside the 8 px arena frame, as in the game.
+// The canvas sits inside the arena frame, as in the game (none on a phone
+// played by touch).
 function screenFor(view: View, extras: HudExtras = {}) {
-  const width = view.width - 16;
-  const height = view.height - 16;
-  const insets = canvasHudInsets(100, width, height, 8, view.device, extras);
+  const frame = arenaFramePx(view.width, view.height, Boolean(view.device.touch));
+  const width = view.width - 2 * frame;
+  const height = view.height - 2 * frame;
+  const insets = canvasHudInsets(100, width, height, frame, view.device, extras);
   const aspect = width / height;
   return { insets, aspect, maxFraming: maxFramingFor(aspect, insets) };
 }

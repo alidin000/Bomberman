@@ -5,7 +5,7 @@ import {
   drawMinimap, minimapFrame, minimapPadColumn, minimapPlace,
 } from './ChaseMinimap';
 import { FUSE_URGENT_MS } from './scene/bombFuse';
-import { ARENA_FRAME_PX, canvasHudInsets } from './scene/canvasInsets';
+import { arenaFramePx, canvasHudInsets } from './scene/canvasInsets';
 import { HudExtras, hudLayout } from './scene/cameraFraming';
 import {
   HudDevice, NO_HUD_DEVICE, NO_SAFE_AREA, TouchSize, touchLayout,
@@ -66,19 +66,20 @@ function mapRect(
   extras: HudExtras,
   leftHanded = false
 ): Rect {
-  const canvas = { width: view[0] - 2 * ARENA_FRAME_PX, height: view[1] - 2 * ARENA_FRAME_PX };
-  const insets = canvasHudInsets(100, canvas.width, canvas.height, ARENA_FRAME_PX, device, extras);
+  const frame = arenaFramePx(view[0], view[1], Boolean(device.touch));
+  const canvas = { width: view[0] - 2 * frame, height: view[1] - 2 * frame };
+  const insets = canvasHudInsets(100, canvas.width, canvas.height, frame, device, extras);
   const padColumn = minimapPadColumn(device, view[0], view[1], leftHanded);
   const layout = hudLayout(view[0], view[1]);
   const place = minimapPlace(canvas, insets, Boolean(device.touch), layout, padColumn);
   const side = place.size + 12;
   // Unset, the frame keeps its CSS right edge: 12 px in from the canvas.
   const right = place.left !== undefined
-    ? ARENA_FRAME_PX + place.left + side
-    : ARENA_FRAME_PX + canvas.width - (place.right ?? 12);
+    ? frame + place.left + side
+    : frame + canvas.width - (place.right ?? 12);
   const top = place.top !== undefined
-    ? ARENA_FRAME_PX + place.top
-    : ARENA_FRAME_PX + canvas.height - (place.bottom ?? 0) - side;
+    ? frame + place.top
+    : frame + canvas.height - (place.bottom ?? 0) - side;
   return [right - side, top, right, top + side];
 }
 
