@@ -464,37 +464,66 @@ describe('camera framing with the touch controls up', () => {
   });
 });
 
-// The online HUD, measured in Chromium (e2e, a two-seat Shukaku raid at
-// 100% HUD, the round trip readout up; left, top, right, bottom in CSS px):
-// the online match bar, the match strip and both cards, the raid's one-line
-// boss bar on phones (under P1's card on short screens), then the boss and
-// mission panels on wider screens. An arena room draws the same bar. Online
-// rooms have no top controls.
+// The online HUD, measured in Chromium (e2e/raidHud.spec.ts, a three-seat
+// Shukaku raid at 100% HUD, the round trip readout up; left, top, right,
+// bottom in CSS px): the online match bar, the match strip and the cards
+// (P1, P3, P2), the raid's one-line boss bar on phones and short screens
+// (over the match bar), then the boss and mission panels on wider screens,
+// with the cards' row ending left of them. An arena room draws the same
+// bar. Online rooms have no top controls.
 type OnlineHud = { device: HudDevice; bar: Rect; hud: Rect[]; panels: Rect[] };
 const TOUCH_MEDIUM: HudDevice = { touch: 'medium', safe: NO_SAFE_AREA };
 const MEASURED_ONLINE_HUD: Record<string, OnlineHud> = {
   '1366x768': {
     device: NO_HUD_DEVICE,
-    bar: [527, 698, 839, 756],
-    hud: [[503, 12, 863, 74], [12, 84, 260, 164], [1106, 84, 1354, 164]],
+    bar: [528, 698, 838, 756],
+    hud: [[503, 12, 863, 74], [12, 84, 260, 164], [403, 84, 651, 164], [794, 84, 1042, 164]],
     panels: [[1054, 84, 1354, 176], [1054, 184, 1354, 264]],
   },
   '1920x1080': {
     device: NO_HUD_DEVICE,
-    bar: [801, 1010, 1119, 1068],
-    hud: [[707, 17, 1213, 102], [17, 110, 365, 220], [1555, 110, 1903, 220]],
-    panels: [[1481, 84, 1903, 212], [1481, 223, 1903, 334]],
+    bar: [805, 1010, 1115, 1068],
+    hud: [[707, 17, 1213, 102], [17, 110, 365, 220], [566, 110, 915, 220], [1116, 110, 1465, 220]],
+    panels: [[1481, 84, 1903, 212], [1481, 223, 1903, 362]],
   },
   '412x915': {
     device: TOUCH_MEDIUM,
-    bar: [50, 657, 362, 719],
-    hud: [[12, 12, 74, 66], [12, 84, 202, 162], [210, 84, 400, 162], [12, 674, 400, 715]],
+    bar: [51, 657, 361, 719],
+    hud: [
+      [12, 12, 74, 66], [12, 84, 136, 184], [144, 84, 268, 184], [276, 84, 400, 184],
+      [12, 606, 400, 647],
+    ],
     panels: [],
   },
   '915x412': {
     device: TOUCH_MEDIUM,
     bar: [302, 338, 613, 400],
-    hud: [[265, 12, 625, 74], [12, 84, 260, 164], [655, 84, 903, 164], [12, 172, 218, 213]],
+    hud: [
+      [265, 12, 625, 74], [12, 84, 260, 162], [655, 84, 903, 162], [12, 170, 260, 248],
+      [268, 291, 648, 332],
+    ],
+    panels: [],
+  },
+};
+
+// The same raid on phone-sized screens played with keys: the bar stands on
+// the bottom edge, the one line over it, and short screens stand the cards
+// in the side columns as they do with touch controls, the line between.
+const MEASURED_ONLINE_KEYS_HUD: Record<string, Omit<OnlineHud, 'device'>> = {
+  '412x915': {
+    bar: [51, 845, 361, 903],
+    hud: [
+      [12, 12, 74, 66], [12, 84, 136, 184], [144, 84, 268, 184], [276, 84, 400, 184],
+      [12, 794, 400, 835],
+    ],
+    panels: [],
+  },
+  '915x412': {
+    bar: [302, 342, 613, 400],
+    hud: [
+      [265, 12, 625, 74], [12, 84, 260, 164], [655, 84, 903, 162], [12, 172, 260, 250],
+      [268, 291, 648, 332],
+    ],
     panels: [],
   },
 };
@@ -531,6 +560,26 @@ describe('camera framing in online rooms', () => {
     panels.forEach((rect) => expect(rect[0]).toBeGreaterThanOrEqual(insets.panelLeft ?? Infinity));
     // Phones and short screens show the boss on one line, inside the bands.
     if (panels.length === 0) expect(insets.panelLeft).toBeUndefined();
+  });
+
+  const keyViews = Object.keys(MEASURED_ONLINE_KEYS_HUD);
+  it.each(keyViews)('at %s played with keys puts the raid HUD in a band', (name) => {
+    const view = viewOf(name);
+    const { bar, hud } = MEASURED_ONLINE_KEYS_HUD[name];
+    const insets = hudInsets(100, view[0], view[1], NO_HUD_DEVICE, online);
+    [bar, ...hud].forEach((rect) => expect(inBand(rect, view, insets)).toBe(true));
+    expect(insets.panelLeft).toBeUndefined();
+  });
+
+  it('leaves an online arena room on a short screen the room the raid line takes', () => {
+    // No campaign line: the bottom band ends at the match bar.
+    const arena = hudInsets(100, 915, 412, NO_HUD_DEVICE, { matchBar: true });
+    const raid = hudInsets(100, 915, 412, NO_HUD_DEVICE, online);
+    expect(arena.bottom * 412).toBeCloseTo(12 + 58 + 8, 3);
+    expect(raid.bottom * 412).toBeCloseTo(80 + 43 + 8, 3);
+    // Both stand the cards in the side columns.
+    expect(arena.side).toBe(raid.side);
+    expect(arena.side * 915).toBeCloseTo(12 + 248 + 8, 3);
   });
 
   it('keeps a lone player in the middle clear of the panels at every desktop size', () => {

@@ -207,7 +207,8 @@ export function OnlineGameScreen() {
   };
 
   return (
-    <GameBackground>
+    // data-match-bar: the HUD makes room for the match bar (GameHUD.styles).
+    <GameBackground data-match-bar="">
       <MatchHud store={engine.store} scale={preferences.hudScale} />
       <MatchNetworkBar aria-label="online match status">
         <strong>{online.roomId}</strong>
@@ -232,7 +233,7 @@ export function OnlineGameScreen() {
       {overviewShowing && cityArena && (
         <RoundOverviewPlate store={engine.store} entry={cityArena} named onSkip={skipOverview} />
       )}
-      <MatchAnnouncer store={engine.store} caption={feedback.caption} eventId={feedback.eventId} roundOver={roundOver} held={state.paused || state.phase !== 'playing'} hudScale={preferences.hudScale} campaign={state.campaign} overview={overviewShowing} />
+      <MatchAnnouncer store={engine.store} caption={feedback.caption} eventId={feedback.eventId} roundOver={roundOver} held={state.paused || state.phase !== 'playing'} hudScale={preferences.hudScale} campaign={state.campaign} overview={overviewShowing} matchBar />
       {touchMode && online.seat !== null && (
         // Online has one local control set; the server seat only selects the
         // fighter whose kit and ultimate charge the overlay displays.

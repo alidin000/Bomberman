@@ -100,9 +100,16 @@ export type ScreenInsets = { top: number; bottom: number; side: number; panelLef
 
 /** HUD that only some matches draw. */
 export type HudExtras = {
-  /** Online: the match bar (room, seat, link, round trip, Leave) on the bottom edge. */
+  /**
+   * Online: the match bar (room, seat, link, round trip, Leave) on the
+   * bottom edge. The one-line strip stands over it, and short screens stand
+   * the cards in the side columns, as with touch controls.
+   */
   matchBar?: boolean;
-  /** Campaign and raids: the boss and mission panels in the right-hand column. */
+  /**
+   * Campaign and raids: the boss and mission panels in the right-hand
+   * column, or on phones and short screens their one-line strip.
+   */
   sidePanels?: boolean;
 };
 
@@ -155,6 +162,13 @@ const TOUCH_BAND_CAP = 0.45;
  */
 const MATCH_BAR_PX = 58;
 const TOUCH_MATCH_BAR_PX = 62;
+/**
+ * Online, the one-line strip (GameHUD.styles BOTTOM_LINE) stands this far up
+ * from the safe area and the touch band, over the match bar: on phones, and
+ * on short screens in campaigns and raids, where the cards leave it the
+ * middle of the bottom edge.
+ */
+const LINE_OVER_BAR_PX = 80;
 
 /**
  * The boss and mission panels' column (GameHUD.styles HudRight): 12 HUD px
@@ -171,7 +185,8 @@ function hudBands(
   hudScale: number,
   width: number,
   height: number,
-  device: HudDevice
+  device: HudDevice,
+  extras: HudExtras
 ): ScreenInsets {
   const zoom = hudZoom(hudScale, width, height);
   const h = Math.max(height, 1);
@@ -199,10 +214,11 @@ function hudBands(
   }
   if (layout === 'short') {
     const topPx = safe.top + Math.max(SHORT_STRIP_PX * zoom, 76) + AIR_PX;
-    if (touch) {
-      // The cards stand in the side columns, over the controls.
+    if (touch || extras.matchBar) {
+      // The cards stand in the side columns, over the controls, and online
+      // beside the match bar.
       const cardPx = (width <= 900 ? NARROW_CARD_WIDTH_PX : CARD_WIDTH_PX) * zoom;
-      const columnPx = safeSidePx + Math.max(EDGE_PX + cardPx, touch.side) + AIR_PX;
+      const columnPx = safeSidePx + Math.max(EDGE_PX + cardPx, touch?.side ?? 0) + AIR_PX;
       return {
         top: Math.min(0.3, topPx / h),
         bottom: Math.max(0.03, (safe.bottom + EDGE_PX) / h),
@@ -232,7 +248,7 @@ export function hudInsets(
   device: HudDevice = NO_HUD_DEVICE,
   extras: HudExtras = {}
 ): ScreenInsets {
-  const bands = hudBands(hudScale, width, height, device);
+  const bands = hudBands(hudScale, width, height, device, extras);
   const h = Math.max(height, 1);
   const w = Math.max(width, 1);
   const { safe } = device;
@@ -241,7 +257,14 @@ export function hudInsets(
     const touch = device.touch ? touchBands(device.touch, touchOrientation(width, height)) : null;
     const barBottomPx = touch && touch.bottom > 0 ? safe.bottom + touch.bottom + AIR_PX : EDGE_PX;
     const barTopPx = barBottomPx + (touch ? TOUCH_MATCH_BAR_PX : MATCH_BAR_PX);
-    insets.bottom = Math.max(bands.bottom, Math.min(TOUCH_BAND_CAP, (barTopPx + AIR_PX) / h));
+    let clearPx = barTopPx + AIR_PX;
+    const layout = hudLayout(width, height);
+    if (layout === 'phone' || (layout === 'short' && extras.sidePanels)) {
+      const zoom = hudZoom(hudScale, width, height);
+      const lineBottomPx = safe.bottom + (touch?.bottom ?? 0) + LINE_OVER_BAR_PX;
+      clearPx = Math.max(clearPx, lineBottomPx + PHONE_LINE_PX * zoom + AIR_PX);
+    }
+    insets.bottom = Math.max(bands.bottom, Math.min(TOUCH_BAND_CAP, clearPx / h));
   }
   if (extras.sidePanels && hudLayout(width, height) === 'row') {
     const zoom = hudZoom(hudScale, width, height);
