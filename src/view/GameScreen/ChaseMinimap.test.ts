@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { BombState, GameEngineState } from '../../engine';
 import { parseMapRows } from '../../engine/mapLoader';
-import { drawMinimap, minimapPadColumn, minimapPlace } from './ChaseMinimap';
+import {
+  drawMinimap, minimapFrame, minimapPadColumn, minimapPlace,
+} from './ChaseMinimap';
 import { FUSE_URGENT_MS } from './scene/bombFuse';
 import { ARENA_FRAME_PX, canvasHudInsets } from './scene/canvasInsets';
 import { HudExtras, hudLayout } from './scene/cameraFraming';
@@ -205,5 +207,19 @@ describe('the chase minimap', () => {
   it('marks the lanes as urgent in the last stretch of the fuse', () => {
     const cells = paint(versus([bomb(4, 2, FUSE_URGENT_MS)]));
     expect(cells.get('6,2')).toBe(URGENT);
+  });
+
+  it('fills its frame to the keyline, and a long board only as deep as it needs', () => {
+    // A village's 35x35 board in a phone's 103 px place: it was drawn 70 px
+    // across (2 whole px a cell) in a 115 px frame.
+    expect(minimapFrame(103, 35, 35, false)).toEqual({
+      width: 115, height: 115, mapWidth: 113, mapHeight: 113,
+    });
+    // A Training Dojo room, 11x5: the frame keeps to the board's shape.
+    expect(minimapFrame(103, 11, 5, false)).toEqual({
+      width: 115, height: 53, mapWidth: 113, mapHeight: 51,
+    });
+    // Turned a quarter, its sides swap.
+    expect(minimapFrame(103, 11, 5, true)).toMatchObject({ width: 53, height: 115 });
   });
 });

@@ -46,18 +46,31 @@ const COLORS = {
 
 // Bottom right with keys; with touch controls there, under the HUD's top
 // band (the cards and buttons) on the right instead. Set as the screen changes.
-// An ink plate with a paper keyline and square corners, like the HUD's cards.
+// The board fills it to a 1 px paper keyline: no padding, square corners,
+// and the board's own shape as it is turned.
 const Frame = styled.div({
   position: 'absolute',
   right: 'calc(12px + env(safe-area-inset-right, 0px))',
-  display: 'grid',
-  placeItems: 'center',
-  borderRadius: radius.sm,
+  // The keyline counts in the width and height the loop sets.
+  boxSizing: 'border-box',
+  borderRadius: radius.none,
   background: 'rgba(23, 18, 15, 0.78)',
-  border: '2px solid rgba(255, 248, 231, 0.72)',
+  border: '1px solid rgba(255, 248, 231, 0.72)',
   boxShadow: 'var(--shadow-1)',
   pointerEvents: 'none',
   zIndex: 5,
+});
+
+// Centred on the frame and turned about its centre, so a board turned a
+// quarter fits the frame's swapped sides.
+const MapCanvas = styled.canvas({
+  position: 'absolute',
+  left: '50%',
+  top: '50%',
+  transform: 'translate(-50%, -50%)',
+  imageRendering: 'pixelated',
+  // Reduce motion shortens every transition (index.css).
+  transition: `transform 260ms ${EASE_OUT}`,
 });
 
 /** Where the map's frame stands in the scene box, in px; unset sides stay CSS's. */
@@ -72,8 +85,37 @@ export type MinimapPlace = {
 export type MinimapPadColumn = { side: 'left' | 'right'; reach: number };
 // The map's size there: at least 64 px, at most 104 px.
 const PAD_COLUMN_MAP_PX = { min: 64, max: 104 };
-// The frame's 2 px keyline and 4 px padding on each side.
+// The room a place leaves round its `size`: the frame stands `size` + 12 px
+// square at most, and the board fills all of it inside the 1 px keyline.
 const FRAME_EXTRA_PX = 12;
+const KEYLINE_PX = 1;
+
+/**
+ * The frame's outer width and height in CSS px for a `columns` x `rows`
+ * board in a place of `size`, and the board's own (unturned) CSS size: its
+ * long side fills the place's square inside the keyline, its short side
+ * only what it needs, and the frame's sides swap while it is turned a
+ * quarter.
+ */
+export function minimapFrame(
+  size: number,
+  columns: number,
+  rows: number,
+  quarterTurn: boolean
+): { width: number; height: number; mapWidth: number; mapHeight: number } {
+  const inner = size + FRAME_EXTRA_PX - 2 * KEYLINE_PX;
+  const cell = inner / Math.max(columns, rows, 1);
+  const mapWidth = Math.round(columns * cell);
+  const mapHeight = Math.round(rows * cell);
+  const across = mapWidth + 2 * KEYLINE_PX;
+  const down = mapHeight + 2 * KEYLINE_PX;
+  return {
+    width: quarterTurn ? down : across,
+    height: quarterTurn ? across : down,
+    mapWidth,
+    mapHeight,
+  };
+}
 
 /**
  * The pad's column on a phone in landscape played by touch, for a scene box
@@ -127,7 +169,11 @@ function cellKind(cell: unknown): keyof typeof COLORS | null {
   return null;
 }
 
-/** Draws the board, north up; the frame turns the canvas to the heading. */
+/**
+ * Draws the board, north up; the frame turns the canvas to the heading.
+ * `cell` is in canvas px and need not be whole: each cell's edges round to
+ * whole px, so cells meet with no seam and differ by 1 px at most.
+ */
 export function drawMinimap(
   context: CanvasRenderingContext2D,
   state: GameEngineState,
@@ -140,19 +186,26 @@ export function drawMinimap(
   const visible = fogged ? new Set(state.fogOfWar.visible ?? []) : null;
   const explored = fogged ? new Set(state.fogOfWar.explored ?? []) : null;
   const seen = (x: number, y: number) => !visible || visible.has(`${x},${y}`);
-  context.clearRect(0, 0, width * cell, height * cell);
+  const edge = (index: number) => Math.round(index * cell);
+  const fillCell = (x: number, y: number) => {
+    context.fillRect(edge(x), edge(y), edge(x + 1) - edge(x), edge(y + 1) - edge(y));
+  };
+  context.clearRect(0, 0, edge(width), edge(height));
+  const third = Math.max(1, Math.round(cell / 3));
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const known = !explored || explored.has(`${x},${y}`) || seen(x, y);
       context.fillStyle = known ? COLORS.floor : COLORS.unexplored;
-      context.fillRect(x * cell, y * cell, cell, cell);
+      fillCell(x, y);
       const kind = known ? cellKind(state.map[y][x]) : null;
       if (kind === 'powerUp') {
         context.fillStyle = COLORS.powerUp;
-        context.fillRect(x * cell + cell / 3, y * cell + cell / 3, cell / 3, cell / 3);
+        const left = Math.round((x + 0.5) * cell - third / 2);
+        const top = Math.round((y + 0.5) * cell - third / 2);
+        context.fillRect(left, top, third, third);
       } else if (kind) {
         context.fillStyle = COLORS[kind];
-        context.fillRect(x * cell, y * cell, cell, cell);
+        fillCell(x, y);
       }
     }
   }
@@ -168,11 +221,11 @@ export function drawMinimap(
   const detonation = bombDetonationTimes(state.bombs, state.map, state.players, stop);
   blastPreviewCells(state.bombs, state.map, detonation, seen, stop).forEach((lane) => {
     context.fillStyle = lane.imminent ? COLORS.laneUrgent : COLORS.lane;
-    context.fillRect(lane.x * cell, lane.y * cell, cell, cell);
+    fillCell(lane.x, lane.y);
   });
   context.fillStyle = COLORS.explosion;
   state.explosions.forEach((flame) => {
-    if (seen(flame.x, flame.y)) context.fillRect(flame.x * cell, flame.y * cell, cell, cell);
+    if (seen(flame.x, flame.y)) fillCell(flame.x, flame.y);
   });
   state.bombs.forEach((bomb) => {
     if (!seen(bomb.x, bomb.y)) return;
@@ -243,7 +296,7 @@ export function ChaseMinimap({
         if (frame) frame.style.display = 'none';
         return;
       }
-      frame.style.display = 'grid';
+      frame.style.display = 'block';
       const box = frame.parentElement?.getBoundingClientRect();
       let mapPx = Math.min(MAP_PX, Math.floor((box?.width ?? MAP_PX * 4) * MAX_WIDTH_SHARE));
       if (box && box.height > 0) {
@@ -282,14 +335,21 @@ export function ChaseMinimap({
           ? '' : `calc(${place.left}px + env(safe-area-inset-left, 0px))`;
         if (place.left !== undefined) frame.style.right = 'auto';
         mapPx = place.size;
-        frame.style.width = `${mapPx + 12}px`;
-        frame.style.height = `${mapPx + 12}px`;
       }
-      const cell = Math.max(2, Math.floor(mapPx / Math.max(width, height)));
-      const size = `${width * cell}x${height * cell}`;
+      const target = (-FORWARD_YAW[steering.forward] * 180) / Math.PI;
+      const shape = minimapFrame(mapPx, width, height, Math.abs(Math.round(target / 90)) % 2 === 1);
+      frame.style.width = `${shape.width}px`;
+      frame.style.height = `${shape.height}px`;
+      // Drawn at the screen's own pixels: a 35-cell board 103 px across is
+      // 2.94 px a cell, which whole CSS px cells would floor to 2 (70 px).
+      const dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));
+      const cell = (shape.mapWidth * dpr) / width;
+      const size = `${shape.mapWidth}x${shape.mapHeight}@${dpr}`;
       if (size !== shownSize) {
-        canvas.width = width * cell;
-        canvas.height = height * cell;
+        canvas.width = Math.round(shape.mapWidth * dpr);
+        canvas.height = Math.round(height * cell);
+        canvas.style.width = `${shape.mapWidth}px`;
+        canvas.style.height = `${shape.mapHeight}px`;
         shownSize = size;
       }
       drawMinimap(context, state, steering.playerId, cell);
@@ -298,11 +358,10 @@ export function ChaseMinimap({
       frame.dataset.heading = steering.forward;
       const fighter = state.players.find((player) => player.id === steering.playerId);
       if (fighter) frame.dataset.cell = `${Math.round(fighter.x)},${Math.round(fighter.y)}`;
-      const target = (-FORWARD_YAW[steering.forward] * 180) / Math.PI;
       const diff = ((((target - angle) % 360) + 540) % 360) - 180;
       if (diff !== 0) {
         angle += diff;
-        canvas.style.transform = `rotate(${angle}deg)`;
+        canvas.style.transform = `translate(-50%, -50%) rotate(${angle}deg)`;
       }
     };
     raf = requestAnimationFrame(step);
@@ -311,14 +370,7 @@ export function ChaseMinimap({
 
   return (
     <Frame ref={frameRef} style={{ display: 'none' }} role="img" aria-label="minimap">
-      <canvas
-        ref={canvasRef}
-        style={{
-          imageRendering: 'pixelated',
-          // Reduce motion shortens every transition (index.css).
-          transition: `transform 260ms ${EASE_OUT}`,
-        }}
-      />
+      <MapCanvas ref={canvasRef} />
     </Frame>
   );
 }
