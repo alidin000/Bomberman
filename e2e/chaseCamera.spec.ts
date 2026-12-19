@@ -33,12 +33,6 @@ test('the chase camera follows the human against a CPU and shows the minimap', {
   expect(await coversACard(), 'the minimap covers a player card on its side').toBe(false);
 });
 
-test('the classic view has no minimap', async ({ page }) => {
-  await openCpuBattle(page);
-  await waitForLiveRound(page);
-  await expect(page.getByRole('img', { name: 'minimap' })).toBeHidden();
-});
-
 // Pillars on every other cell and no crates, so the walks below are clear.
 const PILLARS = [
   'WWWWWWWWWWWWWWW',

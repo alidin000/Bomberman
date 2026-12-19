@@ -16,6 +16,7 @@ import {
 } from '@mui/material';
 import { useLocation, useNavigate } from 'react-router-dom';
 import Info from '@mui/icons-material/Info';
+import CheckIcon from '@mui/icons-material/Check';
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import SchoolOutlinedIcon from '@mui/icons-material/SchoolOutlined';
@@ -792,7 +793,7 @@ export const ConfigScreen = () => {
                           aria-describedby={selected ? 'arena-caption' : undefined}
                           aria-pressed={selected}
                         >
-                          {selected && <SelectedMark aria-hidden="true">✓</SelectedMark>}
+                          {selected && <SelectedMark aria-hidden="true"><CheckIcon /></SelectedMark>}
                           <StageThumbArt>
                             {city ? <CityMapPreview id={item.id} /> : (
                               <StagePreviewImage
@@ -947,7 +948,7 @@ export const ConfigScreen = () => {
                             {' '}
                             {status}
                           </RouteStatusBadge>
-                          {selectedStage === village.stageId && <SelectedMark aria-hidden="true">✓</SelectedMark>}
+                          {selectedStage === village.stageId && <SelectedMark aria-hidden="true"><CheckIcon /></SelectedMark>}
                           <Typography component="span" variant="subtitle2" sx={{ mt: 0.5, display: 'block' }}>
                             {village.villageName}
                           </Typography>
@@ -990,7 +991,7 @@ export const ConfigScreen = () => {
                           aria-describedby={locked && lockHint ? lockId : undefined}
                           aria-pressed={selected}
                         >
-                          {selected && <SelectedMark aria-hidden="true">✓</SelectedMark>}
+                          {selected && <SelectedMark aria-hidden="true"><CheckIcon /></SelectedMark>}
                           {isNew && <NewBadge aria-hidden="true">New</NewBadge>}
                           <CharacterPortrait className="card-art compact">
                             <CharacterPortraitImage
@@ -1041,7 +1042,7 @@ export const ConfigScreen = () => {
                       aria-describedby={`upgrade-meta-${upgrade.id}${unlocked ? '' : ` upgrade-lock-${upgrade.id}`}`}
                       aria-pressed={selected}
                     >
-                      {selected && <SelectedMark aria-hidden="true">✓</SelectedMark>}
+                      {selected && <SelectedMark aria-hidden="true"><CheckIcon /></SelectedMark>}
                       <CardName component="span" variant="subtitle2">
                         {upgrade.name}
                       </CardName>

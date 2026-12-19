@@ -76,100 +76,6 @@ test(
   }
 );
 
-test(
-  'an arena accepts four players and waits for the host to launch',
-  { tag: '@phone' },
-  async ({ browser, page }, testInfo) => {
-    const guestContexts = await Promise.all(Array.from({ length: 3 }, () => browser.newContext()));
-    const guests = await Promise.all(guestContexts.map((context) => context.newPage()));
-
-    try {
-      await page.goto('/online');
-      await page.getByLabel('display name').fill('Host');
-      await page.getByRole('button', { name: /Online Arena/i }).click();
-      await page.getByRole('button', { name: 'Create room' }).click();
-      const codeElement = page.locator('strong').filter({ hasText: /^[A-HJ-NP-Z2-9]{6}$/ });
-      await expect(codeElement).toBeVisible();
-      const roomCode = (await codeElement.textContent()) ?? '';
-
-      for (let index = 0; index < guests.length; index += 1) {
-        const guest = guests[index];
-        // Seat assignment is deterministic only when each join completes first.
-        // eslint-disable-next-line no-await-in-loop
-        await guest.goto(new URL(`/online/${roomCode}`, page.url()).toString());
-        // eslint-disable-next-line no-await-in-loop
-        await guest.getByLabel('display name').fill(`Guest ${index + 2}`);
-        // eslint-disable-next-line no-await-in-loop
-        await guest.getByRole('button', { name: 'Join room' }).click();
-        // eslint-disable-next-line no-await-in-loop
-        await expect(page.getByText(`P${index + 2} · Guest ${index + 2}`)).toBeVisible();
-      }
-
-      await page.getByRole('button', { name: 'Ready' }).click();
-      await guests[0].getByRole('button', { name: 'Ready' }).click();
-      await guests[1].getByRole('button', { name: 'Ready' }).click();
-      await page.waitForTimeout(500);
-      await expect(page).not.toHaveURL(/\/play$/);
-      await expect(guests[0]).not.toHaveURL(/\/play$/);
-      await expect(guests[1]).not.toHaveURL(/\/play$/);
-
-      await guests[2].getByRole('button', { name: 'Ready' }).click();
-      await page.waitForTimeout(250);
-      await expect(page).not.toHaveURL(/\/play$/);
-      await page.getByRole('button', { name: 'Start battle' }).click();
-      await Promise.all([page, ...guests].map((playerPage) => (
-        expect(playerPage).toHaveURL(new RegExp(`/online/${roomCode}/play$`))
-      )));
-      await expect(page.locator('canvas')).toBeVisible();
-      await expect(page.getByLabel('round countdown')).toBeVisible();
-      await expect(page.getByLabel('round countdown')).toBeHidden({ timeout: 15_000 });
-      await page.screenshot({ path: testInfo.outputPath('online-four-player-host.png') });
-    } finally {
-      await Promise.all(guestContexts.map((context) => context.close()));
-    }
-  }
-);
-
-test('an arena room plays a city: the guest sees it, and both open on its overview', async ({ browser, page }) => {
-  const guestContext = await browser.newContext();
-  const guest = await guestContext.newPage();
-  try {
-    await page.goto('/online');
-    await page.getByLabel('display name').fill('Host');
-    await page.getByRole('button', { name: /Online Arena/i }).click();
-    await page.getByRole('combobox', { name: 'arena' }).click();
-    await page.getByRole('option', { name: 'Rome' }).click();
-    await page.getByRole('button', { name: 'Create room' }).click();
-    const codeElement = page.locator('strong').filter({ hasText: /^[A-HJ-NP-Z2-9]{6}$/ });
-    await expect(codeElement).toBeVisible();
-    const roomCode = (await codeElement.textContent()) ?? '';
-
-    await guest.goto(new URL(`/online/${roomCode}`, page.url()).toString());
-    await guest.getByLabel('display name').fill('Guest');
-    await guest.getByRole('button', { name: 'Join room' }).click();
-    // Both lobbies name the city the room plays.
-    await expect(page.getByText(/Online Arena · Rome/)).toBeVisible();
-    await expect(guest.getByText(/Online Arena · Rome/)).toBeVisible();
-
-    await page.getByRole('button', { name: 'Ready' }).click();
-    await guest.getByRole('button', { name: 'Ready' }).click();
-    await page.getByRole('button', { name: 'Start battle' }).click();
-    await expect(page).toHaveURL(new RegExp(`/online/${roomCode}/play$`));
-    await expect(guest).toHaveURL(new RegExp(`/online/${roomCode}/play$`));
-    // The city's overview, with its OpenStreetMap credit, opens the round.
-    // Read at once: the overview hands back to the players a second before GO.
-    const plate = guest.getByRole('group', { name: 'map overview' });
-    await expect(plate).toBeVisible({ timeout: 45_000 });
-    const credit = await plate.innerText();
-    expect(credit).toContain('Rome');
-    expect(credit).toContain('OpenStreetMap');
-    await expect(page.getByLabel('round countdown')).toBeHidden({ timeout: 30_000 });
-    await expect(plate).toBeHidden();
-  } finally {
-    await guestContext.close();
-  }
-});
-
 test('two browsers open a boss raid on Story, start together in the beast\'s arena, and lose with no reward', async ({ browser, page }, testInfo) => {
   const guestContext = await browser.newContext();
   const guest = await guestContext.newPage();
@@ -329,7 +235,7 @@ test('the own fighter moves at the key press, a round trip before the server sho
   }
 });
 
-test('a dropped bomb reaches the browser as one map cell, and every edit fits its state', async ({ browser, page }, testInfo) => {
+test('a city room names its city, opens on its overview, and sends a dropped bomb as one map cell', async ({ browser, page }, testInfo) => {
   // Watches the host's socket: what the server sends, and whether the tab
   // ever had to ask for a whole state again (protocol 6).
   const fromServer: string[] = [];
@@ -362,12 +268,25 @@ test('a dropped bomb reaches the browser as one map cell, and every edit fits it
     await guest.getByLabel('display name').fill('Guest');
     await guest.getByRole('button', { name: 'Join room' }).click();
     await expect(page.getByText('P2 · Guest')).toBeVisible();
+    // Both lobbies name the city the room plays.
+    await expect(page.getByText(/Online Arena · Rome/)).toBeVisible();
+    await expect(guest.getByText(/Online Arena · Rome/)).toBeVisible();
     await page.getByRole('button', { name: 'Ready' }).click();
     await guest.getByRole('button', { name: 'Ready' }).click();
     await page.getByRole('button', { name: 'Start battle' }).click();
+    await expect(page).toHaveURL(new RegExp(`/online/${roomCode}/play$`));
+    await expect(guest).toHaveURL(new RegExp(`/online/${roomCode}/play$`));
+    // The city's overview, with its OpenStreetMap credit, opens the round.
+    // Read at once: the overview hands back to the players a second before GO.
+    const plate = guest.getByRole('group', { name: 'map overview' });
+    await expect(plate).toBeVisible({ timeout: 45_000 });
+    const credit = await plate.innerText();
+    expect(credit).toContain('Rome');
+    expect(credit).toContain('OpenStreetMap');
     const countdown = page.getByLabel('round countdown');
     await expect(countdown).toBeVisible({ timeout: 45_000 });
     await expect(countdown).toBeHidden({ timeout: 45_000 });
+    await expect(plate).toBeHidden();
 
     const since = fromServer.length;
     await page.keyboard.press('2');

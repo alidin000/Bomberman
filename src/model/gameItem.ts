@@ -62,10 +62,6 @@ export const powerUpOptions: Power[] = [
   'CharacterFragment',
 ];
 
-export function randomPowerUpGenerator(): GenericPower {
-  return genericPowerUpOptions[Math.floor(Math.random() * genericPowerUpOptions.length)];
-}
-
 export const isPower = (cell: gameItem): cell is Power => powerUpOptions.includes(cell as Power);
 
 export function isBomb(item: gameItem): item is Bomb {

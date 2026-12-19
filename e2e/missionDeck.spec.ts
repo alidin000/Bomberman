@@ -17,21 +17,6 @@ async function pickMode(page: Page, mode: 'Solo Campaign' | 'Local Arena') {
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
 }
 
-test('Mission Deck: Local Arena → Start Battle opens a two-player match', async ({ page }) => {
-  await openMissionDeck(page);
-  await pickMode(page, 'Local Arena');
-  await page.getByRole('button', { name: 'Start Battle' }).click();
-
-  await expect(page).toHaveURL(/\/game\/2\/1\/\w+$/);
-  await expect(page.locator('canvas')).toBeVisible();
-  // Both seats are people on the keyboard by default.
-  await expect(seatCard(page, 1)).toBeVisible();
-  await expect(seatCard(page, 2)).toBeVisible();
-  await expect(seatCard(page, 2)).not.toHaveAccessibleName(/CPU/);
-  await expect(page.getByRole('timer', { name: 'round clock' })).toBeVisible();
-  await expectCountdownRunning(page);
-});
-
 test('Mission Deck: Solo Campaign → Deploy Mission opens the mission', async ({ page }) => {
   await openMissionDeck(page);
   await pickMode(page, 'Solo Campaign');

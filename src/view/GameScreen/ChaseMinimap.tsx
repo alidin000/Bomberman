@@ -2,7 +2,9 @@ import React, { useEffect, useRef } from 'react';
 import styled from '@emotion/styled';
 import { GameEngineState } from '../../engine';
 import { getChaseSteering } from '../../input/chaseSteering';
+import { squareBlastStop } from '../../engine/villageSquare';
 import { FORWARD_YAW } from './scene/chaseCamera';
+import { blastPreviewCells, bombDetonationTimes } from './scene/bombFuse';
 import { PLAYER_SLOT_COLORS } from './playerSlots';
 import { ARENA_FRAME_PX, canvasHudInsets } from './scene/canvasInsets';
 import {
@@ -20,29 +22,38 @@ const MAP_PX = 132;
 const MAX_WIDTH_SHARE = 0.27;
 const DRAW_EVERY_MS = 80;
 
+// The house's night, stone, wood and mustard for the board; threats keep
+// bright colours that no board colour shares.
 const COLORS = {
-  floor: '#1f2937',
-  unexplored: '#05070c',
-  wall: '#64748b',
-  box: '#a16207',
-  obstacle: '#94a3b8',
-  powerUp: '#facc15',
-  explosion: '#fb923c',
-  bomb: '#ef4444',
+  floor: '#2b221c',
+  unexplored: '#0d0907',
+  wall: '#8c7b67',
+  box: '#a8713f',
+  obstacle: '#c9b79a',
+  powerUp: '#e0a526',
+  explosion: '#f5821f',
+  // Where a lit bomb's blast will reach; stronger in its last FUSE_URGENT_MS.
+  lane: 'rgba(255, 77, 61, 0.34)',
+  laneUrgent: 'rgba(255, 77, 61, 0.68)',
+  // A bomb: an ink ball in a paper ring, as the fighters' rings are drawn.
+  bombRing: '#fff8e7',
+  bomb: '#17120f',
   monster: '#c084fc',
   boss: '#f43f5e',
 };
 
 // Bottom right with keys; with touch controls there, under the HUD's top
 // band (the cards and buttons) on the right instead. Set as the screen changes.
+// An ink plate with a paper keyline and square corners, like the HUD's cards.
 const Frame = styled.div({
   position: 'absolute',
   right: 'calc(12px + env(safe-area-inset-right, 0px))',
   display: 'grid',
   placeItems: 'center',
-  borderRadius: radius.xl,
-  background: 'rgba(8, 11, 20, 0.62)',
-  border: '1px solid rgba(255, 255, 255, 0.18)',
+  borderRadius: radius.sm,
+  background: 'rgba(23, 18, 15, 0.78)',
+  border: '2px solid rgba(255, 248, 231, 0.72)',
+  boxShadow: 'var(--shadow-1)',
   pointerEvents: 'none',
   zIndex: 5,
 });
@@ -110,12 +121,23 @@ export function drawMinimap(
     context.fillStyle = color;
     context.fill();
   };
+  // Each lit bomb's lanes, chains included, as the 3D floor marks them: a
+  // bomb behind the camera shows here how far it reaches, and how soon.
+  const stop = squareBlastStop(state);
+  const detonation = bombDetonationTimes(state.bombs, state.map, state.players, stop);
+  blastPreviewCells(state.bombs, state.map, detonation, seen, stop).forEach((lane) => {
+    context.fillStyle = lane.imminent ? COLORS.laneUrgent : COLORS.lane;
+    context.fillRect(lane.x * cell, lane.y * cell, cell, cell);
+  });
   context.fillStyle = COLORS.explosion;
   state.explosions.forEach((flame) => {
     if (seen(flame.x, flame.y)) context.fillRect(flame.x * cell, flame.y * cell, cell, cell);
   });
   state.bombs.forEach((bomb) => {
-    if (seen(bomb.x, bomb.y)) dot(bomb.x, bomb.y, Math.max(2.5, cell * 0.5), COLORS.bomb);
+    if (!seen(bomb.x, bomb.y)) return;
+    const size = Math.max(2.5, cell * 0.5);
+    dot(bomb.x, bomb.y, size, COLORS.bombRing);
+    dot(bomb.x, bomb.y, size * 0.68, COLORS.bomb);
   });
   state.monsters.forEach((monster) => {
     const x = Math.round(monster.x);

@@ -64,9 +64,11 @@ jobs:
 
       - name: Browser smoke tests
         run: npx playwright test
-        # The suite took 9.3 minutes on GitHub once the city tests landed;
-        # leave room for one retry on a slow runner.
-        timeout-minutes: 20
+        # On GitHub the suite took 19.6 minutes before round two and over 20
+        # after it (20.2 in run 50488677837). The test trim cut a local run
+        # from 27.2 minutes (46 runs) to 18.9 (32 runs). Leave room for one
+        # retry on a slow runner.
+        timeout-minutes: 30
 
       - name: Upload Playwright report
         if: failure()

@@ -23,7 +23,6 @@ import {
   onlineGameChunk,
   hubScreenChunk,
   replaysChunk,
-  replayLinkChunk,
   lazyScreen,
   usePrefetchGameScreen,
   usePrefetchGameScreenWhenIdle,
@@ -38,7 +37,6 @@ const DojoRoomScreen = lazyScreen(dojoRoomChunk, 'DojoRoomScreen');
 const DailyMatchScreen = lazyScreen(dailyMatchChunk, 'DailyMatchScreen');
 const HubScreen = lazyScreen(hubScreenChunk, 'HubScreen');
 const ReplaysScreen = lazyScreen(replaysChunk, 'ReplaysScreen');
-const ReplayLinkScreen = lazyScreen(replayLinkChunk, 'ReplayLinkScreen');
 
 // Quick Play skips the Mission Deck, so the title screen fetches the match
 // once it is idle; the Mission Deck fetches it as soon as it opens.
@@ -85,7 +83,7 @@ const gameLoading = (
       background: 'var(--anime-night)',
     }}
   >
-    <span className="caption-4">Loading game...</span>
+    <span className="heading-7">Loading game...</span>
     <div className="skeleton" aria-hidden="true" style={{ width: 'min(960px, 100%)', height: 48 }} />
     <div
       className="skeleton"
@@ -144,11 +142,6 @@ export function App() {
             <Route
               path="/replays"
               element={<Suspense fallback={gameLoading}><ReplaysScreen /></Suspense>}
-            />
-            {/* REPLAY_LINK_PATH: the match rides in the fragment, never sent here. */}
-            <Route
-              path="/watch"
-              element={<Suspense fallback={gameLoading}><ReplayLinkScreen /></Suspense>}
             />
             <Route path="/online" element={<OnlineLobbyScreen />} />
             <Route path="/online/:roomId" element={<OnlineLobbyScreen />} />

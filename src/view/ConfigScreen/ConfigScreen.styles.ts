@@ -678,8 +678,14 @@ export const CampaignRouteCard = styled('button', {
   transition: ${transition(['transform'], ['border-color', 'box-shadow'])};
 
   &:hover:not(:disabled) {
-    transform: translateY(-2px);
     border-color: var(--anime-ink);
+  }
+
+  /* Lift only under a real pointer: on touch a tap would leave it raised. */
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(:disabled) {
+      transform: translateY(-2px);
+    }
   }
 
   &:active:not(:disabled) {
@@ -711,10 +717,17 @@ export const RouteStatusBadge = styled.span<{ accent: string }>`
   margin-right: var(--mark-room, 0px);
   text-transform: uppercase;
   letter-spacing: 0.06em;
+  /* "2 · Locked" stays one chip: never "2 ·" over "Locked". */
+  white-space: nowrap;
 
   & svg {
     margin-right: 4px;
     font-size: var(--text-xs);
+  }
+
+  /* Narrow cards on phones: tighter tracking keeps the chip inside its card. */
+  @media (max-width: 760px) {
+    letter-spacing: 0.02em;
   }
 `;
 
@@ -844,8 +857,14 @@ export const SelectionCard = styled.button<{ selected: boolean; accent: string }
   }
 
   &:hover:not(:disabled) {
-    transform: translateY(-2px);
     border-color: var(--anime-ink);
+  }
+
+  /* Lift only under a real pointer: on touch a tap would leave it raised. */
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(:disabled) {
+      transform: translateY(-2px);
+    }
   }
 
   &:active:not(:disabled) {
@@ -911,18 +930,25 @@ export const CardMeta = styled(Typography)`
 /**
  * Corner tag on the selected card, so selection does not rely on colour.
  * Square: it sits 4 px inside the card's 2 px corner. Names and status chips
- * keep 16 px clear on the right so the tag never covers them.
+ * keep 16 px clear on the right so the tag never covers them. The check is
+ * the MUI icon set's, like every other icon in the menus, not a text glyph.
  */
 export const SelectedMark = styled.span`
-  ${textStyles.caption3}
   position: absolute;
   top: 4px;
   right: 4px;
   z-index: 1;
-  padding: 2px 4px;
+  display: grid;
+  place-items: center;
+  padding: 2px;
   color: var(--anime-paper-light);
   background: var(--anime-ink);
   border-radius: 0;
+
+  .MuiSvgIcon-root {
+    display: block;
+    font-size: var(--text-base);
+  }
 `;
 
 export const LockBadge = styled.span`
@@ -1163,8 +1189,11 @@ export const ControllerChip = styled.button<{ cpu: boolean }>`
     font-size: var(--text-base);
   }
 
-  &:hover:not(:disabled) {
-    transform: translateY(-1px);
+  /* Lift only under a real pointer: on touch a tap would leave it raised. */
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
   }
 
   &:active:not(:disabled) {
@@ -1278,8 +1307,14 @@ export const StageThumb = styled.button<{ chosen: boolean }>`
   }
 
   &:hover {
-    transform: translateY(-2px);
     border-color: ${(props) => (props.chosen ? 'var(--anime-ink)' : 'var(--ink-1)')};
+  }
+
+  /* Lift only under a real pointer: on touch a tap would leave it raised. */
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      transform: translateY(-2px);
+    }
   }
 
   &:active {

@@ -34,8 +34,6 @@ import {
 import type { MissionEarnings } from '../../content/hubShop';
 import { MissionEarningsLine } from '../HubScreen/MissionEarnings';
 import { MatchHighlights } from './MatchHighlights';
-import type { PackedReplay } from '../../network/replay';
-import { CopyReplayLinkButton } from '../ReplaysScreen/ReplayLinkCopy';
 
 /** Clicks and key presses are ignored this long after the dialog opens. */
 export const RESULT_INPUT_LOCK_MS = 600;
@@ -52,10 +50,8 @@ type RoundResultDialogProps = {
   earnings?: MissionEarnings;
   hubLabel?: string;
   onVillageHub?: () => void;
-  // A recorded local match: watch it again from the final result, or copy
-  // a link that plays it anywhere.
+  // A recorded local match: watch it again from the final result.
   onWatchReplay?: () => void;
-  shareReplay?: PackedReplay | null;
 }
 
 function getResultTitle(isGameOver: boolean, tone: ResultTone): string {
@@ -93,7 +89,6 @@ export const RoundResultDialog = (
     hubLabel,
     onVillageHub,
     onWatchReplay,
-    shareReplay,
   }: RoundResultDialogProps
 ) => {
   const navigate = useNavigate();
@@ -252,7 +247,6 @@ export const RoundResultDialog = (
               {onWatchReplay && (
                 <Button onClick={onWatchReplay} variant="outlined">Watch replay</Button>
               )}
-              {shareReplay && <CopyReplayLinkButton replay={shareReplay} label="Copy replay link" />}
               {!won && hubButton}
               <Button onClick={() => navigate('/config')} variant="outlined">Change setup</Button>
               <Button onClick={() => navigate('/')} variant="outlined">Main menu</Button>

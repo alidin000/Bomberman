@@ -6,11 +6,14 @@ import {
 const NARROW = '@media (max-width: 700px)';
 const PHONE = '@media (max-width: 520px)';
 
-// The house backdrop: flat ink night. Buttons here sit on ink, so outlined
-// and text ones carry paper type (the theme's ink type is for paper).
+// The house backdrop: flat ink night under static speed lines, with the
+// lobby itself on an unrolled scroll like every other menu. Buttons on the
+// scroll take the theme's ink type; only disabled ones need a paper look.
 export const OnlinePage = styled(Box)({
+  position: 'relative',
+  isolation: 'isolate',
   minHeight: '100dvh',
-  color: 'var(--anime-paper-light)',
+  color: 'var(--anime-ink)',
   backgroundColor: 'var(--anime-night)',
   padding: `${space[600]}px max(${space[200]}px, env(safe-area-inset-right)) `
     + `${space[600]}px max(${space[200]}px, env(safe-area-inset-left))`,
@@ -18,66 +21,103 @@ export const OnlinePage = styled(Box)({
     paddingTop: space[300],
     paddingBottom: space[300],
   },
-  '& .MuiButton-outlined': {
-    color: 'var(--anime-paper-light)',
-    borderColor: 'rgba(255,248,231,0.6)',
+  // Fixed, so the lines hold still while a long lobby scrolls over them.
+  '&::before': {
+    content: "''",
+    position: 'fixed',
+    inset: 0,
+    zIndex: -1,
+    pointerEvents: 'none',
+    backgroundImage: 'var(--speed-lines)',
+    WebkitMaskImage: 'var(--speed-lines-mask)',
+    maskImage: 'var(--speed-lines-mask)',
   },
-  '& .MuiButton-outlined:hover': {
-    borderColor: 'var(--anime-orange)',
-    background: 'rgba(245,130,31,0.14)',
-  },
-  '& .MuiButton-text:hover': {
-    background: 'rgba(255,248,231,0.1)',
-  },
-  // Disabled reads as disabled on ink: a flat tan fill, or a faint dashed
+  // Disabled reads as disabled on paper: a flat tan fill, or a dashed
   // keyline with dim type.
   '& .MuiButton-contained.Mui-disabled': {
-    color: 'rgba(23,18,15,0.7)',
+    color: 'var(--ink-2)',
     background: '#c9a27a',
     boxShadow: 'none',
   },
   '& .MuiButton-outlined.Mui-disabled': {
-    color: 'rgba(255,248,231,0.5)',
-    borderColor: 'rgba(255,248,231,0.3)',
+    color: 'var(--ink-2)',
+    borderColor: 'var(--ink-2)',
     borderStyle: 'dashed',
   },
-  // The bright chakra ring: the deep one sits under 3:1 on night.
-  '& .MuiButtonBase-root.Mui-focusVisible': {
-    outline: '3px solid var(--chakra)',
-    outlineOffset: 3,
+  // Loading placeholders breathe in ink on paper (index.css draws them for night).
+  '& .skeleton': {
+    background: 'var(--ink-1)',
   },
 });
 
+// The scroll: wooden rods across the top and bottom, paper between, an ink
+// keyline and the orange offset frame.
 export const OnlineShell = styled(Box)({
-  width: 'min(860px, 100%)', margin: '0 auto', display: 'grid', gap: space[300],
+  width: 'min(920px, 100%)',
+  margin: '0 auto',
+  display: 'grid',
+  gap: space[300],
+  padding: `${space[400]}px ${space[300]}px`,
+  color: 'var(--anime-ink)',
+  backgroundColor: 'var(--anime-paper-light)',
+  backgroundImage: 'var(--scroll-rod), var(--scroll-rod), var(--scroll-paper)',
+  backgroundSize: '100% 11px, 100% 11px, auto, 100% 100%',
+  backgroundPosition: 'top, bottom, 0 0, 0 0',
+  backgroundRepeat: 'no-repeat, no-repeat, repeat, no-repeat',
+  border: '3px solid var(--anime-ink)',
+  borderRadius: 'var(--radius)',
+  boxShadow: 'var(--shadow-frame)',
+  [NARROW]: {
+    gap: space[200],
+    padding: `${space[400]}px ${space[200]}px`,
+  },
 });
 
-// The screen's Heading 2 (Heading 3 on phones) and its one line.
+// The screen's Heading 3 on a ragged brush stroke of ink (as every scroll's
+// title), its one line, and the way back.
 export const OnlineHeader = styled('header')({
   display: 'flex',
+  flexWrap: 'wrap',
   justifyContent: 'space-between',
   alignItems: 'flex-start',
   gap: space[200],
   paddingBottom: space[200],
   // design-system: allow a divider under the lobby header
-  borderBottom: '1px solid color-mix(in srgb, var(--anime-paper-light) 24%, transparent)',
+  borderBottom: '1px solid var(--anime-ink)',
   '& h1': {
-    ...textStyles.heading2,
+    ...textStyles.heading3,
+    position: 'relative',
+    isolation: 'isolate',
+    width: 'fit-content',
     margin: 0,
-    color: 'var(--anime-orange)',
-    letterSpacing: '0.05em',
-    textShadow: '3px 3px 0 #000',
+    padding: `${space[75]}px ${space[500]}px`,
+    color: 'var(--anime-paper-light)',
+    textTransform: 'uppercase',
+    letterSpacing: '0.07em',
+    textShadow: '2px 2px 0 var(--accent)',
+    '&::before': {
+      content: "''",
+      position: 'absolute',
+      inset: 0,
+      zIndex: -1,
+      background: 'var(--anime-ink)',
+      WebkitMaskImage: 'var(--brush-swash)',
+      maskImage: 'var(--brush-swash)',
+      WebkitMaskSize: '100% 100%',
+      maskSize: '100% 100%',
+    },
   },
   '& p': {
     ...textStyles.body3,
-    margin: `${space[75]}px 0 0`,
-    color: 'var(--anime-paper-muted)',
+    margin: `${space[100]}px 0 0`,
+    color: 'var(--ink-2)',
     maxWidth: 560,
   },
   [NARROW]: {
     '& h1': {
-      fontSize: 'var(--text-4xl)',
-      lineHeight: 'var(--leading-4xl)',
+      fontSize: 'var(--text-3xl)',
+      lineHeight: 'var(--leading-3xl)',
+      padding: `${space[50]}px ${space[300]}px`,
     },
   },
 });
@@ -99,14 +139,20 @@ export const ExperienceGrid = styled(Box)({
 });
 
 // A big choice tile: an icon, then its name over one line of help. On
-// phones the icon sits over the name and the help is read aloud only.
+// phones the icon sits over the name and the help is read aloud only. The
+// chosen one is the theme's orange fill with its hard ink shadow.
 export const ExperienceChoice = styled(Button)({
   minHeight: 78,
   justifyContent: 'flex-start',
   alignItems: 'flex-start',
-  borderRadius: 'var(--radius-md)',
   padding: `${space[100]}px ${space[200]}px`,
   textAlign: 'left',
+  '&.MuiButton-outlined': {
+    background: 'var(--anime-paper-light)',
+  },
+  '&.MuiButton-outlined:hover': {
+    background: 'color-mix(in srgb, var(--anime-orange) 16%, var(--anime-paper-light))',
+  },
   '& .MuiButton-startIcon': { marginTop: space[25] },
   [PHONE]: {
     minHeight: 64,
@@ -126,7 +172,6 @@ export const ChoiceCopy = styled('span')({
 export const ChoiceHint = styled('span')({
   ...textStyles.caption4,
   letterSpacing: 0,
-  opacity: 0.85,
   textTransform: 'none',
   [PHONE]: {
     position: 'absolute',
@@ -138,94 +183,129 @@ export const ChoiceHint = styled('span')({
   },
 });
 
-export const OnlinePanel = styled('section')({
-  border: '1px solid color-mix(in srgb, var(--anime-paper-light) 22%, transparent)',
-  background: 'color-mix(in srgb, var(--anime-night) 88%, var(--anime-paper-light))',
-  padding: space[300],
-  borderRadius: 'var(--radius-md)',
+// A card on the scroll: paper, an ink keyline and a hard ink offset. Its
+// heading sits on an orange brush stroke, as the Mission Deck's sections do.
+const paperCard = {
   display: 'grid',
   alignContent: 'start',
   gap: space[200],
+  padding: space[300],
+  background: 'var(--anime-paper)',
+  border: '2px solid var(--anime-ink)',
+  boxShadow: 'var(--shadow-2)',
   '& h2': {
     ...textStyles.heading5,
+    position: 'relative',
+    zIndex: 0,
+    width: 'fit-content',
     margin: 0,
+    color: 'var(--anime-ink)',
+    textTransform: 'uppercase',
+    '&::after': {
+      content: "''",
+      position: 'absolute',
+      zIndex: -1,
+      left: -space[75],
+      right: -space[75],
+      bottom: space[25],
+      height: '0.5em',
+      background: 'var(--anime-orange)',
+      WebkitMaskImage: 'var(--brush-swash)',
+      maskImage: 'var(--brush-swash)',
+      WebkitMaskSize: '100% 100%',
+      maskSize: '100% 100%',
+      opacity: 0.85,
+    },
   },
   '& p': {
     ...textStyles.body6,
     margin: 0,
-    color: 'var(--anime-paper-muted)',
+    color: 'var(--ink-2)',
   },
   [NARROW]: { padding: space[200] },
-});
+} as const;
+
+export const OnlinePanel = styled('section')(paperCard);
 
 // A label over its control: Caption 3 in capitals with a little tracking.
+// Fields are paper-light wells with an ink keyline.
 export const Field = styled('label')({
   ...textStyles.caption3,
   display: 'grid',
   gap: space[75],
   textTransform: 'uppercase',
   letterSpacing: '0.08em',
-  color: 'var(--anime-paper-muted)',
+  color: 'var(--ink-3)',
   '& input': {
     ...textStyles.body3,
     minHeight: 46,
     padding: `${space[75]}px ${space[100]}px`,
-    color: 'var(--anime-paper-light)',
-    background: 'var(--anime-ink)',
-    border: '1px solid color-mix(in srgb, var(--anime-paper-light) 28%, transparent)',
-    borderRadius: 'var(--radius-base)',
+    color: 'var(--anime-ink)',
+    background: 'var(--anime-paper-light)',
+    border: '2px solid var(--anime-ink)',
+    borderRadius: 'var(--radius-sm)',
     letterSpacing: '0.06em',
     transition: transition([], ['border-color']),
   },
   '& input:hover': {
-    borderColor: 'color-mix(in srgb, var(--anime-paper-light) 50%, transparent)',
+    borderColor: 'var(--accent)',
   },
   '& input:focus-visible': {
-    outline: '3px solid var(--chakra)',
+    outline: 'var(--focus-ring)',
     outlineOffset: 2,
   },
   '& .MuiInputBase-root': {
     ...textStyles.body3,
     minHeight: 46,
-    color: 'var(--anime-paper-light)',
-    background: 'var(--anime-ink)',
+    color: 'var(--anime-ink)',
+    background: 'var(--anime-paper-light)',
+    borderRadius: 'var(--radius-sm)',
     letterSpacing: 0,
   },
   '& .MuiOutlinedInput-root .MuiSelect-select': {
     padding: `${space[75]}px ${space[400]}px ${space[75]}px ${space[100]}px`,
   },
   '& .MuiOutlinedInput-notchedOutline': {
-    borderColor: 'color-mix(in srgb, var(--anime-paper-light) 28%, transparent)',
+    borderWidth: 2,
+    borderColor: 'var(--anime-ink)',
   },
   '& .MuiOutlinedInput-root:hover .MuiOutlinedInput-notchedOutline': {
-    borderColor: 'color-mix(in srgb, var(--anime-paper-light) 50%, transparent)',
+    borderColor: 'var(--accent)',
   },
   '& .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline': {
-    borderColor: 'var(--chakra)',
+    borderWidth: 2,
+    borderColor: 'var(--chakra-deep)',
   },
-  '& .MuiSvgIcon-root': { color: 'var(--anime-paper-muted)' },
+  '& .MuiSvgIcon-root': { color: 'var(--anime-ink)' },
 });
 
-// Round counts: paper on ink, the chosen one in mustard.
+// Round counts and raid difficulty: ink on paper; the chosen one filled
+// orange inside a heavier ink ring, so it does not rest on colour alone.
 export const RoundToggles = styled(Box)({
   '& .MuiToggleButton-root': {
     ...textStyles.buttonSm,
     minHeight: 44,
     padding: `${space[75]}px ${space[100]}px`,
-    color: 'var(--anime-paper-muted)',
-    borderColor: 'color-mix(in srgb, var(--anime-paper-light) 32%, transparent)',
-    transition: transition(['transform'], ['background-color', 'border-color', 'color']),
+    color: 'var(--anime-ink)',
+    borderColor: 'var(--anime-ink)',
+    background: 'var(--anime-paper-light)',
+    transition: transition(['transform'], ['background-color', 'color', 'box-shadow']),
   },
   '& .MuiToggleButton-root:hover': {
-    background: 'rgba(255,248,231,0.1)',
+    background: 'color-mix(in srgb, var(--anime-orange) 16%, var(--anime-paper-light))',
   },
   '& .MuiToggleButton-root:active': PRESSED,
-  '& .MuiToggleButton-root.Mui-selected, & .MuiToggleButton-root.Mui-selected:hover': {
-    color: 'var(--anime-mustard)',
-    background: 'color-mix(in srgb, var(--anime-mustard) 14%, transparent)',
+  '& .MuiToggleButton-root.Mui-selected': {
+    color: 'var(--on-action)',
+    background: 'var(--action)',
+    boxShadow: 'inset 0 0 0 2px var(--anime-ink)',
+  },
+  '& .MuiToggleButton-root.Mui-selected:hover': {
+    background: 'var(--action-deep)',
   },
   '& .MuiToggleButton-root.Mui-focusVisible': {
-    outline: '3px solid var(--chakra)',
+    zIndex: 1,
+    outline: 'var(--focus-ring)',
     outlineOffset: 2,
   },
 });
@@ -236,23 +316,33 @@ export const CharacterGrid = styled(Box)({
   gap: space[75],
 });
 
+// The chosen fighter stands out as the theme's contained buttons do: an
+// orange fill and a hard ink shadow.
 export const CharacterButton = styled(Button, {
   shouldForwardProp: (prop) => prop !== 'chosen',
 })<{ chosen: boolean }>(({ chosen }) => ({
   minHeight: 44,
-  borderRadius: 'var(--radius-base)',
-  borderColor: chosen ? 'var(--anime-mustard)' : undefined,
-  color: chosen ? 'var(--anime-mustard)' : 'var(--anime-paper-light)',
-  background: chosen ? 'color-mix(in srgb, var(--anime-mustard) 12%, transparent)' : undefined,
+  background: chosen ? 'var(--action)' : 'var(--anime-paper-light)',
+  boxShadow: chosen ? 'var(--shadow-1)' : 'none',
+  '&&:hover': {
+    background: chosen
+      ? 'var(--action-deep)'
+      : 'color-mix(in srgb, var(--anime-orange) 16%, var(--anime-paper-light))',
+  },
 }));
 
+// The code, stamped in mustard on an ink plate with the accent's offset.
 export const RoomCode = styled('strong')({
+  justifySelf: 'start',
+  padding: `${space[100]}px ${space[200]}px`,
   fontFamily: 'var(--anime-mono)',
   fontWeight: 600,
   fontSize: 'var(--text-5xl)',
   lineHeight: 1,
   letterSpacing: '.14em',
   color: 'var(--anime-mustard)',
+  background: 'var(--anime-ink)',
+  boxShadow: '4px 4px 0 var(--accent)',
   [NARROW]: {
     fontSize: 'var(--text-4xl)',
     lineHeight: 'var(--leading-4xl)',
@@ -264,14 +354,15 @@ export const InviteLink = styled('code')({
   ...textStyles.caption2,
   display: 'block',
   padding: `${space[75]}px ${space[100]}px`,
-  color: 'var(--anime-paper-light)',
-  background: 'var(--anime-ink)',
-  borderRadius: 'var(--radius-base)',
+  color: 'var(--anime-ink)',
+  background: 'var(--anime-paper-light)',
+  border: '2px solid var(--anime-ink)',
   overflowWrap: 'anywhere',
   userSelect: 'all',
 });
 
-// Seats, each led by a diamond: filled when taken, an outline when open.
+// Seats, each led by a diamond: filled when taken, an outline when open; an
+// open seat's keyline is dashed, like an empty slot in the Mission Deck.
 export const PlayerList = styled('ol')({
   listStyle: 'none',
   padding: 0,
@@ -285,38 +376,42 @@ export const PlayerList = styled('ol')({
     alignItems: 'center',
     gap: space[100],
     padding: `${space[75]}px ${space[100]}px`,
-    background: 'color-mix(in srgb, var(--anime-paper-light) 7%, transparent)',
-    border: '1px solid color-mix(in srgb, var(--anime-paper-light) 14%, transparent)',
-    borderRadius: 'var(--radius-base)',
+    color: 'var(--anime-ink)',
+    background: 'var(--anime-paper-light)',
+    border: '2px solid var(--anime-ink)',
   },
   '& li::before': {
     content: "''",
     flex: '0 0 auto',
     width: 8,
     height: 8,
-    background: 'var(--anime-mustard)',
-    border: '1px solid var(--anime-mustard)',
+    background: 'var(--accent)',
+    border: '1px solid var(--accent)',
     transform: 'rotate(45deg)',
   },
-  '& li[data-open="true"]': { color: 'var(--anime-paper-muted)' },
+  '& li[data-open="true"]': {
+    color: 'var(--ink-2)',
+    background: 'transparent',
+    borderStyle: 'dashed',
+  },
   '& li[data-open="true"]::before': { background: 'transparent' },
   '& li > span:last-of-type': {
     ...textStyles.caption1,
     marginLeft: 'auto',
-    color: 'var(--anime-paper-muted)',
+    color: 'var(--ink-2)',
   },
 });
 
-// What failed and what to do next, inline under the header.
+// What failed and what to do next, inline under the header: a vermilion
+// keyline on a faint vermilion wash of the paper.
 export const OnlineError = styled('section')({
   display: 'grid',
   gap: space[75],
   justifyItems: 'start',
   padding: space[200],
-  color: 'var(--anime-paper-light)',
-  background: 'color-mix(in srgb, var(--anime-vermilion) 18%, var(--anime-night))',
+  color: 'var(--anime-ink)',
+  background: 'color-mix(in srgb, var(--anime-vermilion) 10%, var(--anime-paper-light))',
   border: '2px solid var(--anime-vermilion)',
-  borderRadius: 'var(--radius-md)',
   '& h1, & h2': {
     ...textStyles.heading6,
     margin: 0,
@@ -324,7 +419,7 @@ export const OnlineError = styled('section')({
   '& p': {
     ...textStyles.body6,
     margin: 0,
-    color: 'var(--anime-paper-muted)',
+    color: 'var(--ink-3)',
   },
 });
 
@@ -341,7 +436,7 @@ export const RoomSkeleton = styled(Box)({
   gap: space[200],
   '& > span': {
     ...textStyles.caption1,
-    color: 'var(--anime-paper-muted)',
+    color: 'var(--ink-3)',
   },
 });
 
@@ -382,11 +477,30 @@ export const ConnectionCurtain = styled(Box)({
   color: 'var(--anime-paper-light)',
 });
 
-export const ResultPanel = styled(OnlinePanel)({
+// The online result over the arena: a night panel, not the lobby's paper.
+export const ResultPanel = styled('section')({
   width: 'min(420px, 100%)',
+  display: 'grid',
+  alignContent: 'start',
+  gap: space[200],
+  padding: space[300],
   textAlign: 'center',
+  border: '1px solid color-mix(in srgb, var(--anime-paper-light) 22%, transparent)',
+  background: 'color-mix(in srgb, var(--anime-night) 88%, var(--anime-paper-light))',
+  borderRadius: 'var(--radius-md)',
+  '& h2': {
+    ...textStyles.heading5,
+    margin: 0,
+  },
+  '& p': {
+    ...textStyles.body6,
+    margin: 0,
+    color: 'var(--anime-paper-muted)',
+  },
   '& strong': { ...textStyles.heading6 },
+  [NARROW]: { padding: space[200] },
 });
+
 export const CompactButton = styled(Button)({
   flexShrink: 0,
   minHeight: 40,

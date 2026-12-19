@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Button, DialogActions as MuiDialogActions } from '@mui/material';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
+import SportsEsportsIcon from '@mui/icons-material/SportsEsports';
 import { getArenaMap } from '../../content/arenaMaps';
 import { getControllerLabel, getSlotController } from '../../ai/controllers';
 import {
@@ -40,7 +41,6 @@ import {
   ReplaysEmpty,
   ReplaysIntro,
 } from './ReplaysScreen.styles';
-import { CopyReplayLinkButton } from './ReplayLinkCopy';
 
 const PROBLEM_LABELS = {
   'old-version': 'Unplayable: an older version recorded it',
@@ -84,9 +84,9 @@ function describe(entry: ListedReplay): string {
 
 /**
  * The replays kept from the last few Local Arena matches (replayStorage):
- * watch one in the arena, copy a link that plays it anywhere, or delete it
- * after a confirmation. One an older version recorded, or one storage
- * damaged, stays listed as unplayable so it can still be deleted.
+ * watch one in the arena, or delete it after a confirmation. One an older
+ * version recorded, or one storage damaged, stays listed as unplayable so it
+ * can still be deleted.
  */
 export const ReplaysScreen = () => {
   const navigate = useNavigate();
@@ -147,6 +147,14 @@ export const ReplaysScreen = () => {
           {entries.length === 0 ? (
             <ReplaysEmpty>
               No replays yet. Finish a Local Arena match and it is kept here.
+              {/* The way to a first replay: the Mission Deck, as from the title. */}
+              <Button
+                variant="outlined"
+                startIcon={<SportsEsportsIcon />}
+                onClick={() => navigate('/config')}
+              >
+                Enter the Arena
+              </Button>
             </ReplaysEmpty>
           ) : (
             <ReplayList aria-label="saved replays">
@@ -182,13 +190,6 @@ export const ReplaysScreen = () => {
                         >
                           Watch
                         </Button>
-                      )}
-                      {entry.replay && (
-                        <CopyReplayLinkButton
-                          replay={entry.replay}
-                          label="Copy link"
-                          ariaLabel={`Copy link: ${label}`}
-                        />
                       )}
                       <Button
                         variant="outlined"

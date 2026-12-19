@@ -300,12 +300,24 @@ export const ResultIntel = styled.div`
   }
 `;
 
+// The one main action leads at full width; the rest pair up beneath it, so
+// a finished match's choices fit a laptop screen without scrolling. A last
+// button left on its own takes the whole row. Phones keep one column, where
+// half a row is too narrow for a full label.
 export const ResultActions = styled.div`
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: ${space[100]}px;
   margin-top: ${space[300]}px;
+
+  & > :first-child,
+  & > button:last-of-type:nth-of-type(even) {
+    grid-column: 1 / -1;
+  }
+
+  @media (max-width: 599px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 `;
 
 // The match highlights under the final tally: one card per stat, the
