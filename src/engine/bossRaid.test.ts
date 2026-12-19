@@ -3,6 +3,7 @@ import { createBossForConfig, createInitialState } from './initialState';
 import { loadCampaignMapRows, parseMapRows } from './mapLoader';
 import { BOSS_INTRO_MS, TICK_MS } from './constants';
 import { GameConfig, GameEngineState, PlayerState } from './types';
+import type { DifficultyId } from './difficulty';
 import { getActiveVillageSquare } from './villageSquare';
 import { isCellVisible } from './fogOfWar';
 import { STAGE_DEFINITIONS, getCampaignMission, getStageDefinition } from '../content';
@@ -59,6 +60,20 @@ function insideArena(stageId: StageId, point: { x: number; y: number }): boolean
   const { bounds } = arenaOf(stageId);
   return point.x >= bounds.x && point.x < bounds.x + bounds.width
     && point.y >= bounds.y && point.y < bounds.y + bounds.height;
+}
+
+/** The time the boss waits after its first attack. */
+function attackGap(config: GameConfig): number {
+  let state: GameEngineState = {
+    ...createInitialState(config),
+    roundStartTicksRemaining: 0,
+    bossIntroMsRemaining: 0,
+  };
+  const boss = createBossForConfig({ ...config, map: state.map }, state.campaign?.bossArena);
+  state = { ...state, boss };
+  const first = state.boss!.attackCooldown;
+  while (state.boss!.attackCooldown <= first) state = tick(state);
+  return state.boss!.attackCooldown;
 }
 
 const fall = (player: PlayerState): PlayerState => ({
@@ -125,25 +140,44 @@ describe('boss raid', () => {
   });
 
   it('attacks faster the more seats the raid has', () => {
-    /** The time the boss waits after its first attack. */
-    const attackGap = (config: GameConfig) => {
-      let state: GameEngineState = {
-        ...createInitialState(config),
-        roundStartTicksRemaining: 0,
-        bossIntroMsRemaining: 0,
-      };
-      const boss = createBossForConfig({ ...config, map: state.map }, state.campaign?.bossArena);
-      state = { ...state, boss };
-      const first = state.boss!.attackCooldown;
-      while (state.boss!.attackCooldown <= first) state = tick(state);
-      return state.boss!.attackCooldown;
-    };
     const coop = attackGap(raidConfig(4, 'hiddenLeaf', false));
     const raid2 = attackGap(raidConfig(2));
     const raid4 = attackGap(raidConfig(4));
     expect(raid2).toBeLessThan(coop);
     expect(raid4).toBeLessThan(raid2);
     expect(raid4 / coop).toBeCloseTo(0.76, 2);
+  });
+
+  it('is easier on Story and harder on Hard for four seats, with the same shared lives', () => {
+    // The host picks one of the campaign's levels; Story is the easiest.
+    const levels: DifficultyId[] = ['story', 'normal', 'hard'];
+    const atLevel = (difficulty: DifficultyId): GameConfig => ({ ...raidConfig(4), difficulty });
+    expect(levels.map((level) => createBossForConfig(atLevel(level))?.maxHealth))
+      .toEqual([1240, 1590, 1770]);
+    // Story's beast waits longest between attacks (2885, 2441 and 2219 ms).
+    const [storyGap, normalGap, hardGap] = levels.map((level) => attackGap(atLevel(level)));
+    expect(storyGap).toBeGreaterThan(normalGap);
+    expect(normalGap).toBeGreaterThan(hardGap);
+    // Four idle seats, the boss out from GO: how long their five lives last
+    // (14.5, 12.7 and 11.9 s when this was written; a playtest tunes them).
+    const idleWipeMs = (level: DifficultyId) => {
+      let state: GameEngineState = {
+        ...createInitialState(atLevel(level)),
+        roundStartTicksRemaining: 0,
+        bossIntroMsRemaining: 0,
+      };
+      expect(state.campaign?.livesTotal).toBe(5);
+      let ms = 0;
+      while (state.phase !== 'game_over' && ms < 60_000) {
+        state = tick(state);
+        ms += TICK_MS;
+      }
+      return ms;
+    };
+    const [storyWipe, normalWipe, hardWipe] = levels.map(idleWipeMs);
+    expect(storyWipe).toBeGreaterThan(normalWipe);
+    expect(normalWipe).toBeGreaterThan(hardWipe);
+    expect(hardWipe).toBeLessThan(60_000);
   });
 
   it('regroups a fallen raider in the corner farthest from the boss while the shared pool lasts', () => {

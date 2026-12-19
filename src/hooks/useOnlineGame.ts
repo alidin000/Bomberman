@@ -33,7 +33,7 @@ export function useOnlineSessionSnapshot(session: OnlineSession = getOnlineSessi
 
 type OnlineStatusSnapshot = Pick<
 OnlineSessionSnapshot,
-'status' | 'connected' | 'roomId' | 'seat' | 'error' | 'rttMs'
+'status' | 'connected' | 'roomId' | 'seat' | 'error' | 'rttMs' | 'raidResult'
 >;
 
 /** The round trip in whole ms: the status bar shows no finer, so nothing re-renders for less. */
@@ -51,7 +51,8 @@ function sameOnlineStatus(
     && previous.roomId === next.roomId
     && previous.seat === next.seat
     && previous.error === next.error
-    && previous.rttMs === wholeMs(next.rttMs);
+    && previous.rttMs === wholeMs(next.rttMs)
+    && previous.raidResult === next.raidResult;
 }
 
 /** Socket metadata without subscribing the screen shell to 20 Hz game snapshots. */
@@ -69,6 +70,7 @@ export function useOnlineStatusSnapshot(
         seat: next.seat,
         error: next.error,
         rttMs: wholeMs(next.rttMs),
+        raidResult: next.raidResult,
       };
     }
     return cachedRef.current!;

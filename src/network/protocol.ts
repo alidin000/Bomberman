@@ -1,4 +1,6 @@
 import { CharacterId, StageId } from '../content/types';
+import type { RaidReward } from '../content/raidRewards';
+import { DifficultyId, isDifficultyId } from '../engine/difficulty';
 import { Direction, GameConfig, GameEngineState } from '../engine/types';
 import { REPLAY_VERSION } from './replay';
 
@@ -6,7 +8,9 @@ import { REPLAY_VERSION } from './replay';
 // 5: one bump for the December 2026 changes, which ship together:
 // - boss raid rooms (`roomMode: 'raid'`), which an older client cannot show;
 // - `ping`/`pong`, so a seated browser can measure its round trip.
-export const PROTOCOL_VERSION = 5;
+// 6: a raid room has a difficulty (`difficulty` on create and lobby), and its
+// result (`raid-result`) carries each winner's reward.
+export const PROTOCOL_VERSION = 6;
 export const SIMULATION_VERSION = REPLAY_VERSION;
 export const MAX_CLIENT_MESSAGE_BYTES = 1024;
 export const ONLINE_ROOM_CAPACITY = 4;
@@ -55,6 +59,8 @@ export type ClientMessage =
     totalRounds: OnlineRounds;
     /** An arena room's map; absent, the stage's own village map. Co-op and raid rooms send none. */
     arenaMapId?: OnlineArenaMapId;
+    /** A raid room's difficulty; absent, Normal. Co-op and arena rooms send none. */
+    difficulty?: DifficultyId;
   }
   | {
     type: 'join'; protocol: typeof PROTOCOL_VERSION; simulation: typeof SIMULATION_VERSION;
@@ -76,6 +82,17 @@ export type ClientMessage =
   /** Answered at once with a `pong` carrying the same id; never counts as play. */
   | { type: 'ping'; id: number };
 
+/**
+ * How a raid ended, sent to every seat when its match ends (and again to a
+ * seat that comes back to the result). Only a won raid carries a reward:
+ * the client pays it from this message, never from its own copy of the
+ * state. `key` names the match, so a save never pays it twice.
+ */
+export type RaidResultMessage = {
+  type: 'raid-result'; key: string; stageId: StageId; difficulty: DifficultyId;
+  won: boolean; reward?: RaidReward;
+};
+
 export type ServerMessage =
   | { type: 'welcome'; roomId: string; seat: number; playerId: string; token: string }
   | {
@@ -84,6 +101,8 @@ export type ServerMessage =
     arenaMapId: OnlineArenaMapId;
     roomMode: OnlineRoomMode; capacity: typeof ONLINE_ROOM_CAPACITY;
     totalRounds: OnlineRounds; players: OnlinePlayer[];
+    /** A raid room's difficulty; co-op and arena rooms have none. */
+    difficulty?: DifficultyId;
   }
   | { type: 'start'; roomId: string; playerId: string; config: GameConfig }
   | {
@@ -91,6 +110,7 @@ export type ServerMessage =
     state?: GameEngineState; patch?: Partial<GameEngineState>;
   }
   | { type: 'peer'; seat: number; connected: boolean; graceMsLeft?: number }
+  | RaidResultMessage
   | { type: 'pong'; id: number }
   | { type: 'room-closed'; reason: 'left' | 'timeout' | 'server'; detail?: RoomClosedDetail }
   | {
@@ -165,6 +185,15 @@ function hasOnlyKeys(value: Record<string, unknown>, allowed: string[]): boolean
   return Object.keys(value).every((key) => allowed.includes(key));
 }
 
+function isWholeAmount(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= 0;
+}
+
+function isRaidReward(value: unknown): value is RaidReward {
+  return isRecord(value) && hasOnlyKeys(value, ['embers', 'firstClearEmbers'])
+    && isWholeAmount(value.embers) && isWholeAmount(value.firstClearEmbers);
+}
+
 export function parseClientMessage(raw: string): ClientMessage | null {
   if (new TextEncoder().encode(raw).byteLength > MAX_CLIENT_MESSAGE_BYTES) return null;
   let value: unknown;
@@ -181,7 +210,7 @@ export function parseClientMessage(raw: string): ClientMessage | null {
         value,
         [
           'type', 'protocol', 'simulation', 'name', 'characterId',
-          'roomMode', 'stageId', 'totalRounds', 'arenaMapId',
+          'roomMode', 'stageId', 'totalRounds', 'arenaMapId', 'difficulty',
         ]
       ) && hasVersions(value) && isName(value.name) && isCharacterId(value.characterId)
         && isOnlineRoomMode(value.roomMode) && isStageId(value.stageId)
@@ -189,6 +218,9 @@ export function parseClientMessage(raw: string): ClientMessage | null {
         // Only an arena room names a map; co-op and raid play the village's mission.
         && (value.arenaMapId === undefined
           || (value.roomMode === 'arena' && isOnlineArenaMapId(value.arenaMapId)))
+        // Only a raid room picks a difficulty.
+        && (value.difficulty === undefined
+          || (value.roomMode === 'raid' && isDifficultyId(value.difficulty)))
         ? value as ClientMessage : null;
     case 'join':
       return hasOnlyKeys(
@@ -255,6 +287,7 @@ export function parseServerMessage(raw: string): ServerMessage | null {
         && value.capacity === ONLINE_ROOM_CAPACITY && isStageId(value.stageId)
         && isOnlineArenaMapId(value.arenaMapId)
         && isOnlineRounds(value.totalRounds) && Array.isArray(value.players)
+        && (value.difficulty === undefined || isDifficultyId(value.difficulty))
         ? value as ServerMessage : null;
     case 'start':
       return isRoomId(value.roomId) && isRecord(value.config)
@@ -268,6 +301,13 @@ export function parseServerMessage(raw: string): ServerMessage | null {
         ? value as ServerMessage : null;
     case 'pong':
       return Number.isSafeInteger(value.id) ? value as ServerMessage : null;
+    case 'raid-result':
+      return typeof value.key === 'string' && value.key.length > 0 && value.key.length <= 64
+        && isStageId(value.stageId) && isDifficultyId(value.difficulty)
+        && typeof value.won === 'boolean'
+        // A lost raid pays nothing.
+        && (value.reward === undefined || (value.won && isRaidReward(value.reward)))
+        ? value as ServerMessage : null;
     case 'room-closed':
       return value.reason === 'left' || value.reason === 'timeout' || value.reason === 'server'
         ? value as ServerMessage : null;

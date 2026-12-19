@@ -34,6 +34,7 @@ import { JOINING_MATCH_MESSAGE, describeOnlineError, findOnlineProblem } from '.
 import { NetworkQuality } from './NetworkQuality';
 import { WakingServerNote } from './WakingServerNote';
 import { MatchHighlights } from '../GameScreen/MatchHighlights';
+import { RaidRewardNote, useRaidReward } from './RaidRewardNote';
 
 type OnlineMatchStatus = (
   Pick<GameEngineState, 'phase' | 'paused' | 'resultMessage'> & { campaign: boolean }
@@ -104,6 +105,8 @@ export function OnlineGameScreen() {
   const overviewShowing = !!cityArena && overviewKey !== null && !overviewSkipped
     && !(state?.paused ?? false);
   const touchMode = useTouchMode();
+  // A won raid pays this device's save from the server's result.
+  const raidReward = useRaidReward(online.raidResult);
   const canPlay = online.connected && !!state && state.phase === 'playing' && !state.paused;
   // A co-op square's villagers, shrine and gate: the room plays on (no
   // pause), and this seat stands still while its overlay is open.
@@ -270,6 +273,7 @@ export function OnlineGameScreen() {
             {/* Versus shows every highlight; a co-op mission or boss raid only
                 the team ones (matchHighlights). */}
             {finalState && <MatchHighlights state={finalState} onNight />}
+            {raidReward && <RaidRewardNote report={raidReward} />}
             <p>Every player must request a rematch.</p>
             {/* Who the rematch waits on, counted down to when the room closes. */}
             {online.error && <p role="status">{curtainProblem?.title ?? online.error}</p>}

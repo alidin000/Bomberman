@@ -15,6 +15,8 @@ import {
 } from '../src/engine/types';
 import { CharacterId, StageId } from '../src/content/types';
 import { getStageDefinition } from '../src/content/stages';
+import { raidRewardFor } from '../src/content/raidRewards';
+import { DEFAULT_DIFFICULTY, DifficultyId } from '../src/engine/difficulty';
 import {
   ClientMessage,
   MAX_CLIENT_MESSAGE_BYTES,
@@ -25,6 +27,7 @@ import {
   OnlineRoomMode,
   OnlineRounds,
   PROTOCOL_VERSION,
+  RaidResultMessage,
   ResumeFailureReason,
   RoomClosedDetail,
   SIMULATION_VERSION,
@@ -149,6 +152,10 @@ type Room = {
   /** The map an arena room plays (a village or a city); a co-op or raid room's is its stage. */
   arenaMapId: OnlineArenaMapId;
   totalRounds: OnlineRounds;
+  /** A raid room's difficulty, picked by the host; other rooms play Normal or versus. */
+  difficulty: DifficultyId;
+  /** How the room's last raid ended, until a rematch starts the next. */
+  raidResult: RaidResultMessage | null;
   seats: Seat[];
   state: GameEngineState | null;
   config: GameConfig | null;
@@ -248,6 +255,7 @@ function lobbyMessage(room: Room): ServerMessage {
     capacity: ONLINE_ROOM_CAPACITY,
     totalRounds: room.totalRounds,
     players: roomPlayers(room),
+    ...(room.roomMode === 'raid' ? { difficulty: room.difficulty } : {}),
   };
 }
 
@@ -329,7 +337,7 @@ function createConfig(room: Room): GameConfig {
       selectedMap: stage.mapId,
       stageId: stage.id,
       map: parseMapRows(loadCampaignMapRows(stage.mapId)),
-      ...(room.roomMode === 'raid' ? { bossRaid: true } : {}),
+      ...(room.roomMode === 'raid' ? { bossRaid: true, difficulty: room.difficulty } : {}),
     };
   }
   // Arena rooms play their catalog map, as Local Arena does: a village is its
@@ -647,6 +655,22 @@ export async function startOnlineServer(
     counters.matchDurationMs.sum += durationMs;
     counters.matchDurationMs.max = Math.max(counters.matchDurationMs.max, durationMs);
     log('room_finished', { room: room.ref, durationMs });
+    if (room.roomMode !== 'raid' || !room.state) return;
+    // The server keeps no accounts: each seat's own save pays a won raid's
+    // reward, from this message.
+    const won = room.state.campaign?.missionResult === 'success';
+    room.raidResult = {
+      type: 'raid-result',
+      key: randomBytes(8).toString('hex'),
+      stageId: room.stageId,
+      difficulty: room.difficulty,
+      won,
+      ...(won ? { reward: raidRewardFor(room.difficulty) } : {}),
+    };
+    broadcast(room, room.raidResult);
+    log('raid_result', {
+      room: room.ref, stageId: room.stageId, difficulty: room.difficulty, won,
+    });
   };
 
   const tickRoom = (room: Room): void => {
@@ -718,6 +742,7 @@ export async function startOnlineServer(
   };
 
   const startMatch = (room: Room) => {
+    room.raidResult = null;
     room.config = createConfig(room);
     room.state = gameReducer(null, { type: 'INIT', config: room.config });
     const now = Date.now();
@@ -859,6 +884,8 @@ export async function startOnlineServer(
       });
       seat.needsFullSnapshot = false;
       seat.sentAck = seat.lastAppliedSeq;
+      // A seat back at a finished raid still gets its result (its save pays once).
+      if (room.state.phase === 'game_over' && room.raidResult) send(socket, room.raidResult);
       if (room.state.phase === 'round_end') scheduleRoundAdvance(room);
       if (room.state.phase === 'playing') scheduleResume(room);
     }
@@ -1055,6 +1082,10 @@ export async function startOnlineServer(
           ? message.arenaMapId ?? message.stageId
           : message.stageId,
         totalRounds: message.totalRounds,
+        difficulty: message.roomMode === 'raid'
+          ? message.difficulty ?? DEFAULT_DIFFICULTY
+          : DEFAULT_DIFFICULTY,
+        raidResult: null,
         seats: [],
         state: null,
         config: null,
@@ -1076,6 +1107,7 @@ export async function startOnlineServer(
         stageId: room.stageId,
         arenaMapId: room.arenaMapId,
         totalRounds: room.totalRounds,
+        ...(room.roomMode === 'raid' ? { difficulty: room.difficulty } : {}),
         ip: peer.tag,
       });
       addSeat(room, socket, message.name, message.characterId);

@@ -1,4 +1,5 @@
 import { CharacterId, StageId } from '../content/types';
+import type { DifficultyId } from '../engine/difficulty';
 import { Direction, GameEngineState } from '../engine/types';
 import {
   ClientMessage,
@@ -9,6 +10,7 @@ import {
   OnlineRoomMode,
   OnlineRounds,
   PROTOCOL_VERSION,
+  RaidResultMessage,
   ResumeFailureReason,
   RoomClosedDetail,
   SIMULATION_VERSION,
@@ -90,6 +92,10 @@ export type OnlineSessionSnapshot = {
   arenaMapId: OnlineArenaMapId;
   capacity: number;
   totalRounds: OnlineRounds;
+  /** A raid room's difficulty, from the lobby; absent in other rooms. */
+  difficulty?: DifficultyId;
+  /** How the room's raid ended, as the server sent it; cleared when a match starts. */
+  raidResult?: RaidResultMessage;
   gameState: GameEngineState | null;
   ack: number;
   error: string;
@@ -508,6 +514,7 @@ export class OnlineSession {
           arenaMapId: message.arenaMapId,
           capacity: message.capacity,
           totalRounds: message.totalRounds,
+          difficulty: message.difficulty,
           status: this.snapshot.gameState ? 'playing' : 'lobby',
           error: '',
         });
@@ -516,7 +523,9 @@ export class OnlineSession {
       case 'start':
         // A match or rematch forgets every input and held key of the last one.
         this.emitInput({ type: 'reset' });
-        this.publish({ playerId: message.playerId, status: 'playing', error: '' });
+        this.publish({
+          playerId: message.playerId, status: 'playing', error: '', raidResult: undefined,
+        });
         this.showPeerNotice();
         break;
       case 'snapshot': {
@@ -545,6 +554,9 @@ export class OnlineSession {
         });
         break;
       }
+      case 'raid-result':
+        this.publish({ raidResult: message });
+        break;
       case 'peer':
         if (message.connected || typeof message.graceMsLeft !== 'number') {
           this.graceEnds.delete(message.seat);
@@ -587,7 +599,8 @@ export class OnlineSession {
     roomMode: OnlineRoomMode,
     stageId: StageId,
     totalRounds: OnlineRounds,
-    arenaMapId?: OnlineArenaMapId
+    arenaMapId?: OnlineArenaMapId,
+    difficulty?: DifficultyId
   ): void {
     this.stopTimers();
     this.graceEnds.clear();
@@ -601,8 +614,9 @@ export class OnlineSession {
       roomMode,
       stageId,
       totalRounds,
-      // Only an arena room names its map.
+      // Only an arena room names its map, and only a raid room its difficulty.
       ...(roomMode === 'arena' && arenaMapId ? { arenaMapId } : {}),
+      ...(roomMode === 'raid' && difficulty ? { difficulty } : {}),
     });
   }
 

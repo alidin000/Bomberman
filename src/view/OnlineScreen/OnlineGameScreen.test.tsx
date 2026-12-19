@@ -11,6 +11,8 @@ import { GameEngineState } from '../../engine/types';
 import { createEngineStore, PublishingEngineStore } from '../../hooks/engineStore';
 import { setTouchMode } from '../../input/touchMode';
 import { OnlineSessionSnapshot } from '../../network/onlineSession';
+import type { RaidResultMessage } from '../../network/protocol';
+import { loadStoryProgress } from '../../story/progress';
 import theme from '../../theme/InstructionsTheme';
 import {
   LANDSCAPE_HINT_DISMISSED_KEY,
@@ -306,6 +308,96 @@ describe('OnlineGameScreen match result', () => {
     const result = screen.getByRole('dialog', { name: 'online match result' });
     expect(within(result).getByRole('status')).toHaveTextContent('Player 1 reconnecting (12s)');
     expect(within(result).getByRole('button', { name: 'Ready for rematch' })).toBeInTheDocument();
+  });
+});
+
+describe('OnlineGameScreen raid reward', () => {
+  function raidEnded(won: boolean, raidResult?: RaidResultMessage) {
+    const start = createInitialState({
+      mode: 'solo',
+      bossRaid: true,
+      difficulty: 'story',
+      numPlayers: 2,
+      totalRounds: 1,
+      selectedMap: 'hiddenSand',
+      stageId: 'hiddenSand',
+      map: parseMapRows(loadCampaignMapRows('hiddenSand')),
+      selectedCharacters: ['sasuke', 'naruto'],
+      seed: 9,
+    });
+    const state: GameEngineState = {
+      ...start,
+      phase: 'game_over',
+      resultMessage: won ? 'Shukaku has been sealed! The raid is won.' : 'Every ninja fell.',
+      // This tab's own copy of the state says the raid was won either way:
+      // only the server's result may pay.
+      campaign: start.campaign ? { ...start.campaign, missionResult: 'success' } : null,
+    };
+    const store = createEngineStore();
+    store.publish(state);
+    mocks.engine = {
+      store, motion: null, getState: () => state, advanceFrame: vi.fn(),
+    };
+    mocks.snapshot = {
+      status: 'playing',
+      connected: true,
+      roomId: 'ABC234',
+      seat: 1,
+      playerId: 'player2',
+      token: 'resume-token',
+      players: [],
+      roomMode: 'raid',
+      stageId: 'hiddenSand',
+      arenaMapId: 'hiddenSand',
+      capacity: 4,
+      totalRounds: 1,
+      difficulty: 'story',
+      raidResult,
+      gameState: state,
+      ack: 1,
+      error: '',
+    };
+    return renderOnlineGame();
+  }
+
+  const wonResult: RaidResultMessage = {
+    type: 'raid-result',
+    key: 'a1b2c3d4e5f60718',
+    stageId: 'hiddenSand',
+    difficulty: 'story',
+    won: true,
+    reward: { embers: 11, firstClearEmbers: 27 },
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('pays a won raid into this device\'s save once, and shows what it paid', () => {
+    const view = raidEnded(true, wonResult);
+    const result = screen.getByRole('dialog', { name: 'online match result' });
+    const reward = within(result).getByRole('status', { name: 'raid reward' });
+    expect(reward).toHaveTextContent('+38 Embers');
+    expect(reward).toHaveTextContent('11 for the win on Story, 27 for your first win of this raid.');
+    expect(loadStoryProgress()).toMatchObject({ currency: 38, raidClears: ['hiddenSand'] });
+
+    // The same result again (a reload, a seat back at the result): the panel
+    // shows what was paid, and the save is not paid twice.
+    view.unmount();
+    raidEnded(true, wonResult);
+    expect(screen.getByRole('status', { name: 'raid reward' })).toHaveTextContent('+38 Embers');
+    expect(loadStoryProgress().currency).toBe(38);
+  });
+
+  it('pays nothing for a lost raid, or before the server\'s result arrives', () => {
+    const view = raidEnded(false, {
+      type: 'raid-result', key: 'ffff', stageId: 'hiddenSand', difficulty: 'story', won: false,
+    });
+    expect(screen.queryByRole('status', { name: 'raid reward' })).toBeNull();
+    view.unmount();
+    raidEnded(true);
+    expect(screen.queryByRole('status', { name: 'raid reward' })).toBeNull();
+    expect(loadStoryProgress()).toMatchObject({ currency: 0, raidClears: [] });
   });
 });
 

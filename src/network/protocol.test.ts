@@ -82,7 +82,7 @@ describe('online protocol', () => {
       totalRounds: 3,
       ...extra,
     });
-    expect(PROTOCOL_VERSION).toBe(5);
+    expect(PROTOCOL_VERSION).toBe(6);
     expect(ONLINE_CITY_MAPS).toEqual(['rome', 'barcelona', 'budapest']);
     expect(parseClientMessage(create({ arenaMapId: 'rome' }))).toMatchObject({ arenaMapId: 'rome' });
     expect(parseClientMessage(create({ arenaMapId: 'hiddenMist' }))).toMatchObject({
@@ -127,6 +127,75 @@ describe('online protocol', () => {
       totalRounds: 1,
       players: [],
     }))).toMatchObject({ roomMode: 'raid' });
+  });
+
+  it('lets only a raid room pick a difficulty, from the campaign\'s levels', () => {
+    const create = (extra: object) => JSON.stringify({
+      type: 'create',
+      protocol: PROTOCOL_VERSION,
+      simulation: SIMULATION_VERSION,
+      name: 'Kakashi',
+      characterId: 'naruto',
+      roomMode: 'raid',
+      stageId: 'hiddenSand',
+      totalRounds: 1,
+      ...extra,
+    });
+    ['story', 'normal', 'hard'].forEach((difficulty) => {
+      expect(parseClientMessage(create({ difficulty }))).toMatchObject({ difficulty });
+    });
+    // Absent, the server plays Normal, as raids did before the picker.
+    expect(parseClientMessage(create({}))).not.toBeNull();
+    expect(parseClientMessage(create({ difficulty: 'easy' }))).toBeNull();
+    expect(parseClientMessage(create({ difficulty: 1 }))).toBeNull();
+    expect(parseClientMessage(create({ roomMode: 'coop', difficulty: 'story' }))).toBeNull();
+    expect(parseClientMessage(create({
+      roomMode: 'arena', totalRounds: 3, difficulty: 'hard',
+    }))).toBeNull();
+    // A protocol 5 client knows no difficulty: the server tells it to reload.
+    expect(parseClientMessage(create({ protocol: 5, difficulty: 'story' }))).toBeNull();
+    const lobby = (extra: object) => JSON.stringify({
+      type: 'lobby',
+      roomId: 'ABC234',
+      stageId: 'hiddenSand',
+      arenaMapId: 'hiddenSand',
+      roomMode: 'raid',
+      capacity: 4,
+      totalRounds: 1,
+      players: [],
+      ...extra,
+    });
+    expect(parseServerMessage(lobby({ difficulty: 'story' }))).toMatchObject({ difficulty: 'story' });
+    expect(parseServerMessage(lobby({ difficulty: 'nightmare' }))).toBeNull();
+  });
+
+  it('reads a raid result, and a reward only on a won raid', () => {
+    const result = (extra: object) => JSON.stringify({
+      type: 'raid-result',
+      key: '0f1e2d3c4b5a6978',
+      stageId: 'hiddenSand',
+      difficulty: 'story',
+      won: true,
+      ...extra,
+    });
+    const reward = { embers: 11, firstClearEmbers: 27 };
+    expect(parseServerMessage(result({ reward }))).toEqual({
+      type: 'raid-result',
+      key: '0f1e2d3c4b5a6978',
+      stageId: 'hiddenSand',
+      difficulty: 'story',
+      won: true,
+      reward,
+    });
+    expect(parseServerMessage(result({ won: false }))).toMatchObject({ won: false });
+    // A lost raid pays nothing, and a reward is two whole amounts and no more.
+    expect(parseServerMessage(result({ won: false, reward }))).toBeNull();
+    expect(parseServerMessage(result({ reward: { embers: -5, firstClearEmbers: 0 } }))).toBeNull();
+    expect(parseServerMessage(result({ reward: { embers: 1.5, firstClearEmbers: 0 } }))).toBeNull();
+    expect(parseServerMessage(result({ reward: { ...reward, scarf: 'ember' } }))).toBeNull();
+    expect(parseServerMessage(result({ key: '' }))).toBeNull();
+    expect(parseServerMessage(result({ difficulty: 'easy' }))).toBeNull();
+    expect(parseServerMessage(result({ won: 'yes' }))).toBeNull();
   });
 
   it('reads a lobby only with the map its room plays', () => {

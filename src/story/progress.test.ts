@@ -181,3 +181,78 @@ describe('story progress v4 (village hub)', () => {
     expect(progress.pack).toEqual(['paperWard', 'secondWind']);
   });
 });
+
+describe('story progress v8 (raid rewards)', () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  // A v7 save as the December build wrote it, part way through the campaign.
+  const v7Save = () => ({
+    ...loadStoryProgress(),
+    version: 7,
+    completedBosses: ['kurama'],
+    completedStages: ['hiddenLeaf'],
+    unlockedCharacters: ['deidara', 'naruto'],
+    unlockedStages: ['hiddenLeaf', 'hiddenSand'],
+    currency: 85,
+    paidClears: ['hiddenLeaf'],
+    scarf: 'ember',
+    raidClears: undefined,
+    lastRaid: undefined,
+  });
+
+  it('migrates a v7 save to v8 with no raid won and nothing else changed', () => {
+    const stored = v7Save();
+    localStorage.setItem(STORY_PROGRESS_KEY, JSON.stringify(stored));
+
+    const progress = loadStoryProgress();
+
+    expect(STORY_PROGRESS_VERSION).toBe(8);
+    expect(progress.version).toBe(8);
+    expect(progress.raidClears).toEqual([]);
+    expect(progress.lastRaid).toBeNull();
+    expect(progress).toMatchObject({
+      completedStages: ['hiddenLeaf'],
+      unlockedCharacters: ['deidara', 'naruto'],
+      currency: 85,
+      paidClears: ['hiddenLeaf'],
+      scarf: 'ember',
+    });
+  });
+
+  it('keeps the raids a v8 save won and what its last raid paid, and nothing broken', () => {
+    const lastRaid = {
+      key: 'f00d', stageId: 'hiddenSand', difficulty: 'hard', embers: 19, firstClearEmbers: 44,
+    };
+    localStorage.setItem(STORY_PROGRESS_KEY, JSON.stringify({
+      ...v7Save(),
+      version: 8,
+      raidClears: ['hiddenSand', 'konoha', 'hiddenSand', 'greatShinobiWar'],
+      lastRaid,
+    }));
+    expect(loadStoryProgress()).toMatchObject({
+      raidClears: ['hiddenSand', 'greatShinobiWar'],
+      lastRaid,
+    });
+
+    localStorage.setItem(STORY_PROGRESS_KEY, JSON.stringify({
+      ...v7Save(),
+      version: 8,
+      raidClears: 'hiddenSand',
+      lastRaid: { key: 'beef', stageId: 'konoha', embers: 10 },
+    }));
+    expect(loadStoryProgress()).toMatchObject({ raidClears: [], lastRaid: null });
+
+    localStorage.setItem(STORY_PROGRESS_KEY, JSON.stringify({
+      ...v7Save(),
+      version: 8,
+      lastRaid: {
+        key: 'cafe', stageId: 'hiddenMist', difficulty: 'nightmare', embers: -4
+      },
+    }));
+    expect(loadStoryProgress().lastRaid).toEqual({
+      key: 'cafe', stageId: 'hiddenMist', difficulty: 'normal', embers: 0, firstClearEmbers: 0,
+    });
+  });
+});
