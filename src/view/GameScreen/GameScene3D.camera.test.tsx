@@ -14,8 +14,11 @@ import {
   MotionStore, createMotionStore, playerMotionId, samplePosition,
 } from '../../hooks/motionStore';
 import { FAKE_VIEW, installFakeWebGL } from './scene/fakeWebGL.testutil';
-import { CAMERA_BACK, CAMERA_HEIGHT, FRAME_MARGIN } from './scene/cameraFraming';
-import { canvasHudInsets } from './scene/canvasInsets';
+import {
+  CAMERA_BACK, CAMERA_HEIGHT, FRAME_MARGIN, HudExtras,
+} from './scene/cameraFraming';
+import { ARENA_FRAME_PX, canvasHudInsets } from './scene/canvasInsets';
+import { NO_HUD_DEVICE } from '../../input/touchLayout';
 import { toWorld } from './scene/sceneSpace';
 
 // The real CameraRig, driven frame by frame: players run apart on motion
@@ -86,9 +89,17 @@ async function mount(ui: React.ReactElement) {
 
 function worstOvershoot(
   camera: THREE.Camera,
-  players: { x: number; y: number }[]
+  players: { x: number; y: number }[],
+  extras: HudExtras = {}
 ): number {
-  const insets = canvasHudInsets(100, FAKE_VIEW.width, FAKE_VIEW.height);
+  const insets = canvasHudInsets(
+    100,
+    FAKE_VIEW.width,
+    FAKE_VIEW.height,
+    ARENA_FRAME_PX,
+    NO_HUD_DEVICE,
+    extras
+  );
   let worst = 0;
   players.forEach((cell) => {
     const [x, , z] = toWorld(cell.x, cell.y);
@@ -157,6 +168,44 @@ describe('the camera in play', () => {
     };
     view.run(3600);
     expect(frames).toBeGreaterThan(120);
+    expect(worst).toBeLessThan(0.002);
+  });
+
+  it('online, keeps its player clear of the match bar when they reappear far down the map', async () => {
+    const motion = createMotionStore();
+    const state = liveMatch([{ x: 7, y: 2 }, { x: 20, y: 2 }], true);
+    // After a settled second, P1 reappears 12 rows down (a regroup's jump):
+    // the eased camera trails it toward the bottom edge.
+    motion.tracks.set(playerMotionId(state.players[0].id), {
+      fromX: 7, fromY: 2, toX: 7, toY: 14, startMs: 1000, durationMs: 1, easing: 'linear',
+    });
+    let firstFrameMs: number | null = null;
+    const advanceFrame = (timestamp: number) => {
+      firstFrameMs ??= timestamp;
+      motion.simTimeMs = timestamp - firstFrameMs;
+    };
+    const view = await mount(
+      <GameScene3D
+        state={state}
+        preferences={DEFAULT_GAME_PREFERENCES}
+        motion={motion}
+        advanceFrame={advanceFrame}
+        liveState={() => state}
+        localSeat={0}
+      />
+    );
+    const own = () => [samplePosition(motion, playerMotionId(state.players[0].id), 7, 2)];
+    const draw = view.gl.render.bind(view.gl);
+    let worst = 0;
+    let frames = 0;
+    view.gl.render = (scene, camera) => {
+      draw(scene, camera);
+      if (motion.simTimeMs < 1000) return;
+      frames += 1;
+      worst = Math.max(worst, worstOvershoot(camera, own(), { matchBar: true }));
+    };
+    view.run(2500);
+    expect(frames).toBeGreaterThan(60);
     expect(worst).toBeLessThan(0.002);
   });
 

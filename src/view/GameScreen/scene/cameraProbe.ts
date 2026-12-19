@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { FRAME_MARGIN, ScreenInsets } from './cameraFraming';
+import { FIGURE_HALF_WIDTH, FRAME_MARGIN, ScreenInsets } from './cameraFraming';
 
 /**
  * What the `?perf` probe (PerfProbe) publishes about the camera, so browser
@@ -10,8 +10,10 @@ export type BombermanCameraProbe = {
   framed: string[];
   /** Live-play frames checked (no shake, no boss or board overview)... */
   liveFrames: number;
-  /** ...and those where a framed player or their margin left the view. */
+  /** ...and those where a framed player or their margin left the view, or a panel covered them. */
   marginMisses: number;
+  /** The HUD the camera keeps players clear of, as canvas fractions. */
+  insets: ScreenInsets | null;
 };
 
 declare global {
@@ -41,6 +43,16 @@ function clearOfHud(
     && screenY >= insets.top - slack && screenY <= 1 - insets.bottom + slack;
 }
 
+/** Whether a figure (its cell, FRAME_MARGIN.head up) stands left of the side panels. */
+function clearOfPanels(camera: THREE.Camera, panelLeft: number, x: number, z: number): boolean {
+  return [z - FIGURE_HALF_WIDTH, z + FIGURE_HALF_WIDTH].every((pz) => (
+    [0, FRAME_MARGIN.head].every((h) => {
+      point.set(x + FIGURE_HALF_WIDTH, h, pz).project(camera);
+      return (point.x + 1) / 2 <= panelLeft + 0.005;
+    })
+  ));
+}
+
 /** Records this frame for the probe; `checked` frames also test every framed player. */
 export function probeCamera(
   camera: THREE.Camera,
@@ -49,10 +61,13 @@ export function probeCamera(
   checked: boolean
 ): void {
   /* eslint-disable no-underscore-dangle */
-  const probe = window.__bombermanCamera ?? { framed: [], liveFrames: 0, marginMisses: 0 };
+  const probe = window.__bombermanCamera ?? {
+    framed: [], liveFrames: 0, marginMisses: 0, insets: null,
+  };
   window.__bombermanCamera = probe;
   /* eslint-enable no-underscore-dangle */
   probe.framed = framed.map((player) => player.id);
+  probe.insets = insets;
   if (!checked) return;
   camera.updateMatrixWorld();
   probe.liveFrames += 1;
@@ -62,6 +77,7 @@ export function probeCamera(
     [x + side, FRAME_MARGIN.head, z - top],
     [x - side, 0, z + bottom],
     [x + side, 0, z + bottom],
-  ].every(([px, h, pz]) => clearOfHud(camera, insets, px, h, pz)));
+  ].every(([px, h, pz]) => clearOfHud(camera, insets, px, h, pz))
+    || (insets.panelLeft !== undefined && !clearOfPanels(camera, insets.panelLeft, x, z)));
   if (missed) probe.marginMisses += 1;
 }

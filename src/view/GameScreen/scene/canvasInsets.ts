@@ -1,5 +1,5 @@
 import { HudDevice, NO_HUD_DEVICE } from '../../../input/touchLayout';
-import { ScreenInsets, hudInsets } from './cameraFraming';
+import { HudExtras, ScreenInsets, hudInsets } from './cameraFraming';
 
 /**
  * Width of the paper frame around the arena (GameScreen.styles: the scene
@@ -20,17 +20,23 @@ export function canvasHudInsets(
   canvasWidth: number,
   canvasHeight: number,
   framePx: number = ARENA_FRAME_PX,
-  device: HudDevice = NO_HUD_DEVICE
+  device: HudDevice = NO_HUD_DEVICE,
+  extras: HudExtras = {}
 ): ScreenInsets {
   const viewWidth = canvasWidth + 2 * framePx;
   const viewHeight = canvasHeight + 2 * framePx;
-  const view = hudInsets(hudScale, viewWidth, viewHeight, device);
+  const view = hudInsets(hudScale, viewWidth, viewHeight, device, extras);
   const toCanvas = (fraction: number, viewPx: number, canvasPx: number) => (
     Math.max(0, (fraction * viewPx - framePx) / Math.max(canvasPx, 1))
   );
-  return {
+  const insets: ScreenInsets = {
     top: toCanvas(view.top, viewHeight, canvasHeight),
     bottom: toCanvas(view.bottom, viewHeight, canvasHeight),
     side: toCanvas(view.side, viewWidth, canvasWidth),
   };
+  if (view.panelLeft !== undefined) {
+    // Measured from the left edge, so the frame comes off it the same way.
+    insets.panelLeft = (view.panelLeft * viewWidth - framePx) / Math.max(canvasWidth, 1);
+  }
+  return insets;
 }
