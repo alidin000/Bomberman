@@ -31,6 +31,8 @@ import {
   OnlineShell, ResultPanel, RoomSkeleton,
 } from './OnlineScreen.styles';
 import { JOINING_MATCH_MESSAGE, describeOnlineError, findOnlineProblem } from './onlineCopy';
+import { NetworkQuality } from './NetworkQuality';
+import { WakingServerNote } from './WakingServerNote';
 
 type OnlineMatchStatus = (
   Pick<GameEngineState, 'phase' | 'paused' | 'resultMessage'> & { campaign: boolean }
@@ -169,6 +171,7 @@ export function OnlineGameScreen() {
           ) : (
             <RoomSkeleton role="status">
               <span>{rejoining && online.error ? online.error : JOINING_MATCH_MESSAGE}</span>
+              <WakingServerNote connecting={online.status === 'connecting'} />
               <div className="skeleton" aria-hidden="true" style={{ width: '100%', height: 48 }} />
               <div
                 className="skeleton"
@@ -198,6 +201,7 @@ export function OnlineGameScreen() {
         <strong>{online.roomId}</strong>
         <span>{online.seat === null ? '' : `P${online.seat + 1}`}</span>
         <span>{online.connected ? 'Connected' : 'Reconnecting'}</span>
+        {online.connected && <NetworkQuality rttMs={online.rttMs} />}
         <CompactButton size="small" color="inherit" startIcon={<ExitToAppIcon />} onClick={leave}>Leave</CompactButton>
       </MatchNetworkBar>
       <GameSceneContainer>

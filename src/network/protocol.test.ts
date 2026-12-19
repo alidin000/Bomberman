@@ -151,6 +151,19 @@ describe('online protocol', () => {
     }))).toBeNull();
   });
 
+  it('reads a round-trip ping and its pong, and nothing more in them', () => {
+    expect(parseClientMessage(JSON.stringify({ type: 'ping', id: 7 })))
+      .toEqual({ type: 'ping', id: 7 });
+    expect(parseClientMessage(JSON.stringify({ type: 'ping', id: -1 }))).toBeNull();
+    expect(parseClientMessage(JSON.stringify({ type: 'ping', id: 1.5 }))).toBeNull();
+    expect(parseClientMessage(JSON.stringify({ type: 'ping' }))).toBeNull();
+    // A ping is no way to smuggle state in.
+    expect(parseClientMessage(JSON.stringify({ type: 'ping', id: 1, seat: 0 }))).toBeNull();
+    expect(parseServerMessage(JSON.stringify({ type: 'pong', id: 7 })))
+      .toEqual({ type: 'pong', id: 7 });
+    expect(parseServerMessage(JSON.stringify({ type: 'pong', id: 'x' }))).toBeNull();
+  });
+
   it('accepts snapshots only when they contain state data', () => {
     expect(parseServerMessage(JSON.stringify({
       type: 'snapshot', tick: 2, ack: 4, patch: { paused: false },

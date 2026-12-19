@@ -29,6 +29,7 @@ import {
   OnlinePanel, OnlineShell, PlayerList, RoomCode, RoomSkeleton, RoundToggles, SetupGrid,
 } from './OnlineScreen.styles';
 import { CONNECTING_MESSAGE, describeOnlineError } from './onlineCopy';
+import { WakingServerNote } from './WakingServerNote';
 
 function savedName(): string {
   try {
@@ -66,13 +67,14 @@ function raidTargetName(stageId: StageId): string {
 }
 
 /** While a socket opens: the room's invite and seat panels as skeletons. */
-function RoomLoading({ message }: { message: string }) {
+function RoomLoading({ message, connecting }: { message: string; connecting: boolean }) {
   const bar = (width: string, height: number) => (
     <div className="skeleton" aria-hidden="true" style={{ width, height }} />
   );
   return (
     <RoomSkeleton role="status">
       <span>{message}</span>
+      <WakingServerNote connecting={connecting} />
       <SetupGrid aria-hidden="true">
         <OnlinePanel>
           {bar('45%', 32)}
@@ -193,7 +195,12 @@ export function OnlineLobbyScreen() {
 
   let body: React.ReactNode;
   if (busy) {
-    body = <RoomLoading message={online.status === 'reconnecting' && online.error ? online.error : CONNECTING_MESSAGE} />;
+    body = (
+      <RoomLoading
+        message={online.status === 'reconnecting' && online.error ? online.error : CONNECTING_MESSAGE}
+        connecting={online.status === 'connecting'}
+      />
+    );
   } else if (online.status !== 'lobby') {
     body = (
       <>

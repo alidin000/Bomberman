@@ -1,5 +1,5 @@
 import { CharacterId, StageId } from '../content/types';
-import { GameEngineState } from '../engine/types';
+import { Direction, GameEngineState } from '../engine/types';
 import {
   ClientMessage,
   OnlineAction,
@@ -27,6 +27,12 @@ const CLOSE_REPLACED = 4001;
 // Several checks a second, so each second of the away countdown shows on
 // time whenever its deadline started; the text is published only on change.
 const PEER_NOTICE_TICK_MS = 250;
+// How often a seated tab measures its round trip. A ping is a few bytes,
+// far inside the server's message budget.
+export const PING_INTERVAL_MS = 2000;
+// Each new round-trip sample moves the shown value this far toward it, so
+// one slow packet does not swing the indicator or the prediction.
+const RTT_SMOOTHING = 0.25;
 
 const CONNECT_FAILED = 'Could not connect to the online server.';
 const RECONNECTING = 'Connection lost. Rejoining the room...';
@@ -87,7 +93,25 @@ export type OnlineSessionSnapshot = {
   gameState: GameEngineState | null;
   ack: number;
   error: string;
+  /** Smoothed round trip to the server in ms; absent until a pong came back. */
+  rttMs?: number;
 };
+
+/** One input this tab sent, with when it left (performance.now()). */
+export type SentInput = {
+  seq: number;
+  atMs: number;
+  direction?: Direction | null;
+  fallbackDirection?: Direction | null;
+  action?: OnlineAction;
+};
+
+/**
+ * What the input feed reports: each input that left, and `reset` when the
+ * server starts the seat's input stream again (a seat taken or resumed, a
+ * match or rematch started). It then holds no key for this tab.
+ */
+export type InputEvent = { type: 'sent'; input: SentInput } | { type: 'reset' };
 
 type StoredSeat = { roomId: string; token: string };
 
@@ -232,6 +256,15 @@ export class OnlineSession {
 
   private seq = 0;
 
+  private inputListeners = new Set<(event: InputEvent) => void>();
+
+  private pingTimer: ReturnType<typeof setInterval> | null = null;
+
+  private pingId = 0;
+
+  /** The ping waiting for its pong, and when it left. */
+  private pingInFlight: { id: number; sentAt: number } | null = null;
+
   private readonly options: OnlineSessionOptions;
 
   private readonly storage = (): SeatStorage => this.options.storage ?? window.sessionStorage;
@@ -252,11 +285,48 @@ export class OnlineSession {
     this.listeners.forEach((listener) => listener());
   }
 
-  private send(message: ClientMessage): void {
+  /** Whether the message left: nothing is sent while the socket is not open. */
+  private send(message: ClientMessage): boolean {
     const { socket } = this;
     if (socket && socket.readyState === socket.OPEN) {
       socket.send(serializeMessage(message));
+      return true;
     }
+    return false;
+  }
+
+  /**
+   * Follows every input this tab sends, as it leaves. The client-side
+   * prediction moves the player's own fighter from it at once.
+   */
+  onInput = (listener: (event: InputEvent) => void): (() => void) => {
+    this.inputListeners.add(listener);
+    return () => this.inputListeners.delete(listener);
+  };
+
+  private emitInput(event: InputEvent): void {
+    this.inputListeners.forEach((listener) => listener(event));
+  }
+
+  private sendPing(): void {
+    this.pingId += 1;
+    const sentAt = performance.now();
+    if (this.send({ type: 'ping', id: this.pingId })) {
+      this.pingInFlight = { id: this.pingId, sentAt };
+    }
+  }
+
+  /** Measures the round trip now and then while a seat is held. */
+  private startPinging(): void {
+    this.stopPinging();
+    this.sendPing();
+    this.pingTimer = setInterval(() => this.sendPing(), PING_INTERVAL_MS);
+  }
+
+  private stopPinging(): void {
+    if (this.pingTimer !== null) clearInterval(this.pingTimer);
+    this.pingTimer = null;
+    this.pingInFlight = null;
   }
 
   private connect(firstMessage: ClientMessage, rejoining = false): void {
@@ -274,6 +344,7 @@ export class OnlineSession {
     this.intentionallyClosed = false;
     this.terminal = false;
     this.seated = false;
+    this.stopPinging();
     // A rejoin keeps its notice up until the seat is back.
     if (!rejoining) this.publish({ status: 'connecting', connected: false, error: '' });
     this.socket?.close(1000, 'New connection');
@@ -294,6 +365,7 @@ export class OnlineSession {
       if (this.socket !== socket) return;
       this.socket = null;
       this.seated = false;
+      this.stopPinging();
       if (this.intentionallyClosed || this.terminal) {
         this.publish({ connected: false });
         return;
@@ -350,8 +422,9 @@ export class OnlineSession {
     });
   }
 
-  /** Cancels the rejoin tries, their deadline, and the away countdown. */
+  /** Cancels the rejoin tries, their deadline, the away countdown, and the pings. */
   private stopTimers(): void {
+    this.stopPinging();
     if (this.reconnectTimer !== null) clearTimeout(this.reconnectTimer);
     if (this.reconnectDeadline !== null) clearTimeout(this.reconnectDeadline);
     if (this.peerTimer !== null) clearInterval(this.peerTimer);
@@ -408,6 +481,9 @@ export class OnlineSession {
         this.seated = true;
         this.stopTimers();
         writeStoredSeat(this.storage, message.roomId, message.token);
+        // A new or resumed seat starts its input stream again on the server.
+        this.emitInput({ type: 'reset' });
+        this.startPinging();
         this.publish({
           roomId: message.roomId,
           seat: message.seat,
@@ -438,6 +514,8 @@ export class OnlineSession {
         this.showPeerNotice();
         break;
       case 'start':
+        // A match or rematch forgets every input and held key of the last one.
+        this.emitInput({ type: 'reset' });
         this.publish({ playerId: message.playerId, status: 'playing', error: '' });
         this.showPeerNotice();
         break;
@@ -454,6 +532,17 @@ export class OnlineSession {
         });
         // An error may have stopped the countdown; this restarts it.
         this.showPeerNotice();
+        break;
+      }
+      case 'pong': {
+        const ping = this.pingInFlight;
+        if (!ping || ping.id !== message.id) break;
+        this.pingInFlight = null;
+        const sample = performance.now() - ping.sentAt;
+        const previous = this.snapshot.rttMs;
+        this.publish({
+          rttMs: previous === undefined ? sample : previous + (sample - previous) * RTT_SMOOTHING,
+        });
         break;
       }
       case 'peer':
@@ -563,14 +652,25 @@ export class OnlineSession {
   }
 
   input(
-    direction?: GameEngineState['players'][number]['facing'] | null,
+    direction?: Direction | null,
     action?: OnlineAction,
-    fallbackDirection?: GameEngineState['players'][number]['facing'] | null
+    fallbackDirection?: Direction | null
   ): void {
-    this.send({
-      type: 'input', seq: this.seq, direction, action, fallbackDirection,
+    const { seq } = this;
+    const atMs = performance.now();
+    const sent = this.send({
+      type: 'input', seq, direction, action, fallbackDirection,
     });
     this.seq += 1;
+    // An input that never left is never applied, so nothing may predict it.
+    if (sent) {
+      this.emitInput({
+        type: 'sent',
+        input: {
+          seq, atMs, direction, fallbackDirection, action,
+        },
+      });
+    }
   }
 
   leave(): void {

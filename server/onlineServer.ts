@@ -1267,6 +1267,12 @@ export async function startOnlineServer(
         socket.close(1008, 'Bad message');
         return;
       }
+      // Answered before anything else, so the round trip it measures holds
+      // no room work; it is not input, so it keeps no idle match open.
+      if (message.type === 'ping') {
+        send(socket, { type: 'pong', id: message.id });
+        return;
+      }
       const session = sessions.get(socket);
       if (session) handleSeated(session.room, session.seat, message, peer);
       else handleUnseated(socket, connection, message);

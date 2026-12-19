@@ -16,6 +16,7 @@
 /server-dist
 /tools/city/.build
 /tools/.build
+/tools/net/.build
 # city map rasterizer (Python) and its trial output
 __pycache__/
 /city-try/

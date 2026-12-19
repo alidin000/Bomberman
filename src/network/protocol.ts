@@ -3,7 +3,9 @@ import { Direction, GameConfig, GameEngineState } from '../engine/types';
 import { REPLAY_VERSION } from './replay';
 
 // 4: arena rooms name their map (`arenaMapId`), so a room can play a city.
-// 5: boss raid rooms (`roomMode: 'raid'`), which an older client cannot show.
+// 5: one bump for the December 2026 changes, which ship together:
+// - boss raid rooms (`roomMode: 'raid'`), which an older client cannot show;
+// - `ping`/`pong`, so a seated browser can measure its round trip.
 export const PROTOCOL_VERSION = 5;
 export const SIMULATION_VERSION = REPLAY_VERSION;
 export const MAX_CLIENT_MESSAGE_BYTES = 1024;
@@ -70,7 +72,9 @@ export type ClientMessage =
     fallbackDirection?: Direction | null; action?: OnlineAction;
   }
   | { type: 'rematch'; ready: boolean }
-  | { type: 'leave' };
+  | { type: 'leave' }
+  /** Answered at once with a `pong` carrying the same id; never counts as play. */
+  | { type: 'ping'; id: number };
 
 export type ServerMessage =
   | { type: 'welcome'; roomId: string; seat: number; playerId: string; token: string }
@@ -87,6 +91,7 @@ export type ServerMessage =
     state?: GameEngineState; patch?: Partial<GameEngineState>;
   }
   | { type: 'peer'; seat: number; connected: boolean; graceMsLeft?: number }
+  | { type: 'pong'; id: number }
   | { type: 'room-closed'; reason: 'left' | 'timeout' | 'server'; detail?: RoomClosedDetail }
   | {
     type: 'error';
@@ -223,6 +228,10 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     case 'leave':
     case 'start-match':
       return hasOnlyKeys(value, ['type']) ? value as ClientMessage : null;
+    case 'ping':
+      return hasOnlyKeys(value, ['type', 'id'])
+        && Number.isSafeInteger(value.id) && (value.id as number) >= 0
+        ? value as ClientMessage : null;
     default:
       return null;
   }
@@ -257,6 +266,8 @@ export function parseServerMessage(raw: string): ServerMessage | null {
     case 'peer':
       return Number.isInteger(value.seat) && typeof value.connected === 'boolean'
         ? value as ServerMessage : null;
+    case 'pong':
+      return Number.isSafeInteger(value.id) ? value as ServerMessage : null;
     case 'room-closed':
       return value.reason === 'left' || value.reason === 'timeout' || value.reason === 'server'
         ? value as ServerMessage : null;

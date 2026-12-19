@@ -343,10 +343,20 @@ The browser never sends a player ID, reducer action, or replacement state.
 seats, applies allowed intent, owns round advancement, and sends snapshots with
 sequence acknowledgements.
 
+The browser still moves the player's own fighter at the key press
+(`src/network/onlinePrediction.ts`), so a round trip does not delay it. It runs
+the engine's `MOVE` on a copy of the newest server state at the server's repeat
+rate, and on each snapshot replays the inputs the server has not acknowledged.
+When the server disagrees by more than a fifth of a cell, the fighter glides to
+the server's place, or jumps there from a cell or more away. Bombs, other
+fighters, monsters and the rest stay the server's. A `ping` every 2 s (protocol
+5) measures the round trip; the match bar shows it, and the prediction uses it
+to line snapshots up with the inputs they include. Local play predicts nothing.
+
 A short disconnect pauses the room. A reconnect token restores the seat and
 forces a full snapshot before play resumes. Rooms live in memory, so the current
 deployment must use one server instance. Matchmaking, spectators, persistent
-rooms, rollback prediction, and multi-region routing are future systems.
+rooms, full rollback prediction, and multi-region routing are future systems.
 
 ### Room Lifecycle
 

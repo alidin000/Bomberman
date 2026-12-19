@@ -2,10 +2,10 @@ import {
   useCallback, useEffect, useRef, useSyncExternalStore,
 } from 'react';
 import { DEFAULT_KEY_BINDINGS } from '../constants/props';
-import { Direction, TICK_MS } from '../engine';
+import { Direction, GameEngineState, TICK_MS } from '../engine';
 import { createEngineStore, EngineStore, PublishingEngineStore } from './engineStore';
 import {
-  clearMotion, createMotionStore, MotionStore, recordTickMotion,
+  clearMotion, createMotionStore, MotionStore, playerMotionId, recordMotion, recordTickMotion,
 } from './motionStore';
 import { clearCues, recordStepCues } from './cueStore';
 import { getInputStateForKey } from '../input/humanController';
@@ -13,6 +13,8 @@ import {
   getOnlineSession, OnlineSession, OnlineSessionSnapshot,
 } from '../network/onlineSession';
 import { onlineGlideDuration } from '../network/onlineInterpolation';
+import { OwnMovementPredictor } from '../network/onlinePrediction';
+import { recordNetProbe } from '../network/netProbe';
 
 const MAX_FRAME_DELTA_MS = 100;
 
@@ -31,8 +33,13 @@ export function useOnlineSessionSnapshot(session: OnlineSession = getOnlineSessi
 
 type OnlineStatusSnapshot = Pick<
 OnlineSessionSnapshot,
-'status' | 'connected' | 'roomId' | 'seat' | 'error'
+'status' | 'connected' | 'roomId' | 'seat' | 'error' | 'rttMs'
 >;
+
+/** The round trip in whole ms: the status bar shows no finer, so nothing re-renders for less. */
+function wholeMs(rttMs: number | undefined): number | undefined {
+  return rttMs === undefined ? undefined : Math.round(rttMs);
+}
 
 function sameOnlineStatus(
   previous: OnlineStatusSnapshot | null,
@@ -43,7 +50,8 @@ function sameOnlineStatus(
     && previous.connected === next.connected
     && previous.roomId === next.roomId
     && previous.seat === next.seat
-    && previous.error === next.error;
+    && previous.error === next.error
+    && previous.rttMs === wholeMs(next.rttMs);
 }
 
 /** Socket metadata without subscribing the screen shell to 20 Hz game snapshots. */
@@ -60,6 +68,7 @@ export function useOnlineStatusSnapshot(
         roomId: next.roomId,
         seat: next.seat,
         error: next.error,
+        rttMs: wholeMs(next.rttMs),
       };
     }
     return cachedRef.current!;
@@ -138,52 +147,161 @@ export type OnlineEngine = {
   advanceFrame: (now: number) => void;
 };
 
-export function useOnlineEngine(session: OnlineSession = getOnlineSession()): OnlineEngine {
+/** `state` with the seat's fighter where `from` draws it, so no glide is recorded for it. */
+function withSeatFrom(
+  state: GameEngineState,
+  from: GameEngineState,
+  seat: number | null
+): GameEngineState {
+  const own = seat === null ? undefined : state.players[seat];
+  const drawn = seat === null ? undefined : from.players[seat];
+  if (!own || !drawn || own.id !== drawn.id) return state;
+  return {
+    ...state,
+    players: state.players.map((player, index) => (index === seat ? drawn : player)),
+  };
+}
+
+/**
+ * The online match as the screen draws it. Every entity is the server's,
+ * except the player's own fighter: with `predict` (the default) it moves at
+ * the key press and the server's snapshots correct it (network/onlinePrediction).
+ */
+export function useOnlineEngine(
+  session: OnlineSession = getOnlineSession(),
+  predict = true
+): OnlineEngine {
   const storeRef = useRef<PublishingEngineStore>();
   if (!storeRef.current) storeRef.current = createEngineStore();
   const motionRef = useRef<MotionStore>();
   if (!motionRef.current) motionRef.current = createMotionStore();
+  const predictorRef = useRef<OwnMovementPredictor | null>(null);
+  if (predict && !predictorRef.current) predictorRef.current = new OwnMovementPredictor();
+  /** The state on screen: the server's, with the own fighter where predicted. */
   const stateRef = useRef<OnlineSessionSnapshot['gameState']>(null);
+  /** The newest state from the server. */
+  const serverRef = useRef<OnlineSessionSnapshot['gameState']>(null);
   const lastFrameRef = useRef<number | null>(null);
   const lastSnapshotAtRef = useRef<number | null>(null);
+  const advancePredictionRef = useRef<((now: number) => void) | null>(null);
 
   useEffect(() => {
+    const motion = motionRef.current!;
+    const store = storeRef.current!;
+    const predictor = predictorRef.current;
+
+    // A step due at `atMs` (performance.now() time) on the motion clock, which
+    // stood at simTimeMs on the last frame.
+    const motionTime = (atMs: number) => {
+      const frameAt = lastFrameRef.current;
+      if (frameAt === null) return motion.simTimeMs;
+      const offset = Math.min(MAX_FRAME_DELTA_MS, Math.max(-MAX_FRAME_DELTA_MS, atMs - frameAt));
+      return motion.simTimeMs + offset;
+    };
+
+    const recordOwnSteps = () => {
+      if (!predictor) return;
+      const steps = predictor.takeSteps();
+      const playerId = predictor.playerId();
+      if (!playerId) return;
+      steps.forEach((step) => {
+        recordMotion(
+          motion,
+          playerMotionId(playerId),
+          step.from,
+          step.to,
+          motionTime(step.atMs),
+          step.durationMs
+        );
+      });
+    };
+
+    /** Publishes what the predictor now draws, after an input or a frame. */
+    const showPrediction = (atMs: number) => {
+      if (!predictor) return;
+      recordOwnSteps();
+      const next = predictor.view();
+      if (!next || next === stateRef.current) return;
+      stateRef.current = next;
+      store.publish(next);
+      recordNetProbe('drawn', atMs, next, session.getSnapshot().seat);
+    };
+
     const publishSessionState = () => {
+      const snapshot = session.getSnapshot();
+      const server = snapshot.gameState;
+      const previousServer = serverRef.current;
+      if (server === previousServer) return;
+      serverRef.current = server;
       const before = stateRef.current;
-      const after = session.getSnapshot().gameState;
-      if (before === after) return;
-      const motion = motionRef.current!;
       const receivedAt = performance.now();
-      if (!after) {
+      if (!server) {
         stateRef.current = null;
         lastSnapshotAtRef.current = null;
+        predictor?.clear();
         clearMotion(motion);
         if (motion.cues) clearCues(motion.cues);
-        storeRef.current!.publish(null);
+        store.publish(null);
         return;
       }
-      if (!before || after.tick < before.tick) {
+      recordNetProbe('server', receivedAt, server, snapshot.seat);
+      const newMatch = !before || !previousServer || server.tick < previousServer.tick;
+      let after = server;
+      if (predictor) {
+        if (newMatch) predictor.clear();
+        predictor.setSeat(snapshot.seat);
+        predictor.receive(server, snapshot.ack, receivedAt, snapshot.rttMs);
+        after = predictor.view() ?? server;
+      }
+      if (newMatch) {
         clearMotion(motion);
         if (motion.cues) clearCues(motion.cues);
+        predictor?.takeSteps();
       } else {
         const observedInterval = lastSnapshotAtRef.current === null
           ? TICK_MS
           : receivedAt - lastSnapshotAtRef.current;
+        // Other entities glide toward the server's state as before; the own
+        // fighter's glides come from the predictor's steps.
         recordTickMotion(
           motion,
-          before,
+          predictor ? withSeatFrom(before!, after, snapshot.seat) : before!,
           after,
           motion.simTimeMs,
-          onlineGlideDuration(before.tick, after.tick, observedInterval)
+          onlineGlideDuration(previousServer!.tick, server.tick, observedInterval)
         );
-        if (motion.cues) recordStepCues(motion.cues, before, after, motion.cues.clockMs);
+        if (motion.cues) recordStepCues(motion.cues, before!, after, motion.cues.clockMs);
+        recordOwnSteps();
       }
       lastSnapshotAtRef.current = receivedAt;
       stateRef.current = after;
-      storeRef.current!.publish(after);
+      store.publish(after);
+      if (after !== server) recordNetProbe('drawn', receivedAt, after, snapshot.seat);
     };
     publishSessionState();
-    return session.subscribe(publishSessionState);
+    const unsubscribe = session.subscribe(publishSessionState);
+    // Each input this tab sends moves the own fighter at once.
+    const stopInputs = predictor && session.onInput
+      ? session.onInput((event) => {
+        const atMs = event.type === 'sent' ? event.input.atMs : performance.now();
+        if (event.type === 'reset') predictor.reset();
+        else {
+          recordNetProbe('input', atMs, stateRef.current, session.getSnapshot().seat);
+          predictor.input(event.input);
+        }
+        showPrediction(atMs);
+      })
+      : undefined;
+    advancePredictionRef.current = (now: number) => {
+      if (!predictor) return;
+      predictor.advance(now);
+      showPrediction(now);
+    };
+    return () => {
+      unsubscribe();
+      stopInputs?.();
+      advancePredictionRef.current = null;
+    };
   }, [session]);
 
   const advanceFrame = useCallback((now: number) => {
@@ -196,6 +314,8 @@ export function useOnlineEngine(session: OnlineSession = getOnlineSession()): On
       motionRef.current!.simTimeMs += delta;
       if (motionRef.current!.cues) motionRef.current!.cues!.clockMs += delta;
     }
+    // The held key repeats on the frame clock's real time, as on the server.
+    advancePredictionRef.current?.(now);
   }, []);
 
   const getState = useCallback(() => stateRef.current, []);
