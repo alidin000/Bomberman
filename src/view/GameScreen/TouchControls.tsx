@@ -8,7 +8,9 @@ import { TouchController } from '../../input/touchController';
 import { TouchButtonId, TouchCircle, touchLayout } from '../../input/touchLayout';
 import { sendTouchKey, useSafeArea } from '../../input/touchMode';
 import { TouchPreferences, useTouchPreferences } from '../../input/touchPreferences';
+import { playHaptic } from '../../input/haptics';
 import { useViewportSize } from './useViewportSize';
+import { TouchCoachMarks } from './TouchCoachMarks';
 import {
   ActionButton,
   BombButton,
@@ -22,8 +24,6 @@ import {
   UltimateButton,
 } from './TouchControls.styles';
 
-/** A short buzz per press, where the browser has one (Android Chrome; not iOS). */
-export const TOUCH_VIBRATE_MS = 10;
 export const LANDSCAPE_HINT_DISMISSED_KEY = 'shinobiLandscapeHintDismissed';
 
 function landscapeHintWasDismissed(): boolean {
@@ -34,19 +34,9 @@ function landscapeHintWasDismissed(): boolean {
   }
 }
 
+/** A short buzz per press, where the device has one (input/haptics.ts). */
 function vibrate(preferences: TouchPreferences): void {
-  if (!preferences.vibration) return;
-  if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
-  try {
-    navigator.vibrate(TOUCH_VIBRATE_MS);
-  } catch {
-    // Some browsers refuse outside a user gesture; the press still counts.
-  }
-}
-
-/** Whether this browser can vibrate at all (no iOS browser can). */
-export function canVibrate(): boolean {
-  return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+  if (preferences.vibration) playHaptic('press');
 }
 
 type TouchKit = {
@@ -121,6 +111,14 @@ type TouchControlsProps = {
   keys: readonly string[];
   /** False while a menu or dialog is up: still drawn, but every press is let go. */
   enabled: boolean;
+  /**
+   * The first touch match's coach marks over the controls, until "Got it"
+   * calls `onTipsDone` (TouchCoachMarks). Online rooms show none.
+   */
+  // eslint-disable-next-line react/require-default-props -- defaulted to false in the signature
+  tips?: boolean;
+  // eslint-disable-next-line react/require-default-props -- absent online
+  onTipsDone?: () => void;
 };
 
 const DIRECTIONS = ['up', 'down', 'left', 'right'] as const;
@@ -133,7 +131,7 @@ const DIRECTIONS = ['up', 'down', 'left', 'right'] as const;
  * move by transform, and keys go out only when the direction changes.
  */
 export const TouchControls = React.memo(({
-  store, slot, keys, enabled,
+  store, slot, keys, enabled, tips = false, onTipsDone,
 }: TouchControlsProps) => {
   const preferences = useTouchPreferences();
   const [landscapeHintDismissed, setLandscapeHintDismissed] = useState(
@@ -381,7 +379,7 @@ export const TouchControls = React.memo(({
           onPointerCancel={onPadEnd}
           onLostPointerCapture={onPadEnd}
         />
-        <PadRing ref={ringRef} style={{ width: pad.ring, height: pad.ring }}>
+        <PadRing ref={ringRef} data-touch-stick="" style={{ width: pad.ring, height: pad.ring }}>
           {DIRECTIONS.map((direction) => <i key={direction} data-dir={direction} />)}
           <PadKnob ref={knobRef} style={{ width: pad.knob, height: pad.knob }} />
         </PadRing>
@@ -416,6 +414,13 @@ export const TouchControls = React.memo(({
           </ActionButton>
         )}
       </TouchLayer>
+      {tips && onTipsDone && (
+        <TouchCoachMarks
+          layout={layout}
+          leftHanded={preferences.leftHanded}
+          onDismiss={onTipsDone}
+        />
+      )}
     </>
   );
 });

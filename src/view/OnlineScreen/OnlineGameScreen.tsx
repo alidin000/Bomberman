@@ -14,6 +14,7 @@ import { useTouchMode } from '../../input/touchMode';
 import { getOnlineSession } from '../../network/onlineSession';
 import { useEngineFeedback } from '../GameScreen/useGameFeedback';
 import { useMatchMusic } from '../GameScreen/useMatchMusic';
+import { useMatchHaptics } from '../GameScreen/useMatchHaptics';
 import { applyDocumentPreferences, loadGamePreferences } from '../GameScreen/gamePreferences';
 import {
   MatchAnnouncer, MatchHud, MatchScene, RoundOverviewPlate,
@@ -89,6 +90,7 @@ export function OnlineGameScreen() {
   const finalState = useEngineSelector(engine.store, selectFinalState);
   const feedback = useEngineFeedback(engine.store, preferences);
   useMatchMusic(engine.store, preferences);
+  useMatchHaptics(engine.store, online.seat, preferences.reducedMotion);
   // A city room opens on the board's overview, as Local Arena does: the
   // plate names the city, credits OpenStreetMap, and Skip ends it here only.
   const arenaKey = useEngineSelector(engine.store, selectArenaKey);

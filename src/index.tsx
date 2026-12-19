@@ -6,6 +6,7 @@ import { App } from './App';
 import { installStaleChunkReload } from './view/routeChunks';
 import { applyDocumentPreferences, loadGamePreferences } from './view/GameScreen/gamePreferences';
 import { wakeGameServer } from './network/serverWake';
+import { registerServiceWorker } from './offline/registerServiceWorker';
 
 import './index.css';
 
@@ -26,3 +27,6 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
 // A sleeping free-plan game server starts booting now, not when the player
 // opens Online.
 wakeGameServer();
+
+// Keeps the build on the device for offline play (production builds only).
+registerServiceWorker();

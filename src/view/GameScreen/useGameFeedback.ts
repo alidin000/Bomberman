@@ -10,6 +10,7 @@ import { GamePreferences } from './gamePreferences';
 import { playerSlotLabel } from './playerSlots';
 import { composeCaption, knockoutCaption, SUDDEN_DEATH_LEAD_MS } from './matchCopy';
 import { waveCaption, waveCueSnapshot, WaveCueSnapshot } from './waveCopy';
+import { subscribeAppBackground } from '../../input/appLifecycle';
 
 // Clock milestones worth a caption (and a screen-reader announcement, since
 // the clock itself is role="timer" and stays silent).
@@ -106,7 +107,15 @@ function useFeedbackCore(
     };
     window.addEventListener('pointerdown', unlock);
     window.addEventListener('keydown', unlock);
+    // No effects from the background: an online room keeps playing there,
+    // and its blasts must not sound from a phone's pocket.
+    const unsubscribeBackground = subscribeAppBackground((hidden) => {
+      const audio = audioRef.current;
+      if (!audio || audio.state === 'closed') return;
+      Promise.resolve(hidden ? audio.suspend() : audio.resume()).catch(() => undefined);
+    });
     return () => {
+      unsubscribeBackground();
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
       audioRef.current?.close().catch(() => undefined);

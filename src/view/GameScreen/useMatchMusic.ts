@@ -7,6 +7,7 @@ import { themeFor } from '../../audio/music/themes';
 import { TrackManifest, loadTracks, trackFor } from '../../audio/music/tracks';
 import { sceneLookFor } from './scene/arenaScene';
 import { GamePreferences } from './gamePreferences';
+import { subscribeAppBackground } from '../../input/appLifecycle';
 
 /** Sudden death has begun, or the boss is enraged: the music lifts. */
 export function musicIntense(state: GameEngineState): boolean {
@@ -18,8 +19,9 @@ export function musicIntense(state: GameEngineState): boolean {
 /**
  * The match music for a screen's engine: the map's theme, from the first
  * input (browsers hold audio until one), lifted in sudden death and for an
- * enraged boss, dipped under blasts, paused with the game and while the tab is
- * hidden, and stopped when the screen goes. Silent with sound or music off.
+ * enraged boss, dipped under blasts, paused with the game and while the app
+ * is in the background, and stopped when the screen goes. Silent with sound
+ * or music off.
  */
 export function useMatchMusic(store: EngineStore, preferences: GamePreferences) {
   const on = preferences.soundEnabled && preferences.musicEnabled && preferences.musicVolume > 0;
@@ -33,13 +35,25 @@ export function useMatchMusic(store: EngineStore, preferences: GamePreferences) 
       musicPlayer.stop();
       return undefined;
     }
-    const unlock = () => musicPlayer.unlock();
-    const events = ['pointerdown', 'keydown', 'touchend'] as const;
-    events.forEach((name) => window.addEventListener(name, unlock));
-    const visibility = () => (document.hidden ? musicPlayer.suspend() : musicPlayer.resume());
-    document.addEventListener('visibilitychange', visibility);
     let explosions = 0;
     let paused = false;
+    let hidden = document.visibilityState === 'hidden';
+    // Audio unlocks inside a press, but a press on the pause menu must not
+    // start the music under it.
+    const unlock = () => {
+      musicPlayer.unlock();
+      if (paused || hidden) musicPlayer.suspend();
+    };
+    const events = ['pointerdown', 'keydown', 'touchend'] as const;
+    events.forEach((name) => window.addEventListener(name, unlock));
+    // In the background the music stops. Back in front it plays on only if
+    // the game does: a local match comes back paused (GameScreen), and the
+    // pause menu stays quiet until Resume.
+    const unsubscribeBackground = subscribeAppBackground((nowHidden) => {
+      hidden = nowHidden;
+      if (hidden) musicPlayer.suspend();
+      else if (!paused) musicPlayer.resume();
+    });
     // The owner's recorded tracks, if any (public/music/tracks.json).
     let tracks: TrackManifest | null = null;
     let alive = true;
@@ -55,7 +69,7 @@ export function useMatchMusic(store: EngineStore, preferences: GamePreferences) 
       if (state.paused !== paused) {
         paused = state.paused;
         if (paused) musicPlayer.suspend();
-        else if (!document.hidden) musicPlayer.resume();
+        else if (!hidden) musicPlayer.resume();
       }
       if (state.explosions.length > explosions) musicPlayer.dip();
       explosions = state.explosions.length;
@@ -72,7 +86,7 @@ export function useMatchMusic(store: EngineStore, preferences: GamePreferences) 
       alive = false;
       unsubscribe();
       events.forEach((name) => window.removeEventListener(name, unlock));
-      document.removeEventListener('visibilitychange', visibility);
+      unsubscribeBackground();
       musicPlayer.stop();
     };
   }, [on, store]);

@@ -8,6 +8,7 @@ import { App } from '../../App';
 import { GameEngineState } from '../../engine/types';
 import { setTouchMode } from '../../input/touchMode';
 import { reloadTouchPreferences, TOUCH_PREFERENCES_KEY } from '../../input/touchPreferences';
+import { HAPTIC_PATTERNS } from '../../input/haptics';
 
 // A real match on the real engine, played with the touch controls. The only
 // stand-in is the 3D scene, which hands over the live engine state.
@@ -73,6 +74,8 @@ describe('touch controls playing a real match', () => {
   beforeEach(() => {
     localStorage.clear();
     localStorage.setItem('shinobiControlsGuideSeen', 'true');
+    // The first touch match's coach marks are their own test (touchtips).
+    localStorage.setItem(TOUCH_PREFERENCES_KEY, JSON.stringify({ tipsSeen: true }));
     localStorage.setItem('gameSetup', JSON.stringify({
       mode: 'local', selectedCharacters: ['sasuke', 'naruto'],
     }));
@@ -194,10 +197,34 @@ describe('touch controls playing a real match', () => {
       fireEvent.pointerUp(button('bomb'), { pointerId: 2, pointerType: 'touch' });
       expect(vibrate).not.toHaveBeenCalled();
 
-      localStorage.setItem(TOUCH_PREFERENCES_KEY, JSON.stringify({ vibration: true }));
+      localStorage.setItem(
+        TOUCH_PREFERENCES_KEY,
+        JSON.stringify({ vibration: true, tipsSeen: true })
+      );
       act(() => reloadTouchPreferences());
       fireEvent.pointerDown(button('bomb'), { pointerId: 3, pointerType: 'touch' });
       expect(vibrate).toHaveBeenCalledWith(10);
+    } finally {
+      delete (navigator as { vibrate?: unknown }).vibrate;
+    }
+  });
+
+  it('buzzes for the bomb P1 plants with match vibrations on', () => {
+    const vibrate = vi.fn(() => true);
+    Object.defineProperty(navigator, 'vibrate', { configurable: true, value: vibrate });
+    try {
+      localStorage.setItem(
+        TOUCH_PREFERENCES_KEY,
+        JSON.stringify({ haptics: true, tipsSeen: true })
+      );
+      reloadTouchPreferences();
+      startMatch();
+      fireEvent.pointerDown(button('bomb'), { pointerId: 2, pointerType: 'touch' });
+      fireEvent.pointerUp(button('bomb'), { pointerId: 2, pointerType: 'touch' });
+      wait(50);
+      expect(live().bombs).toHaveLength(1);
+      // The plant, not the press (Vibrate on press is off).
+      expect(vibrate).toHaveBeenCalledWith(HAPTIC_PATTERNS.bomb);
     } finally {
       delete (navigator as { vibrate?: unknown }).vibrate;
     }
