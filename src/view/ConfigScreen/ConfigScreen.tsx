@@ -44,6 +44,7 @@ import {
   CardMeta,
   CardName,
   LockBadge,
+  NewBadge,
   SelectedMark,
   StagePreviewImage,
   StageStrip,
@@ -110,6 +111,7 @@ import { rememberCityPlaytest } from '../CityArena/playtestSession';
 import { STAGE_SYMBOL } from '../../content/villageSymbols';
 import { villageMarkImage } from '../../theme/VillageMark';
 import {
+  clearNewShinobi,
   loadStoryProgress,
   sceneKey,
   selectStoryLoadout,
@@ -261,6 +263,13 @@ export const ConfigScreen = () => {
   const navigate = useNavigate();
   const [keyErrors, setKeyErrors] = useState<KeyErrors>({});
   const [storyProgress, setStoryProgress] = useState(initialStoryProgress);
+  // Shinobi unlocked since the deck last showed them wear "New" on this
+  // visit, until picked; showing them clears the save's list.
+  const [newShinobi, setNewShinobi] = useState(() => initialStoryProgress.newShinobi);
+  const shinobiShowing = mode === 'solo' && activeStep === 0;
+  useEffect(() => {
+    if (shinobiShowing) clearNewShinobi();
+  }, [shinobiShowing]);
 
   const activePlayerCount = parseInt(numOfPlayers, 10);
   const slotControllers = useMemo(() => {
@@ -943,6 +952,7 @@ export const ConfigScreen = () => {
                     {CHARACTER_DEFINITIONS.map((character) => {
                       const locked = !storyProgress.unlockedCharacters.includes(character.id);
                       const selected = selectedCharacters[0] === character.id;
+                      const isNew = !locked && newShinobi.includes(character.id);
                       const unlockedBy = UNLOCKED_BY.get(character.id);
                       // A locked shinobi also unlocks by their fragments.
                       const fragments = locked
@@ -961,12 +971,18 @@ export const ConfigScreen = () => {
                           selected={selected}
                           accent={character.secondaryColor}
                           disabled={locked}
-                          onClick={() => handleCharacterSelect(0, character.id)}
-                          aria-label={`${character.name} player 1${locked ? ', locked' : ''}`}
+                          onClick={() => {
+                            handleCharacterSelect(0, character.id);
+                            if (isNew) {
+                              setNewShinobi((ids) => ids.filter((id) => id !== character.id));
+                            }
+                          }}
+                          aria-label={`${character.name} player 1${locked ? ', locked' : ''}${isNew ? ', new' : ''}`}
                           aria-describedby={locked && lockHint ? lockId : undefined}
                           aria-pressed={selected}
                         >
                           {selected && <SelectedMark aria-hidden="true">✓</SelectedMark>}
+                          {isNew && <NewBadge aria-hidden="true">New</NewBadge>}
                           <CharacterPortrait className="card-art compact">
                             <CharacterPortraitImage
                               image={RosterBoard}

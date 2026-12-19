@@ -513,16 +513,44 @@ describe('ConfigScreen', () => {
     );
   });
 
-  it('opens a shinobi at their fifth fragment, with their village not yet cleared', () => {
+  it('opens a shinobi at their fifth fragment, marked "New" until picked', () => {
     recordCampaignDiscoveries('hiddenMist', MIST_ROOMS, MIST_MATCH);
     setup();
 
-    const itachi = screen.getByLabelText('Itachi player 1');
+    const itachi = screen.getByLabelText('Itachi player 1, new');
     expect(itachi).toBeEnabled();
     expect(itachi).not.toHaveTextContent('Locked');
+    expect(itachi).toHaveTextContent('New');
+    // Shown once: the save forgets it as soon as the deck shows it.
+    expect(loadStoryProgress().newShinobi).toEqual([]);
     fireEvent.click(itachi);
     expect(itachi).toHaveAttribute('aria-pressed', 'true');
+    expect(itachi).toHaveAccessibleName('Itachi player 1');
+    expect(itachi).not.toHaveTextContent('New');
     expect(screen.getByLabelText('Minato player 1, locked')).toHaveTextContent('or 0/5 fragments');
+  });
+
+  it('drops the "New" mark on the next visit once the deck has shown it', () => {
+    recordCampaignDiscoveries('hiddenMist', MIST_ROOMS, MIST_MATCH);
+    const first = render(
+      <BrowserRouter>
+        <ConfigScreen />
+      </BrowserRouter>
+    );
+    expect(screen.getByLabelText('Itachi player 1, new')).toBeInTheDocument();
+    first.unmount();
+
+    setup();
+    expect(screen.getByLabelText('Itachi player 1')).not.toHaveTextContent('New');
+  });
+
+  it('marks no shinobi "New" while the deck shows the Local Arena', () => {
+    localStorage.setItem('gameSetup', JSON.stringify({
+      mode: 'local', stageId: 'hiddenLeaf', selectedCharacters: ['naruto', 'gaara'],
+    }));
+    recordCampaignDiscoveries('hiddenMist', MIST_ROOMS, MIST_MATCH);
+    setup();
+    expect(loadStoryProgress().newShinobi).toEqual(['itachi']);
   });
 
   it('should save configuration and navigate to game screen on play', async () => {
