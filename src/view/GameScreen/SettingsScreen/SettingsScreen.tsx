@@ -21,6 +21,7 @@ import {
 import { SettingsScreenProps } from '../../../constants/props';
 import { MatchConfirmDialog, MatchConfirmKind } from './MatchConfirmDialog';
 import { TouchSettings } from './TouchSettings';
+import { ChaseSettings } from './ChaseSettings';
 
 // `onClose` goes back to wherever settings were opened from (the pause menu
 // or live play); `onResume` always gives play back.
@@ -161,6 +162,7 @@ const SettingsScreen: React.FC<Props> = (
               label="Chase camera"
             />
           </PreferenceGrid>
+          <ChaseSettings preferences={preferences} onPreferencesChange={onPreferencesChange} />
           <PreferenceSlider>
             <span>
               Effects volume

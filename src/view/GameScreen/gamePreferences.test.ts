@@ -55,6 +55,14 @@ describe('the camera view setting', () => {
     expect(normalizeGamePreferences({}).cameraView).toBe('overhead');
     expect(normalizeGamePreferences({ cameraView: 'first-person' as never }).cameraView).toBe('overhead');
   });
+
+  it('turns the chase camera lazily unless manual was saved', () => {
+    expect(normalizeGamePreferences({}).chaseControls).toBe('lazy');
+    expect(normalizeGamePreferences({ chaseControls: 'manual' }).chaseControls).toBe('manual');
+    // A scheme this version does not offer (or junk) falls back to the default.
+    expect(normalizeGamePreferences({ chaseControls: 'tank' as never }).chaseControls).toBe('lazy');
+    expect(normalizeGamePreferences({ chaseControls: 7 as never }).chaseControls).toBe('lazy');
+  });
 });
 
 describe('the Stage scenery default', () => {

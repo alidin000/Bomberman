@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { GameConfig } from '../../../engine/types';
+import { Direction, GameConfig } from '../../../engine/types';
 import {
-  CHASE, chasePose, chaseRigFor, chasedSeat, nextHeading, sightHeightBehind,
-  startHeading,
+  CHASE, ChaseFrame, ChaseView, LAZY, chaseKeysForward, chasePose, chaseRigFor, chasedSeat,
+  lazyHeading, sightHeightBehind, startChaseView, startHeading, stepChaseView,
 } from './chaseCamera';
 import {
   FOG_NEAR_PAD, KEY_LIGHT_POSITION, ShadowBox, farCornerViewDepth, farEdgeViewDepth, groundAim,
@@ -11,6 +11,9 @@ import {
 
 const WALL_HEIGHT = 0.94;
 const FIGHTER_CHEST_Y = 0.6;
+const FRAME_S = 1 / 60;
+/** The engine walks a tenth of a cell every 28 ms. */
+const CELLS_PER_FRAME = (0.1 / 28) * (1000 / 60);
 
 const players = [{ id: 'player1' }, { id: 'player2' }, { id: 'player3' }];
 
@@ -20,21 +23,130 @@ describe('the chase camera heading', () => {
     expect(startHeading(11, 13, 'down').forward).toBe('up');
     // The spawn facing alone does not turn the camera.
     const heading = startHeading(1, 13, 'up');
-    expect(nextHeading(heading, 'up')).toBe(heading);
+    expect(lazyHeading(heading, 'up', 0)).toBe(heading);
   });
 
-  it('turns with the fighter, but stepping back does not swing it round', () => {
-    let heading = startHeading(11, 13, undefined);
-    heading = nextHeading(heading, 'left');
-    expect(heading.forward).toBe('left');
-    // Back (the down key) walks toward the camera.
-    heading = nextHeading(heading, 'right');
-    expect(heading.forward).toBe('left');
-    // Forward again, then a real turn.
-    heading = nextHeading(heading, 'left');
-    expect(heading.forward).toBe('left');
-    heading = nextHeading(heading, 'up');
+  it('lazy follow turns only once the fighter keeps walking the new way', () => {
+    let heading = startHeading(11, 13, 'up');
+    // A tap and a one-cell dodge into a side lane: the view stays.
+    heading = lazyHeading(heading, 'left', 0.1);
     expect(heading.forward).toBe('up');
+    heading = lazyHeading(heading, 'left', 0.9);
+    expect(heading.forward).toBe('up');
+    // Back out and on: a new facing starts the count again.
+    heading = lazyHeading(heading, 'right', 0.6);
+    heading = lazyHeading(heading, 'left', 0.6);
+    heading = lazyHeading(heading, 'right', 0.6);
+    expect(heading.forward).toBe('up');
+    // Kept going: it turns.
+    heading = lazyHeading(heading, 'right', LAZY.turnCells - 0.6);
+    expect(heading.forward).toBe('right');
+  });
+
+  it('lazy follow comes round only after a long walk toward the camera', () => {
+    let heading = startHeading(11, 13, 'up');
+    // Stepping back to let a blast pass keeps the view.
+    heading = lazyHeading(heading, 'down', 2);
+    expect(heading.forward).toBe('up');
+    heading = lazyHeading(heading, 'down', LAZY.reverseCells - 2);
+    expect(heading.forward).toBe('down');
+  });
+});
+
+describe('the chase camera turn', () => {
+  const frame = (patch: Partial<ChaseFrame>): ChaseFrame => ({
+    controls: 'lazy',
+    facing: 'up',
+    x: 7,
+    y: 11,
+    deltaSeconds: FRAME_S,
+    reducedMotion: false,
+    ...patch,
+  });
+  /** Walks the fighter `cells` cells `facing`, a frame at a time. */
+  const walk = (view: ChaseView, facing: Direction, cells: number) => {
+    const [dx, dy] = {
+      up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0],
+    }[facing];
+    for (let done = 0; done < cells; done += CELLS_PER_FRAME) {
+      const x = view.x + dx * CELLS_PER_FRAME;
+      const y = view.y + dy * CELLS_PER_FRAME;
+      stepChaseView(view, frame({ facing, x, y }));
+    }
+  };
+  const settle = (view: ChaseView, patch: Partial<ChaseFrame>, seconds: number) => {
+    const yaws: number[] = [];
+    for (let t = 0; t < seconds; t += FRAME_S) {
+      stepChaseView(view, frame({ x: view.x, y: view.y, ...patch }));
+      yaws.push(view.yaw);
+    }
+    return yaws;
+  };
+
+  it('eases a quarter turn in and out, at about half the old top speed', () => {
+    const view = startChaseView(7, 11, 13, 'up');
+    walk(view, 'right', LAZY.turnCells + 0.05);
+    expect(view.heading.forward).toBe('right');
+    const yaws = settle(view, { facing: 'right' }, 1);
+    const speeds = yaws.slice(1).map((yaw, index) => (yaw - yaws[index]) / FRAME_S);
+    const peak = Math.max(...speeds.map(Math.abs));
+    // The old exponential ease started at 7 x 90 degrees a second.
+    expect(peak).toBeLessThan((7 * Math.PI) / 2 / 1.8);
+    // It starts slow (eases in) instead of at its top speed...
+    expect(Math.abs(speeds[0])).toBeLessThan(peak);
+    // ...arrives within the second, and never swings past.
+    expect(view.yaw).toBeCloseTo(Math.PI / 2, 2);
+    yaws.forEach((yaw) => expect(yaw).toBeLessThanOrEqual(Math.PI / 2 + 1e-6));
+  });
+
+  it('keeps going round when more turns come mid-swing', () => {
+    const view = startChaseView(7, 11, 13, 'up');
+    // Manual: three quick quarter turns left. The last one's short way
+    // round from mid-swing would be back to the right.
+    const yaws = [
+      ...settle(view, { controls: 'manual', turnedTo: 'left' }, 0.12),
+      ...settle(view, { controls: 'manual', turnedTo: 'down' }, 0.12),
+      ...settle(view, { controls: 'manual', turnedTo: 'right' }, 1.5),
+    ];
+    expect(Math.sin(view.yaw)).toBeCloseTo(1, 3);
+    yaws.slice(1).forEach((yaw, index) => {
+      const step = Math.atan2(Math.sin(yaw - yaws[index]), Math.cos(yaw - yaws[index]));
+      expect(step).toBeLessThanOrEqual(1e-9);
+    });
+  });
+
+  it('cuts straight to the new heading with reduced motion', () => {
+    const view = startChaseView(7, 11, 13, 'up');
+    settle(view, { controls: 'manual', turnedTo: 'right', reducedMotion: true }, FRAME_S);
+    expect(view.yaw).toBeCloseTo(Math.PI / 2);
+  });
+
+  it('lazy keys flip halfway through the swing; manual keys at once', () => {
+    const lazy = startChaseView(7, 11, 13, 'up');
+    walk(lazy, 'right', LAZY.turnCells + 0.05);
+    // The camera has decided, but the picture still looks up the board.
+    expect(lazy.heading.forward).toBe('right');
+    expect(chaseKeysForward(lazy, 'lazy')).toBe('up');
+    while (lazy.yaw < Math.PI / 4 - 0.01) settle(lazy, { facing: 'right' }, FRAME_S);
+    settle(lazy, { facing: 'right' }, 2 * FRAME_S);
+    expect(chaseKeysForward(lazy, 'lazy')).toBe('right');
+
+    const manual = startChaseView(7, 11, 13, 'up');
+    settle(manual, { controls: 'manual', turnedTo: 'right' }, FRAME_S);
+    expect(chaseKeysForward(manual, 'manual')).toBe('right');
+  });
+
+  it('the manual camera ignores the walk; lazy follow ignores turn keys', () => {
+    const manual = startChaseView(7, 11, 13, 'up');
+    for (let i = 0; i < 120; i += 1) {
+      stepChaseView(manual, frame({
+        controls: 'manual', facing: 'right', x: manual.x + 0.06, y: manual.y,
+      }));
+    }
+    expect(manual.heading.forward).toBe('up');
+    const lazy = startChaseView(7, 11, 13, 'up');
+    stepChaseView(lazy, frame({ turnedTo: 'left' }));
+    expect(lazy.heading.forward).toBe('up');
   });
 });
 

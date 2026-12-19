@@ -27,7 +27,7 @@ import {
 } from './engineLoop';
 import { useGamepadInput } from './useGamepadInput';
 import { squareBombPress } from '../input/villageInteract';
-import { steerFor } from '../input/chaseSteering';
+import { CHASE_TURN_KEYS, steerFor, turnChase } from '../input/chaseSteering';
 import type { VillageInteractable } from '../content/villageSquare';
 import { isCpuSlot } from '../ai/controllers';
 import { EngineStore, createEngineStore, PublishingEngineStore } from './engineStore';
@@ -194,6 +194,14 @@ export function useGameEngineStore(
     });
   }, [keyBindings, heldDirectionFor]);
 
+  // Any human seat's key, direction or action.
+  const isBoundKey = useCallback((current: GameEngineState, key: string) => (
+    current.players.some((_, index) => {
+      if (isCpuSlot(current.config, index)) return false;
+      return hasInput(getInputStateForKey(key, getPlayerBindings(keyBindings, index) ?? []));
+    })
+  ), [keyBindings]);
+
   // Bomb, detonate, ultimate or cover for any human seat (pads press these).
   const isActionKey = useCallback((current: GameEngineState, key: string) => (
     current.players.some((_, index) => {
@@ -222,6 +230,14 @@ export function useGameEngineStore(
         event.preventDefault();
         if (!event.repeat) dispatch({ type: 'SKIP_BOSS_INTRO' });
       }
+      return;
+    }
+    // The manual chase camera's turn keys, unless a player has bound the key
+    // to something. Taken in the overhead view too, where they do nothing,
+    // so a key's meaning does not depend on the camera.
+    const turn = CHASE_TURN_KEYS[key];
+    if (turn && !isBoundKey(current, key)) {
+      if (!event.repeat && turnChase(null, turn)) event.preventDefault();
       return;
     }
     let handledDirectionalInput = false;
@@ -278,7 +294,10 @@ export function useGameEngineStore(
     }
 
     if (handledDirectionalInput) event.preventDefault();
-  }, [keyBindings, dispatch, getFallback, heldDirectionFor, holdWhileIdle, isActionKey, loop]);
+  }, [
+    keyBindings, dispatch, getFallback, heldDirectionFor, holdWhileIdle, isActionKey, isBoundKey,
+    loop,
+  ]);
 
   const handleKeyUp = useCallback((event: KeyboardEvent) => {
     const current = loop.state;

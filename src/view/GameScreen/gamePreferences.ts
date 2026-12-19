@@ -1,3 +1,5 @@
+import { CHASE_CONTROLS, ChaseControls } from '../../input/chaseSteering';
+
 export type CameraView = 'overhead' | 'chase';
 
 export type GamePreferences = {
@@ -24,6 +26,11 @@ export type GamePreferences = {
    * player per screen; with two or more humans on one screen it stays overhead.
    */
   cameraView: CameraView;
+  /**
+   * When the chase camera turns: lazy follow or manual
+   * (input/chaseSteering.ts ChaseControls). Only the chase view reads it.
+   */
+  chaseControls: ChaseControls;
 };
 
 export const GAME_PREFERENCES_KEY = 'shinobiGamePreferences';
@@ -40,6 +47,7 @@ export const DEFAULT_GAME_PREFERENCES: GamePreferences = {
   captions: true,
   scenery: true,
   cameraView: 'overhead',
+  chaseControls: 'lazy',
 };
 
 function clamp(value: unknown, fallback: number, min: number, max: number): number {
@@ -102,6 +110,8 @@ export function normalizeGamePreferences(
       : DEFAULT_GAME_PREFERENCES.captions,
     scenery: typeof value?.scenery === 'boolean' ? value.scenery : defaultScenery,
     cameraView: value?.cameraView === 'chase' ? 'chase' : 'overhead',
+    chaseControls: CHASE_CONTROLS.find((controls) => controls === value?.chaseControls)
+      ?? DEFAULT_GAME_PREFERENCES.chaseControls,
   };
 }
 

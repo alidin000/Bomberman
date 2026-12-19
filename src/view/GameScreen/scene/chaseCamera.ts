@@ -1,6 +1,7 @@
 import { Direction, PlayerState } from '../../../engine/types';
 import { GameConfig } from '../../../engine';
 import { isCpuSlot } from '../../../ai/controllers';
+import type { ChaseControls } from '../../../input/chaseSteering';
 
 /**
  * The chase camera: low behind one fighter, looking the way they last chose
@@ -26,8 +27,13 @@ export const CHASE = {
    * camera sits this much further back and higher, and sees wider.
    */
   portrait: { back: 4.4, height: 4.6, fovDeg: 70 },
-  /** How fast the camera swings round to a new heading (1/s). */
-  turnRate: 7,
+  /**
+   * How stiff the spring that swings the camera round to a new heading is
+   * (1/s, critically damped): a quarter turn eases in and out over about
+   * half a second and peaks near 300 degrees a second. The old exponential
+   * ease started at full speed, about 630 degrees a second for a quarter.
+   */
+  turnSpring: 9,
   /** How fast it blends between the overhead view and the chase (1/s). */
   blendRate: 2.6,
 } as const;
@@ -43,12 +49,16 @@ export const FORWARD_YAW: Record<Direction, number> = {
 const OPPOSITE: Record<Direction, Direction> = {
   up: 'down', down: 'up', left: 'right', right: 'left',
 };
+const CLOCKWISE: readonly Direction[] = ['up', 'right', 'down', 'left'];
+const QUARTER = Math.PI / 2;
 
 export type ChaseHeading = {
   /** Where the camera looks, and so what the up key means. */
   forward: Direction;
   /** The fighter's facing the heading last saw, so only a change turns it. */
   lastFacing: Direction | undefined;
+  /** Cells walked since `lastFacing` last changed (lazy follow's commit). */
+  travelled: number;
 };
 
 /**
@@ -61,30 +71,156 @@ export function startHeading(
   mapHeight: number,
   facing: Direction | undefined
 ): ChaseHeading {
-  return { forward: y < (mapHeight - 1) / 2 ? 'down' : 'up', lastFacing: facing };
+  return { forward: y < (mapHeight - 1) / 2 ? 'down' : 'up', lastFacing: facing, travelled: 0 };
 }
 
 /**
- * Follow the fighter's facing when it changes, except a reversal: stepping
- * back (the down key) walks toward the camera instead of swinging it round
- * 180 degrees, which would flip what every key means mid-step.
+ * Lazy follow (input/chaseSteering.ts `lazy`): the camera turns to a new way
+ * only once the fighter has walked this many cells along it, and turns round
+ * only after a longer walk back toward it. A tap, a dodge into an alcove or a
+ * step back to let a blast pass leaves the view where it was. In a scripted
+ * trial (a pillar maze, nine reaction times) every distance from 1.3 to 1.8
+ * cells made no wrong turns; 1.2 or less turned on short legs and flipped the
+ * keys (they flip halfway through the swing) just as a player pressed for the
+ * next junction on what the old view showed. A cell and a half sits in the
+ * middle. Turning round waits for 3 cells, past a two-cell retreat.
  */
-export function nextHeading(heading: ChaseHeading, facing: Direction | undefined): ChaseHeading {
-  if (facing === undefined || facing === heading.lastFacing) return heading;
-  const forward = facing === OPPOSITE[heading.forward] ? heading.forward : facing;
-  return { forward, lastFacing: facing };
+export const LAZY = { turnCells: 1.5, reverseCells: 3 } as const;
+
+/**
+ * Lazy follow's heading: the fighter's facing once they have kept walking
+ * that way far enough (`stepCells`: how far they moved since the last call,
+ * in cells). A change of facing starts the count again from that step, so a
+ * zigzag never turns the camera.
+ */
+export function lazyHeading(
+  heading: ChaseHeading,
+  facing: Direction | undefined,
+  stepCells: number,
+  lazy: { turnCells: number; reverseCells: number } = LAZY
+): ChaseHeading {
+  if (facing === undefined) return heading;
+  const travelled = (facing === heading.lastFacing ? heading.travelled : 0) + stepCells;
+  const reverse = facing === OPPOSITE[heading.forward];
+  const commit = facing !== heading.forward
+    && travelled >= (reverse ? lazy.reverseCells : lazy.turnCells);
+  if (!commit && facing === heading.lastFacing && stepCells === 0) return heading;
+  return { forward: commit ? facing : heading.forward, lastFacing: facing, travelled };
 }
 
-/** Eases `current` toward `target` the short way round. */
-export function turnYaw(
-  current: number,
-  target: number,
-  deltaSeconds: number,
-  rate: number = CHASE.turnRate
-): number {
-  const turn = Math.PI * 2;
-  const diff = ((((target - current) % turn) + turn * 1.5) % turn) - Math.PI;
-  return current + diff * (1 - Math.exp(-deltaSeconds * rate));
+/**
+ * The yaw change from heading `from` to `to`: a quarter either way, or for a
+ * half turn the way the camera already turns (`turning`, its yaw speed), so
+ * two quick turns the same way keep going round instead of doubling back.
+ */
+export function headingTurn(from: Direction, to: Direction, turning = 0): number {
+  const quarters = (CLOCKWISE.indexOf(to) - CLOCKWISE.indexOf(from) + 4) % 4;
+  if (quarters === 2) return turning < 0 ? -Math.PI : Math.PI;
+  return quarters === 3 ? -QUARTER : quarters * QUARTER;
+}
+
+/** The heading nearest a drawn yaw. */
+export function nearestHeading(yaw: number): Direction {
+  return CLOCKWISE[((Math.round(yaw / QUARTER) % 4) + 4) % 4];
+}
+
+/**
+ * What the chase camera keeps between frames: the heading it follows, the
+ * yaw it draws and how fast that turns (radians a second), the yaw the turn
+ * is heading for (not wrapped, so a turn keeps its way round), and the
+ * fighter's drawn cell last frame (lazy follow measures the walk).
+ */
+export type ChaseView = {
+  heading: ChaseHeading;
+  yaw: number;
+  yawSpeed: number;
+  targetYaw: number;
+  x: number;
+  y: number;
+};
+
+/** The view at the start of a round, already looking into the board. */
+export function startChaseView(
+  x: number,
+  y: number,
+  mapHeight: number,
+  facing: Direction | undefined
+): ChaseView {
+  const heading = startHeading(y, mapHeight, facing);
+  const yaw = FORWARD_YAW[heading.forward];
+  return {
+    heading, yaw, yawSpeed: 0, targetYaw: yaw, x, y,
+  };
+}
+
+export type ChaseFrame = {
+  controls: ChaseControls;
+  /** The fighter's engine facing and drawn cell. */
+  facing: Direction | undefined;
+  x: number;
+  y: number;
+  /** Manual camera: where the player has turned it (input/chaseSteering.ts). */
+  turnedTo?: Direction;
+  deltaSeconds: number;
+  /** Turns cut straight to the new heading instead of swinging round. */
+  reducedMotion: boolean;
+};
+
+/**
+ * One frame of the chase view, in place (the camera rig calls it every
+ * frame, so it allocates only when the heading changes). The heading comes
+ * from the player's own turns (manual) or the fighter's walk (lazy); the yaw
+ * then swings toward it on a critically damped spring (CHASE.turnSpring),
+ * which eases in and out and carries its speed into a second turn instead
+ * of jerking.
+ */
+/* eslint-disable no-param-reassign -- the view is per-frame camera state, stepped in place */
+export function stepChaseView(view: ChaseView, frame: ChaseFrame): ChaseView {
+  const before = view.heading.forward;
+  if (frame.controls === 'manual') {
+    if (frame.turnedTo && frame.turnedTo !== before) {
+      view.heading = { ...view.heading, forward: frame.turnedTo };
+    }
+  } else {
+    const step = Math.hypot(frame.x - view.x, frame.y - view.y);
+    // A jump of more than a cell in one frame (a teleport, a replay seek)
+    // is no walk: it must not count toward turning the camera.
+    view.heading = lazyHeading(view.heading, frame.facing, step > 1 ? 0 : step);
+  }
+  view.x = frame.x;
+  view.y = frame.y;
+  if (view.heading.forward !== before) {
+    view.targetYaw += headingTurn(before, view.heading.forward, view.yawSpeed);
+  }
+  if (frame.reducedMotion) {
+    view.yaw = view.targetYaw;
+    view.yawSpeed = 0;
+  } else {
+    const stiffness = CHASE.turnSpring;
+    const offset = view.yaw - view.targetYaw;
+    const decay = Math.exp(-stiffness * frame.deltaSeconds);
+    const pull = (view.yawSpeed + stiffness * offset) * frame.deltaSeconds;
+    view.yaw = view.targetYaw + (offset + pull) * decay;
+    view.yawSpeed = (view.yawSpeed - stiffness * pull) * decay;
+  }
+  // Whole turns change nothing: keep the numbers small.
+  const turns = Math.round(view.targetYaw / (Math.PI * 2));
+  if (turns !== 0) {
+    view.yaw -= turns * Math.PI * 2;
+    view.targetYaw -= turns * Math.PI * 2;
+  }
+  return view;
+}
+/* eslint-enable no-param-reassign */
+
+/**
+ * The heading the direction keys follow. Manual: the player's own turn, at
+ * once, since they know where they turned. Lazy: the heading nearest the
+ * drawn yaw, so a key means what the picture shows, and flips halfway
+ * through a swing rather than the moment the camera decides to turn.
+ */
+export function chaseKeysForward(view: ChaseView, controls: ChaseControls): Direction {
+  return controls === 'manual' ? view.heading.forward : nearestHeading(view.yaw);
 }
 
 export type ChaseRig = { back: number; height: number; fovDeg: number };

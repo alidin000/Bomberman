@@ -7,6 +7,7 @@ import { parseMapRows } from '../engine/mapLoader';
 import { GameEngineState } from '../engine/types';
 import { InputEvent, OnlineSession, OnlineSessionSnapshot } from '../network/onlineSession';
 import { useOnlineEngine, useOnlineInput, useOnlineStatusSnapshot } from './useOnlineGame';
+import { getChaseSteering, setChaseSteering } from '../input/chaseSteering';
 
 const openArena = parseMapRows([
   'WWWWWWWWWWWWWWW',
@@ -188,5 +189,30 @@ describe('online input in a village square', () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: '2' }));
     });
     expect(input).toHaveBeenCalledWith(undefined, 'bomb');
+  });
+});
+
+describe('online input with the manual chase camera', () => {
+  afterEach(() => setChaseSteering(null));
+
+  it('turns with E, keeps the held key walking, and walks the new forward on the next press', () => {
+    const input = vi.fn();
+    const session = { input } as unknown as OnlineSession;
+    renderHook(() => useOnlineInput(session, true));
+    setChaseSteering({ playerId: 'player1', forward: 'up', controls: 'manual' });
+    const key = (type: 'keydown' | 'keyup', name: string) => act(() => {
+      window.dispatchEvent(new KeyboardEvent(type, { key: name }));
+    });
+
+    key('keydown', 'w');
+    expect(input).toHaveBeenLastCalledWith('up', undefined, null);
+    key('keydown', 'e');
+    key('keyup', 'e');
+    expect(getChaseSteering()?.forward).toBe('right');
+    // The turn sends nothing: the held key still walks north.
+    expect(input).toHaveBeenCalledTimes(1);
+    key('keyup', 'w');
+    key('keydown', 'w');
+    expect(input).toHaveBeenLastCalledWith('right', undefined, null);
   });
 });

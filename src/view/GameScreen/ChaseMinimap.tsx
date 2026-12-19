@@ -191,7 +191,11 @@ export function ChaseMinimap({
         shownSize = size;
       }
       drawMinimap(context, state, steering.playerId, cell);
-      // Turn the board so the camera's forward points up.
+      // Turn the board so the camera's forward points up. Browser tests read
+      // the heading (the way the up key walks) and the fighter's cell here.
+      frame.dataset.heading = steering.forward;
+      const fighter = state.players.find((player) => player.id === steering.playerId);
+      if (fighter) frame.dataset.cell = `${Math.round(fighter.x)},${Math.round(fighter.y)}`;
       const target = (-FORWARD_YAW[steering.forward] * 180) / Math.PI;
       const diff = ((((target - angle) % 360) + 540) % 360) - 180;
       if (diff !== 0) {

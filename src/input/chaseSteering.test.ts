@@ -1,5 +1,5 @@
 import {
-  getChaseSteering, setChaseSteering, steerDirection, steerFor,
+  getChaseSteering, setChaseSteering, steerDirection, steerFor, turnChase,
 } from './chaseSteering';
 
 describe('chase camera steering', () => {
@@ -31,5 +31,26 @@ describe('chase camera steering', () => {
     setChaseSteering(null);
     expect(getChaseSteering()).toBeNull();
     expect(steerFor(null, 'up')).toBe('up');
+  });
+
+  it('turns only the manual camera, and the next press follows the turn', () => {
+    // Nothing to turn in the overhead view.
+    expect(turnChase(null, 1)).toBe(false);
+    // Lazy follow turns by itself.
+    setChaseSteering({ playerId: 'player1', forward: 'up', controls: 'lazy' });
+    expect(turnChase(null, 1)).toBe(false);
+    expect(steerFor('player1', 'up')).toBe('up');
+    // Manual: E looks a quarter right, so up now walks east...
+    setChaseSteering({ playerId: 'player1', forward: 'up', controls: 'manual' });
+    expect(turnChase(null, 1)).toBe(true);
+    expect(steerFor('player1', 'up')).toBe('right');
+    expect(steerFor('player1', 'left')).toBe('up');
+    // ...and Q twice looks back past it, round to the west.
+    turnChase('player1', -1);
+    turnChase('player1', -1);
+    expect(getChaseSteering()?.forward).toBe('left');
+    // Another seat's turn keys do not turn this camera.
+    expect(turnChase('player2', 1)).toBe(false);
+    expect(getChaseSteering()?.forward).toBe('left');
   });
 });

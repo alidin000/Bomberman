@@ -9,7 +9,7 @@ import {
 } from './motionStore';
 import { clearCues, recordStepCues } from './cueStore';
 import { getInputStateForKey } from '../input/humanController';
-import { steerFor } from '../input/chaseSteering';
+import { CHASE_TURN_KEYS, steerFor, turnChase } from '../input/chaseSteering';
 import {
   getOnlineSession, OnlineSession, OnlineSessionSnapshot,
 } from '../network/onlineSession';
@@ -102,7 +102,7 @@ export function useOnlineInput(
         event.preventDefault();
         if (event.repeat || heldRef.current.some((held) => held.key === key)) return;
         // The chase camera steers a key when it goes down; held, it keeps
-        // that board direction (input/chaseSteering.ts).
+        // that board direction (input/chaseSteering.ts), a camera turn too.
         const direction = steerFor(null, keyDirection);
         heldRef.current = [...heldRef.current, { key, direction }];
         const fallback = heldRef.current.length > 1
@@ -112,6 +112,13 @@ export function useOnlineInput(
         return;
       }
       if (event.repeat) return;
+      // The manual chase camera's turn keys (an online seat plays the
+      // default bindings, where Q and E are free).
+      const turn = CHASE_TURN_KEYS[key];
+      if (turn) {
+        if (turnChase(null, turn)) event.preventDefault();
+        return;
+      }
       const input = getInputStateForKey(key, DEFAULT_KEY_BINDINGS['1']);
       if (input.bomb) {
         if (!squareBombRef.current?.()) session.input(undefined, 'bomb');

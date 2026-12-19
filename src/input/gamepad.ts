@@ -1,5 +1,6 @@
 import { KeyBindings, KEY_BINDING_COUNT } from '../constants/props';
 import { getPlayerBindings } from './humanController';
+import { PAD_CHASE_TURN_KEYS } from './chaseSteering';
 
 // Pads drive the game through the keyboard path: each pad presses and
 // releases the keys bound to its player, so remapping, held-direction
@@ -34,12 +35,19 @@ export const PAD_BINDING_LABELS: readonly string[] = [
   'D-pad up', 'D-pad left', 'D-pad down', 'D-pad right', 'A', 'B', 'Y', 'X',
 ];
 const START_BUTTON = 9;
-const CONTROL_COUNT = KEY_BINDING_COUNT + 1;
+// The shoulder buttons (4 left, 5 right) turn the manual chase camera: they
+// press its pad turn keys (input/chaseSteering.ts), which do nothing in the
+// overhead view or under lazy follow.
+const SHOULDER_BUTTONS: readonly number[] = [4, 5];
+const SHOULDER_KEYS: readonly string[] = PAD_CHASE_TURN_KEYS;
+const CONTROL_COUNT = KEY_BINDING_COUNT + 1 + SHOULDER_BUTTONS.length;
 const PAUSE_CONTROL = KEY_BINDING_COUNT;
+const FIRST_SHOULDER_CONTROL = PAUSE_CONTROL + 1;
 
 /**
- * Control indices as the poller reads them: binding order, then Start. The
- * face buttons are named by position, since they also carry game actions.
+ * Control indices as the poller reads them: binding order, then Start, then
+ * the shoulder buttons (chase camera turns). The face buttons are named by
+ * position, since they also carry game actions.
  */
 export const PAD_CONTROL = {
   UP: 0,
@@ -51,6 +59,8 @@ export const PAD_CONTROL = {
   NORTH: 6,
   WEST: 7,
   START: PAUSE_CONTROL,
+  LEFT_SHOULDER: FIRST_SHOULDER_CONTROL,
+  RIGHT_SHOULDER: FIRST_SHOULDER_CONTROL + 1,
 } as const;
 export const PAD_CONTROL_COUNT = CONTROL_COUNT;
 
@@ -61,6 +71,13 @@ const MENU_OWNER = 2;
 
 function isPressed(pad: PadSnapshot, button: number): boolean {
   return pad.buttons[button]?.pressed === true;
+}
+
+/** The key a control presses in play: its binding, Escape, or a camera turn key. */
+function controlKey(control: number, bindings: readonly string[] | undefined): string | undefined {
+  if (control === PAUSE_CONTROL) return PAUSE_KEY;
+  if (control >= FIRST_SHOULDER_CONTROL) return SHOULDER_KEYS[control - FIRST_SHOULDER_CONTROL];
+  return bindings?.[control];
 }
 
 /**
@@ -126,6 +143,9 @@ export class GamepadPoller {
       out[i] = isPressed(pad, BUTTONS_BY_BINDING[i]);
     }
     out[PAUSE_CONTROL] = isPressed(pad, START_BUTTON);
+    SHOULDER_BUTTONS.forEach((button, index) => {
+      out[FIRST_SHOULDER_CONTROL + index] = isPressed(pad, button);
+    });
 
     const x = pad.axes[0] ?? 0;
     const y = pad.axes[1] ?? 0;
@@ -166,7 +186,7 @@ export class GamepadPoller {
             slot.owners[i] = MENU_OWNER;
             pressSink(i, true, slotIndex);
           } else {
-            const key = i === PAUSE_CONTROL ? PAUSE_KEY : bindings?.[i];
+            const key = controlKey(i, bindings);
             if (key) {
               slot.held[i] = true;
               slot.owners[i] = KEY_OWNER;

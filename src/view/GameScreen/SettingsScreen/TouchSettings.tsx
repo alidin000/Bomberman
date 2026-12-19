@@ -1,5 +1,4 @@
 import React, { useMemo } from 'react';
-import styled from '@emotion/styled';
 import {
   FormControlLabel, Switch, ToggleButton, ToggleButtonGroup,
 } from '@mui/material';
@@ -15,42 +14,11 @@ import {
 } from '../../../input/touchPreferences';
 import { TOUCH_BOMB_PX, TouchSize } from '../../../input/touchLayout';
 import { hapticsAvailable } from '../../../input/haptics';
-import { PreferenceGrid, PreferenceSection, SettingsButton } from './SettingsScreen.styles';
 import {
-  PRESSED, radius, space, textStyles, transition,
-} from '../../../theme/tokens';
+  OptionRow, PreferenceGrid, PreferenceSection, SettingsButton,
+} from './SettingsScreen.styles';
 
 const SIZE_LABELS: Record<TouchSize, string> = { small: 'Small', medium: 'Medium', large: 'Large' };
-
-// The label column matches the sliders' (PreferenceSlider).
-const OptionRow = styled.div({
-  ...textStyles.body5,
-  display: 'grid',
-  gridTemplateColumns: '144px minmax(0, 1fr)',
-  alignItems: 'center',
-  gap: space[100],
-  marginBottom: space[75],
-  color: 'var(--ink-3)',
-  '& .MuiToggleButtonGroup-root': { display: 'flex' },
-  '& .MuiToggleButton-root': {
-    ...textStyles.buttonSm,
-    flex: '1 1 0',
-    minHeight: 40,
-    padding: `${space[50]}px ${space[75]}px`,
-    color: 'var(--anime-ink)',
-    borderColor: 'var(--anime-ink)',
-    borderRadius: radius.none,
-    transition: transition(['transform'], ['background-color', 'color']),
-    '&:hover': { background: 'rgba(245,130,31,0.16)' },
-    '&:active': PRESSED,
-    '&.Mui-focusVisible': { outline: 'var(--focus-ring)', outlineOffset: 2, zIndex: 1 },
-  },
-  '& .MuiToggleButton-root.Mui-selected, & .MuiToggleButton-root.Mui-selected:hover': {
-    color: 'var(--anime-paper-light)',
-    background: 'var(--anime-teal)',
-  },
-  '@media (max-width: 420px)': { gridTemplateColumns: '1fr', gap: space[50] },
-});
 
 /** A touch screen, even while a keyboard is in use: the section stays findable. */
 function touchCapable(): boolean {

@@ -66,8 +66,8 @@ import {
 } from './scene/cameraFraming';
 import { probeCamera } from './scene/cameraProbe';
 import {
-  CHASE, ChaseHeading, ChasePose, FORWARD_YAW, chasePose, chaseRigFor, chaseSight, chasedSeat,
-  nextHeading, startHeading, turnYaw,
+  CHASE, ChasePose, ChaseView, chaseKeysForward, chasePose, chaseRigFor, chaseSight, chasedSeat,
+  startChaseView, stepChaseView,
 } from './scene/chaseCamera';
 import { getChaseSteering, setChaseSteering } from '../../input/chaseSteering';
 import { getVisibleAbilityWarnings } from './scene/abilityWarnings';
@@ -2425,16 +2425,22 @@ function CameraRig({
   // The round-start overview: its smoothed clock, and whether the camera is on it.
   const overviewRef = useRef({ countdown: createCountdown(), on: false, cut: false });
   // The chase view (scene/chaseCamera.ts): how far it is blended in, its
-  // smoothed yaw, the heading it follows, and whose round it was set up for.
+  // heading and yaw, and whose round it was set up for.
   const chaseRef = useRef<{
     weight: number;
-    yaw: number;
-    heading: ChaseHeading | null;
+    view: ChaseView | null;
     playerId: string | null;
+    /**
+     * The round it was set up for, and whether that round's countdown ran
+     * last frame: each countdown starts it afresh, also a rematch's round 1.
+     */
     round: number;
+    counting: boolean;
     pose: ChasePose | null;
+    /** The keys have this view's heading: from now on a player's turns are read back. */
+    synced: boolean;
   }>({
-    weight: 0, yaw: 0, heading: null, playerId: null, round: -1, pose: null,
+    weight: 0, view: null, playerId: null, round: -1, counting: false, pose: null, synced: false,
   });
   // Direction keys go back to plain board directions when the arena closes,
   // and the scene back to the overhead view's.
@@ -2647,19 +2653,32 @@ function CameraRig({
       : null;
     const chased = seat !== null ? (live?.players[seat] ?? state.players[seat]) : undefined;
     const chasedAt = seat !== null ? drawn[seat] : undefined;
+    const controls = preferences.chaseControls;
     if (chased && chasedAt) {
       const round = live?.round ?? 0;
-      if (!chase.heading || chase.playerId !== chased.id || chase.round !== round) {
-        chase.heading = startHeading(chasedAt.y, boardHeight, chased.facing);
-        chase.yaw = FORWARD_YAW[chase.heading.forward];
+      const counting = (live ?? state).roundStartTicksRemaining > 0;
+      if (!chase.view || chase.playerId !== chased.id || chase.round !== round
+        || (counting && !chase.counting)) {
+        chase.view = startChaseView(chasedAt.x, chasedAt.y, boardHeight, chased.facing);
         chase.playerId = chased.id;
         chase.round = round;
+        chase.synced = false;
       }
-      chase.heading = nextHeading(chase.heading, chased.facing);
-      const targetYaw = FORWARD_YAW[chase.heading.forward];
-      chase.yaw = preferences.reducedMotion ? targetYaw : turnYaw(chase.yaw, targetYaw, delta);
+      chase.counting = counting;
+      // The manual camera turns only with the player's turns (turnChase),
+      // read back once the keys have its heading.
+      const turned = getChaseSteering();
+      stepChaseView(chase.view, {
+        controls,
+        facing: chased.facing,
+        x: chasedAt.x,
+        y: chasedAt.y,
+        turnedTo: chase.synced && turned?.playerId === chased.id ? turned.forward : undefined,
+        deltaSeconds: delta,
+        reducedMotion: preferences.reducedMotion,
+      });
       const [chasedX, , chasedZ] = toWorld(chasedAt.x, chasedAt.y);
-      chase.pose = chasePose(chasedX, chasedZ, chase.yaw, chaseRigFor(aspect));
+      chase.pose = chasePose(chasedX, chasedZ, chase.view.yaw, chaseRigFor(aspect));
     }
     const chaseTarget = chased?.alive && !steered ? 1 : 0;
     chase.weight = preferences.reducedMotion
@@ -2669,10 +2688,13 @@ function CameraRig({
     const blend = chase.pose ? chase.weight * chase.weight * (3 - 2 * chase.weight) : 0;
     // Keys follow the camera once it is mostly behind the fighter.
     const steering = getChaseSteering();
-    if (chased && chase.heading && chaseTarget === 1 && blend > 0.5) {
-      if (steering?.playerId !== chased.id || steering.forward !== chase.heading.forward) {
-        setChaseSteering({ playerId: chased.id, forward: chase.heading.forward });
+    if (chased && chase.view && chaseTarget === 1 && blend > 0.5) {
+      const forward = chaseKeysForward(chase.view, controls);
+      if (steering?.playerId !== chased.id || steering.forward !== forward
+        || steering.controls !== controls) {
+        setChaseSteering({ playerId: chased.id, forward, controls });
       }
+      chase.synced = true;
     } else if (steering) {
       setChaseSteering(null);
     }

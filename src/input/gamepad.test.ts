@@ -1,5 +1,6 @@
 import { DEFAULT_KEY_BINDINGS, normalizeKeyBindings } from '../constants/props';
 import { GamepadPoller, PadSnapshot, PAUSE_KEY } from './gamepad';
+import { CHASE_TURN_KEYS } from './chaseSteering';
 
 type MutablePad = {
   connected: boolean;
@@ -37,6 +38,19 @@ describe('GamepadPoller', () => {
 
     first.buttons[15].pressed = false;
     expect(run(poller, pads)).toEqual(['keyup:d']);
+  });
+
+  it('turns the chase camera with the shoulder buttons, whatever Q and E are bound to', () => {
+    const poller = new GamepadPoller();
+    const pad = createPad();
+    pad.buttons[4].pressed = true; // left shoulder
+    pad.buttons[5].pressed = true; // right shoulder
+    const events = run(poller, [pad]);
+    expect(events).toEqual(['keydown:ChaseTurnLeft', 'keydown:ChaseTurnRight']);
+    const turns = events.map((event) => CHASE_TURN_KEYS[event.split(':')[1]]);
+    expect(turns).toEqual([-1, 1]);
+    pad.buttons[4].pressed = false;
+    expect(run(poller, [pad])).toEqual(['keyup:ChaseTurnLeft']);
   });
 
   it('reads only the dominant stick axis and ignores drift inside the deadzone', () => {

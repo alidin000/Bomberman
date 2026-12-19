@@ -6,6 +6,7 @@ import { sceneStateSelector, selectHudState } from '../../hooks/useRenderState';
 import { GameHUD } from './GameHUD';
 import { GameScene3D } from './GameScene3D';
 import { ChaseMinimap } from './ChaseMinimap';
+import { useChaseSwipe } from '../../input/chaseSwipe';
 import { CaptionLiveRegion, FeedbackCaption } from './GameScreen.styles';
 import { GamePreferences } from './gamePreferences';
 import { MatchBeatOverlay } from './MatchBeatOverlay';
@@ -70,6 +71,8 @@ export function MatchScene({
   const select = useMemo(() => sceneStateSelector(motion), [motion]);
   const state = useEngineSelector(store, select);
   const readState = useMemo(() => liveState ?? (() => store.getState()), [liveState, store]);
+  // A sideways swipe across the arena turns the manual chase camera.
+  useChaseSwipe(preferences.cameraView === 'chase' && preferences.chaseControls === 'manual');
   return state && (
     <>
       <MemoGameScene3D
