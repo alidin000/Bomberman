@@ -18,6 +18,7 @@ import {
   parseServerMessage,
   serializeMessage,
 } from './protocol';
+import { applyStateDiff } from './stateDiff';
 
 const STORAGE_KEY = 'shinobiOnlineSeat';
 const RECONNECT_DELAYS = [500, 1000, 2000, 4000];
@@ -35,6 +36,9 @@ export const PING_INTERVAL_MS = 2000;
 // Each new round-trip sample moves the shown value this far toward it, so
 // one slow packet does not swing the indicator or the prediction.
 const RTT_SMOOTHING = 0.25;
+// The server answers one `resync` a second per seat; asking again sooner
+// would only be ignored.
+const RESYNC_RETRY_MS = 1500;
 
 const CONNECT_FAILED = 'Could not connect to the online server.';
 const RECONNECTING = 'Connection lost. Rejoining the room...';
@@ -268,6 +272,9 @@ export class OnlineSession {
 
   private pingId = 0;
 
+  /** When this tab asked for a whole state it still waits for; null when in step. */
+  private stateAskedAt: number | null = null;
+
   /** The ping waiting for its pong, and when it left. */
   private pingInFlight: { id: number; sentAt: number } | null = null;
 
@@ -292,6 +299,14 @@ export class OnlineSession {
   }
 
   /** Whether the message left: nothing is sent while the socket is not open. */
+  /** Asks for a whole state, again if the last ask went unanswered for a while. */
+  private askForState(): void {
+    const now = Date.now();
+    if (this.stateAskedAt !== null && now - this.stateAskedAt < RESYNC_RETRY_MS) return;
+    this.stateAskedAt = now;
+    this.send({ type: 'resync' });
+  }
+
   private send(message: ClientMessage): boolean {
     const { socket } = this;
     if (socket && socket.readyState === socket.OPEN) {
@@ -350,6 +365,7 @@ export class OnlineSession {
     this.intentionallyClosed = false;
     this.terminal = false;
     this.seated = false;
+    this.stateAskedAt = null;
     this.stopPinging();
     // A rejoin keeps its notice up until the seat is back.
     if (!rejoining) this.publish({ status: 'connecting', connected: false, error: '' });
@@ -529,11 +545,25 @@ export class OnlineSession {
         this.showPeerNotice();
         break;
       case 'snapshot': {
-        const hasPatch = message.patch && Object.keys(message.patch).length > 0;
-        const gameState = message.state
-          ?? (this.snapshot.gameState && hasPatch
-            ? { ...this.snapshot.gameState, ...message.patch }
-            : this.snapshot.gameState);
+        let gameState: GameEngineState | null;
+        if (message.state) {
+          gameState = message.state;
+          this.stateAskedAt = null;
+        } else {
+          // Edits apply only to the state they were made from. One that does
+          // not fit keeps this tab's state, and its ack (the prediction reads
+          // them together), until the server sends a whole one.
+          const current = this.snapshot.gameState;
+          const next = current && this.stateAskedAt === null
+            && (message.base === undefined || message.base === current.tick)
+            ? applyStateDiff(current, message)
+            : null;
+          if (!next) {
+            this.askForState();
+            break;
+          }
+          gameState = next;
+        }
         // Only the away notice outlives a snapshot: a pause arrives as one
         // right after it. Any other error answered one request, now past.
         this.publish({

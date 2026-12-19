@@ -3,13 +3,18 @@ import type { RaidReward } from '../content/raidRewards';
 import { DifficultyId, isDifficultyId } from '../engine/difficulty';
 import { Direction, GameConfig, GameEngineState } from '../engine/types';
 import { REPLAY_VERSION } from './replay';
+import { MapCellChange, StateChange } from './stateDiff';
 
 // 4: arena rooms name their map (`arenaMapId`), so a room can play a city.
 // 5: one bump for the December 2026 changes, which ship together:
 // - boss raid rooms (`roomMode: 'raid'`), which an older client cannot show;
 // - `ping`/`pong`, so a seated browser can measure its round trip.
-// 6: a raid room has a difficulty (`difficulty` on create and lobby), and its
-// result (`raid-result`) carries each winner's reward.
+// 6: one bump for the second December 2026 batch, which ships together:
+// - a raid room has a difficulty (`difficulty` on create and lobby), and its
+//   result (`raid-result`) carries each winner's reward;
+// - snapshots send changed map cells and deeper edits (`cells`, `changes`,
+//   network/stateDiff.ts) on top of `patch`, and the browser can ask for a
+//   whole state again (`resync`) when one does not fit.
 export const PROTOCOL_VERSION = 6;
 export const SIMULATION_VERSION = REPLAY_VERSION;
 export const MAX_CLIENT_MESSAGE_BYTES = 1024;
@@ -80,7 +85,9 @@ export type ClientMessage =
   | { type: 'rematch'; ready: boolean }
   | { type: 'leave' }
   /** Answered at once with a `pong` carrying the same id; never counts as play. */
-  | { type: 'ping'; id: number };
+  | { type: 'ping'; id: number }
+  /** The last snapshot did not fit this tab's state: send a whole one. */
+  | { type: 'resync' };
 
 /**
  * How a raid ended, sent to every seat when its match ends (and again to a
@@ -108,6 +115,10 @@ export type ServerMessage =
   | {
     type: 'snapshot'; tick: number; ack: number;
     state?: GameEngineState; patch?: Partial<GameEngineState>;
+    /** The tick of the state `patch`, `changes` and `cells` apply to. */
+    base?: number;
+    changes?: StateChange[];
+    cells?: MapCellChange[];
   }
   | { type: 'peer'; seat: number; connected: boolean; graceMsLeft?: number }
   | RaidResultMessage
@@ -264,6 +275,8 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return hasOnlyKeys(value, ['type', 'id'])
         && Number.isSafeInteger(value.id) && (value.id as number) >= 0
         ? value as ClientMessage : null;
+    case 'resync':
+      return hasOnlyKeys(value, ['type']) ? value as ClientMessage : null;
     default:
       return null;
   }
@@ -293,8 +306,12 @@ export function parseServerMessage(raw: string): ServerMessage | null {
       return isRoomId(value.roomId) && isRecord(value.config)
         && typeof value.playerId === 'string' ? value as ServerMessage : null;
     case 'snapshot':
+      // The edits' contents are checked where they apply (applyStateDiff).
       return Number.isFinite(value.tick) && Number.isFinite(value.ack)
         && (isRecord(value.state) || isRecord(value.patch))
+        && (value.base === undefined || Number.isFinite(value.base))
+        && (value.changes === undefined || Array.isArray(value.changes))
+        && (value.cells === undefined || Array.isArray(value.cells))
         ? value as ServerMessage : null;
     case 'peer':
       return Number.isInteger(value.seat) && typeof value.connected === 'boolean'

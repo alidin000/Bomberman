@@ -348,13 +348,25 @@ raid's result carries a reward, in Embers (`content/raidRewards.ts`). The
 server keeps no accounts, so each browser pays it into its own save from that
 message, once per result key, never from its own copy of the state
 (`story/raidRewards.ts`). Measured with `tools/tickCost.ts`, a four-seat raid
-step costs about 1.6 times a four-seat versus step and about
-a third of a co-op mission's, mostly for its 50x50 map in patches.
+step costs about 1.2 times a four-seat versus step, about as much as a co-op
+mission's, now that snapshots send edits (below).
 
 The browser never sends a player ID, reducer action, or replacement state.
 `src/network/protocol.ts` validates message shape and limits. The server assigns
 seats, applies allowed intent, owns round advancement, and sends snapshots with
 sequence acknowledgements.
+
+Only a match's first snapshot, a new round, a pause, a resume or a rejoin
+sends the whole state. Every other snapshot edits the state the seat holds
+(`src/network/stateDiff.ts`, protocol 6): changed top-level values whole in
+`patch`, deeper fields one path each in `changes`, and map cells as
+`[x, y, cell]` in `cells`, each only where that is shorter than the whole
+value. The server finds a step's edits once for all seats. The browser applies
+them to a copy of its last state only when `base` is that state's tick, and
+checks every path, index and cell first. Edits that do not fit leave its state
+as it was; it asks for a whole one (`resync`), which the server answers at most
+once a second per seat. A step is about a quarter of the bytes it was and stays
+under the 4 KB where compression starts.
 
 The browser still moves the player's own fighter at the key press
 (`src/network/onlinePrediction.ts`), so a round trip does not delay it. It runs
@@ -523,7 +535,7 @@ The server writes one JSON line per event to stdout, which Render keeps:
 `room_started`, `round_end`, `room_finished`, `raid_result`, `room_closed`,
 `seat_joined`, `seat_left`, `seat_disconnected`, `seat_reconnected`, `seat_expired`,
 `resume_failed`, `create_rejected`, `rate_limited`, `protocol_error`,
-`snapshot_resync` and `server_shutdown`.
+`snapshot_resync`, `snapshot_resync_request` and `server_shutdown`.
 
 Lines never carry seat tokens, player names, raw addresses or message bodies:
 

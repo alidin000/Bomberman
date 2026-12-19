@@ -8,6 +8,7 @@ import { CAMPAIGN_STAGE_LAYOUTS } from '../src/content/campaignLayouts';
 import {
   PROTOCOL_VERSION, SIMULATION_VERSION, ServerMessage,
 } from '../src/network/protocol';
+import { applyStateDiff } from '../src/network/stateDiff';
 
 type Client = {
   socket: WebSocket;
@@ -117,6 +118,34 @@ describe('online room server', () => {
     expect(incremental).toMatchObject({ type: 'snapshot', ack: 3, patch: {} });
   });
 
+  it('does not count a whole state it is still sending as a reader falling behind', () => {
+    const state = gameReducer(null, {
+      type: 'INIT',
+      config: {
+        mode: 'onlinePreview',
+        numPlayers: 2,
+        totalRounds: 3,
+        selectedMap: 'online-arena',
+        stageId: 'hiddenLeaf',
+        map: defaultMap.map((row) => row.map((cell): gameItem => (cell === 'W' ? 'Wall' : 'Empty'))),
+      },
+    })!;
+    // Just sent a 40 KB whole state, which ws still holds while it compresses.
+    const delivery = { needsFullSnapshot: false, fullBytes: 40_000 };
+
+    expect(snapshotForDelivery(delivery, state, state, 1, 41_000, 16_000))
+      .toMatchObject({ patch: {} });
+    expect(delivery.needsFullSnapshot).toBe(false);
+    // More than that whole state behind: this reader is slow.
+    expect(snapshotForDelivery(delivery, state, state, 2, 57_000, 16_000)).toBeNull();
+    expect(delivery.needsFullSnapshot).toBe(true);
+
+    // Once the socket drained, only the usual limit counts again.
+    const drained = { needsFullSnapshot: false, fullBytes: 40_000 };
+    expect(snapshotForDelivery(drained, state, state, 3, 0, 16_000)).not.toBeNull();
+    expect(snapshotForDelivery(drained, state, state, 4, 17_000, 16_000)).toBeNull();
+  });
+
   it('runs one authoritative match for two clients', async () => {
     const server = await startOnlineServer({ port: 0 });
     const first = await connect(server.port);
@@ -149,23 +178,23 @@ describe('online room server', () => {
         .toEqual(['First', 'Second']);
 
       send(first, { type: 'input', seq: 0, direction: 'right' });
+      // Each later snapshot edits the state before it, as in the browser.
+      let held = initial.type === 'snapshot' ? initial.state ?? null : null;
       let moved: Extract<ServerMessage, { type: 'snapshot' }> | null = null;
       for (let attempt = 0; attempt < 80; attempt += 1) {
         // Snapshots are an ordered stream, so this loop must consume them serially.
         // eslint-disable-next-line no-await-in-loop
         const snapshot = await first.next('snapshot');
-        if (
-          snapshot.type === 'snapshot'
-          && snapshot.ack >= 0
-          && (snapshot.patch?.players?.[0]?.x ?? 0) > 1
-        ) {
+        if (snapshot.type !== 'snapshot' || !held) break;
+        held = snapshot.state ?? applyStateDiff(held, snapshot);
+        if (snapshot.ack >= 0 && (held?.players[0].x ?? 0) > 1) {
           moved = snapshot;
           break;
         }
       }
       expect(moved?.ack).toBe(0);
-      expect(moved?.patch?.players?.[0].x).toBeGreaterThan(1);
-      expect(moved?.patch?.players?.[1].x).toBe(13);
+      expect(held?.players[0].x).toBeGreaterThan(1);
+      expect(held?.players[1].x).toBe(13);
     } finally {
       first.socket.close();
       second.socket.close();
