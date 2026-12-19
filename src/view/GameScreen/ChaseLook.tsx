@@ -48,6 +48,8 @@ const Prompt = styled.p({
 
 type ChaseLookProps = {
   enabled: boolean;
+  /** The round's countdown is on: no hints over it. */
+  counting: boolean;
   /** Look speed, 1 is 100%. */
   speed: number;
   /** The mouse lock went while play went on (input/chaseLook.ts). */
@@ -66,13 +68,15 @@ type ChaseLookProps = {
  * desktop shows how to get back behind; a touch screen shows the Behind
  * button.
  */
-export function ChaseLook({ enabled, speed, onLockLost }: ChaseLookProps) {
+export function ChaseLook({
+  enabled, counting, speed, onLockLost,
+}: ChaseLookProps) {
   const locked = useChaseLook({ enabled, speed, onLockLost });
   const touch = useTouchMode();
   const view = useSyncExternalStore(subscribeChaseSteering, viewState, viewState);
-  const live = enabled && view !== 'off';
-  // The how-to hint comes up when the view comes in (a round, a resume)
-  // and when the mouse is let go; on a touch screen only the first time.
+  const live = enabled && !counting && view !== 'off';
+  // The how-to hint comes up when play starts (GO, a resume) and when the
+  // mouse is let go; on a touch screen only the first time.
   const [hint, setHint] = useState(false);
   const [hintCalls, setHintCalls] = useState(0);
   const [captured, setCaptured] = useState(false);
@@ -92,13 +96,14 @@ export function ChaseLook({ enabled, speed, onLockLost }: ChaseLookProps) {
   }, [hintCalls, touch]);
 
   let prompt: string | null = null;
-  if (live && view === 'free' && !touch) prompt = CHASE_LOOK_PROMPTS.free;
+  const free = enabled && view === 'free';
+  if (free && !touch) prompt = CHASE_LOOK_PROMPTS.free;
   else if (live && view === 'track' && !locked && (hint || (!touch && !captured))) {
     prompt = touch ? CHASE_LOOK_PROMPTS.touch : CHASE_LOOK_PROMPTS.mouse;
   }
   return (
     <>
-      {touch && live && view === 'free' && <ChaseRecenterButton />}
+      {touch && free && <ChaseRecenterButton />}
       <Prompt role="status" data-chase-prompt="" hidden={prompt === null}>{prompt}</Prompt>
     </>
   );

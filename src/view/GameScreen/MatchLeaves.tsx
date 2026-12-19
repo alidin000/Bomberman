@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { GameEngineState } from '../../engine';
-import { EngineStore, useEngineSelector } from '../../hooks/engineStore';
+import { EngineSelector, EngineStore, useEngineSelector } from '../../hooks/engineStore';
 import { MotionStore } from '../../hooks/motionStore';
 import { sceneStateSelector, selectHudState } from '../../hooks/useRenderState';
 import { GameHUD } from './GameHUD';
@@ -64,6 +64,11 @@ type MatchSceneProps = {
   onLookLost?: () => void;
 };
 
+/** Whether the round's countdown is still on (the chase hints wait for GO). */
+const selectCounting: EngineSelector<boolean> = (state) => Boolean(
+  state && state.roundStartTicksRemaining > 0
+);
+
 /** The 3D arena: re-renders when something on the board changes, never for clocks. */
 export function MatchScene({
   store,
@@ -82,6 +87,7 @@ export function MatchScene({
   const select = useMemo(() => sceneStateSelector(motion), [motion]);
   const state = useEngineSelector(store, select);
   const readState = useMemo(() => liveState ?? (() => store.getState()), [liveState, store]);
+  const counting = useEngineSelector(store, selectCounting);
   return state && (
     <>
       <MemoGameScene3D
@@ -109,6 +115,7 @@ export function MatchScene({
           />
           <ChaseLook
             enabled={lookEnabled}
+            counting={counting}
             speed={preferences.chaseLookSpeed / 100}
             onLockLost={onLookLost}
           />
