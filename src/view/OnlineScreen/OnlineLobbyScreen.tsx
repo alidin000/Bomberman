@@ -21,6 +21,11 @@ import {
   ONLINE_CITY_MAPS, ONLINE_ROUND_OPTIONS, OnlineArenaMapId, OnlineRoomMode, OnlineRounds,
 } from '../../network/protocol';
 import { getArenaMap } from '../../content/arenaMaps';
+import { formatEmbers } from '../../content/hubShop';
+import { raidRewardFor } from '../../content/raidRewards';
+import {
+  DEFAULT_DIFFICULTY, DIFFICULTIES, DIFFICULTY_IDS, DifficultyId,
+} from '../../engine/difficulty';
 import { useOnlineSessionSnapshot } from '../../hooks/useOnlineGame';
 import { MAIN_MENU_LABEL } from '../ConfigScreen/menuCopy';
 import {
@@ -59,6 +64,22 @@ const START_LABELS: Record<OnlineRoomMode, string> = {
   arena: 'Start battle',
   raid: 'Start raid',
 };
+
+/**
+ * What each campaign difficulty means in a raid. The campaign's own lines
+ * speak of enemies and lives, which a raid sets differently: no enemies, and
+ * one shared life per player at every difficulty (engine/bossRaid.ts).
+ */
+const RAID_DIFFICULTY_NOTES: Record<DifficultyId, string> = {
+  story: 'For learning the beast: less health and slower attacks.',
+  normal: 'The intended challenge.',
+  hard: 'The original pressure: full health and the fastest attacks.',
+};
+
+function raidDifficultyDetail(difficulty: DifficultyId): string {
+  const { embers, firstClearEmbers } = raidRewardFor(difficulty);
+  return `${RAID_DIFFICULTY_NOTES[difficulty]} A win pays each player ${formatEmbers(embers)}, ${formatEmbers(embers + firstClearEmbers)} on their first win of this raid.`;
+}
 
 /** A raid names its beast first: two villages share Kurama. */
 function raidTargetName(stageId: StageId): string {
@@ -105,6 +126,8 @@ export function OnlineLobbyScreen() {
   // An arena room's map: any village, or a city.
   const [arenaMapId, setArenaMapId] = useState<OnlineArenaMapId>('hiddenLeaf');
   const [totalRounds, setTotalRounds] = useState<OnlineRounds>(3);
+  // A raid's difficulty: the campaign's levels, Normal until the host picks.
+  const [raidDifficulty, setRaidDifficulty] = useState<DifficultyId>(DEFAULT_DIFFICULTY);
   const [copyState, setCopyState] = useState<CopyState>('idle');
   // The last create or join, so an error can offer the same try again.
   const [attempt, setAttempt] = useState<Attempt | null>(null);
@@ -137,7 +160,7 @@ export function OnlineLobbyScreen() {
       session.create(name, characterId, roomMode, village, totalRounds, arenaMapId);
     } else if (roomMode === 'raid') {
       // One fight: the round count is only there for the arena.
-      session.create(name, characterId, roomMode, stageId, 1);
+      session.create(name, characterId, roomMode, stageId, 1, undefined, raidDifficulty);
     } else {
       session.create(name, characterId, roomMode, stageId, totalRounds);
     }
@@ -163,7 +186,10 @@ export function OnlineLobbyScreen() {
   const roomStage = getStageDefinition(online.stageId);
   let roomMapName = roomStage.name;
   if (online.roomMode === 'arena') roomMapName = getArenaMap(online.arenaMapId)?.name ?? roomStage.name;
-  if (online.roomMode === 'raid') roomMapName = raidTargetName(online.stageId);
+  if (online.roomMode === 'raid') {
+    roomMapName = raidTargetName(online.stageId);
+    if (online.difficulty) roomMapName += ` · ${DIFFICULTIES[online.difficulty].label}`;
+  }
   const roomLabel = ROOM_LABELS[online.roomMode];
   const inviteUrl = online.roomId ? `${window.location.origin}/online/${online.roomId}` : '';
   const copyInvite = async () => {
@@ -281,6 +307,26 @@ export function OnlineLobbyScreen() {
                 </Select>
               </Field>
             )}
+            {roomMode === 'raid' && (
+              <RoundToggles>
+                <ToggleButtonGroup
+                  exclusive
+                  fullWidth
+                  size="small"
+                  value={raidDifficulty}
+                  aria-label="raid difficulty"
+                  onChange={(_, value: DifficultyId | null) => {
+                    if (value) setRaidDifficulty(value);
+                  }}
+                >
+                  {DIFFICULTY_IDS.map((id) => (
+                    <ToggleButton key={id} value={id} aria-describedby="raid-difficulty-detail">
+                      {DIFFICULTIES[id].label}
+                    </ToggleButton>
+                  ))}
+                </ToggleButtonGroup>
+              </RoundToggles>
+            )}
             {roomMode === 'coop' && (
               <Field>
                 Village
@@ -335,6 +381,9 @@ export function OnlineLobbyScreen() {
                   ))}
                 </ToggleButtonGroup>
               </RoundToggles>
+            )}
+            {roomMode === 'raid' && (
+              <p id="raid-difficulty-detail">{raidDifficultyDetail(raidDifficulty)}</p>
             )}
             <p>
               {roomMode === 'raid'

@@ -149,7 +149,34 @@ describe('OnlineLobbyScreen', () => {
     expect(screen.queryByRole('option', { name: 'Rome' })).toBeNull();
     fireEvent.click(screen.getByRole('option', { name: 'Isobu · Hidden Mist Village' }));
     fireEvent.click(screen.getByRole('button', { name: /create room/i }));
-    expect(mocks.create).toHaveBeenCalledWith('Hinata', 'naruto', 'raid', 'hiddenMist', 1);
+    // Normal unless the host picks another difficulty.
+    expect(mocks.create).toHaveBeenCalledWith('Hinata', 'naruto', 'raid', 'hiddenMist', 1, undefined, 'normal');
+  });
+
+  it('lets the host pick a raid difficulty from the campaign\'s levels, and says what a win pays', () => {
+    renderLobby();
+    fireEvent.change(screen.getByLabelText('display name'), { target: { value: 'Hinata' } });
+    // Co-op and arena rooms have no difficulty to pick.
+    expect(screen.queryByRole('group', { name: 'raid difficulty' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Boss Raid/i }));
+    const picker = screen.getByRole('group', { name: 'raid difficulty' });
+    expect(within(picker).getAllByRole('button').map((button) => button.textContent))
+      .toEqual(['Story', 'Normal', 'Hard']);
+    expect(within(picker).getByRole('button', { name: 'Normal' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText(/A win pays each player 15 Embers, 50 Embers on their first win/))
+      .toBeInTheDocument();
+
+    fireEvent.click(within(picker).getByRole('button', { name: 'Story' }));
+    expect(within(picker).getByRole('button', { name: 'Story' })).toHaveAttribute('aria-pressed', 'true');
+    const detail = screen.getByText(/For learning the beast/);
+    expect(detail).toHaveTextContent(
+      'For learning the beast: less health and slower attacks. A win pays each player 11 Embers, 38 Embers on their first win of this raid.'
+    );
+    // The detail describes the buttons for a screen reader.
+    expect(within(picker).getByRole('button', { name: 'Story' }))
+      .toHaveAttribute('aria-describedby', detail.id);
+    fireEvent.click(screen.getByRole('button', { name: /create room/i }));
+    expect(mocks.create).toHaveBeenCalledWith('Hinata', 'naruto', 'raid', 'hiddenLeaf', 1, undefined, 'story');
   });
 
   it('names a raid room\'s beast in the lobby and lets the host start the raid', () => {
@@ -171,9 +198,11 @@ describe('OnlineLobbyScreen', () => {
       stageId: 'hiddenSand',
       arenaMapId: 'hiddenSand',
       totalRounds: 1,
+      difficulty: 'hard',
     };
     renderLobby('/online/ABC234');
-    expect(screen.getByText('Boss Raid · Shukaku · Hidden Sand Village')).toBeInTheDocument();
+    // Every seat sees the difficulty the host picked.
+    expect(screen.getByText('Boss Raid · Shukaku · Hidden Sand Village · Hard')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Start raid' }));
     expect(mocks.startMatch).toHaveBeenCalledTimes(1);
   });
