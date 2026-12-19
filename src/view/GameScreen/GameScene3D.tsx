@@ -2437,10 +2437,10 @@ function CameraRig({
     weight: 0, yaw: 0, heading: null, playerId: null, round: -1, pose: null,
   });
   // Direction keys go back to plain board directions when the arena closes,
-  // and the scenery stops stepping aside.
+  // and the scene back to the overhead view's.
   useEffect(() => () => {
     setChaseSteering(null);
-    chaseSight.active = false;
+    chaseSight.blend = 0;
   }, []);
   // The HUD bands for this layout, and how far out this screen's shape
   // needs to zoom for the widest spread players can reach. The HUD is laid
@@ -2660,8 +2660,6 @@ function CameraRig({
       chase.yaw = preferences.reducedMotion ? targetYaw : turnYaw(chase.yaw, targetYaw, delta);
       const [chasedX, , chasedZ] = toWorld(chasedAt.x, chasedAt.y);
       chase.pose = chasePose(chasedX, chasedZ, chase.yaw, chaseRigFor(aspect));
-      chaseSight.x = chasedX;
-      chaseSight.z = chasedZ;
     }
     const chaseTarget = chased?.alive && !steered ? 1 : 0;
     chase.weight = preferences.reducedMotion
@@ -2692,10 +2690,9 @@ function CameraRig({
       (aim ? aim[1] : 0) * blend,
       lookAt.z + shakeZ + ((aim ? aim[2] - lookAt.z : 0) * blend),
     );
-    // Scenery between the eye and the fighter steps aside (StageLandmarks).
-    chaseSight.active = blend > 0.05;
-    chaseSight.eyeX = camera.position.x;
-    chaseSight.eyeZ = camera.position.z;
+    // What the scene does differently in the chase view reads this (the
+    // city cut-away rises out of it); nothing hides or lowers for it.
+    chaseSight.blend = blend;
     const perspective = camera as THREE.PerspectiveCamera;
     if (perspective.isPerspectiveCamera) {
       const fov = CAMERA_FOV_DEG + (chaseRigFor(aspect).fovDeg - CAMERA_FOV_DEG) * blend;

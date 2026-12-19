@@ -134,43 +134,14 @@ export function sightHeightBehind(
 }
 
 /**
- * The line of sight from the chase camera to its fighter, on the ground plane,
- * for scenery that could stand in it (StageLandmarks). The camera rig writes
- * it every frame; `active` is off whenever the chase view is.
+ * How far the chase view is blended in (0 is the overhead view, 1 the chase
+ * view), as the camera rig last drew it, for the scene parts that differ
+ * between the two views: the city cut-away.
+ *
+ * Nothing is lowered or hidden for the chase view: it is a 3D view, so
+ * buildings and landmarks keep their full height in it.
  */
-export const chaseSight = {
-  active: false, eyeX: 0, eyeZ: 0, x: 0, z: 0,
-};
-
-/** Scenery this close to the sight line (cells) is hidden while the chase view is on... */
-export const SIGHT_CLEARANCE = 1.7;
-/** ...and this close to the eye, where even a tree off the line fills the screen. */
-export const EYE_CLEARANCE = 2.6;
-
-/**
- * True when scenery standing at world (x, z) would hide the fighter: near the
- * ground line from the eye to the fighter (just past the fighter included),
- * or right beside the eye.
- */
-export function blocksChaseSight(
-  x: number,
-  z: number,
-  sight: typeof chaseSight = chaseSight
-): boolean {
-  if (!sight.active) return false;
-  const lineX = sight.x - sight.eyeX;
-  const lineZ = sight.z - sight.eyeZ;
-  const length2 = lineX * lineX + lineZ * lineZ;
-  const toX = x - sight.eyeX;
-  const toZ = z - sight.eyeZ;
-  if (toX * toX + toZ * toZ < EYE_CLEARANCE * EYE_CLEARANCE) return true;
-  if (length2 === 0) return false;
-  const t = (toX * lineX + toZ * lineZ) / length2;
-  if (t < 0 || t > 1.15) return false;
-  const offX = toX - lineX * t;
-  const offZ = toZ - lineZ * t;
-  return offX * offX + offZ * offZ < SIGHT_CLEARANCE * SIGHT_CLEARANCE;
-}
+export const chaseSight = { blend: 0 };
 
 /**
  * The player this screen's chase camera follows: an online screen's own seat,

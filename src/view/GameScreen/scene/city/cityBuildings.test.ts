@@ -18,7 +18,7 @@ import {
   BODY_CAP, CITY_BUILDING_STYLES, FEATURE_CAP, SOUTH_ROW_CAP, buildCityBuildings, buildingClasses,
 } from './cityBuildings';
 import {
-  CUTAWAY_SQUASH, applyCutaway, cutawayTargets, cutawayWeights, stepCutaway,
+  CUTAWAY_SQUASH, applyCutaway, cutawayTargets, cutawayWeights, fadeCutawayForChase, stepCutaway,
 } from './cutaway';
 
 // Every city map as it ships.
@@ -510,6 +510,19 @@ describe('city building cut-away', () => {
     expect(sunk.sort()).toEqual(['3,3', '3,4', '3,5', '4,3', '4,4', '4,5', '5,3', '5,4', '5,5']);
     // Clipped at the board's edge.
     expect(Array.from(cutawayTargets(3, 3, [{ x: 0, y: 2 }])).filter((s) => s < 1)).toHaveLength(2);
+  });
+
+  it('sinks nothing in the chase view, and rises with the camera as it blends in', () => {
+    const focus = [{ x: 4, y: 3 }];
+    // Overhead (no chase): exactly the overhead cut-away.
+    expect(Array.from(fadeCutawayForChase(cutawayTargets(10, 8, focus), 0)))
+      .toEqual(Array.from(cutawayTargets(10, 8, focus)));
+    // Halfway behind the fighter: the sunk cells are halfway back up.
+    const half = fadeCutawayForChase(cutawayTargets(10, 8, focus), 0.5);
+    expect(half[3 * 10 + 4]).toBeCloseTo((1 + CUTAWAY_SQUASH) / 2);
+    // Fully in the chase view: every building at full height.
+    expect(Array.from(fadeCutawayForChase(cutawayTargets(10, 8, focus), 1)).every((s) => s === 1))
+      .toBe(true);
   });
 
   it('eases toward its targets, and snaps at once under reduced motion', () => {

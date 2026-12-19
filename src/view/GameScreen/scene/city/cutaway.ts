@@ -43,19 +43,18 @@ export function cutawayTargets(
 }
 
 /**
- * The chase camera looks along the board, not down on it: every cell `blocks`
- * says stands in its line of sight to the fighter sinks as well.
+ * The cut-away belongs to the overhead view: it sinks the rows south of what
+ * must be seen because that camera looks north and down over them. The chase
+ * view looks along the board from any side and is a 3D view, so nothing sinks
+ * in it. `chase` is how far the chase view is blended in (0 to 1): the sunk
+ * cells rise with the camera as it moves behind the fighter, and sink back as
+ * it returns overhead.
  */
-export function sinkInSight(
-  width: number,
-  height: number,
-  out: Float32Array,
-  blocks: (x: number, y: number) => boolean
-): Float32Array {
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      if (blocks(x, y)) out[y * width + x] = CUTAWAY_SQUASH;
-    }
+export function fadeCutawayForChase(out: Float32Array, chase: number): Float32Array {
+  if (chase <= 0) return out;
+  const keep = Math.max(0, 1 - chase);
+  for (let index = 0; index < out.length; index += 1) {
+    out[index] = 1 - (1 - out[index]) * keep;
   }
   return out;
 }

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GameConfig } from '../../../engine/types';
 import {
-  CHASE, blocksChaseSight, chasePose, chaseRigFor, chasedSeat, nextHeading, sightHeightBehind,
+  CHASE, chasePose, chaseRigFor, chasedSeat, nextHeading, sightHeightBehind,
   startHeading,
 } from './chaseCamera';
 import { FOG_NEAR_PAD, farCornerViewDepth, farEdgeViewDepth } from './StageAtmosphere';
@@ -50,23 +50,6 @@ describe('the chase camera rig', () => {
       const height = sightHeightBehind(0.5, FIGHTER_CHEST_Y, chaseRigFor(aspect));
       expect(height).toBeGreaterThan(WALL_HEIGHT);
     });
-  });
-});
-
-describe('scenery in the line of sight', () => {
-  const sight = {
-    active: true, eyeX: 0, eyeZ: 0, x: 0, z: -4,
-  };
-
-  it('hides what stands between the eye and the fighter, and beside the eye', () => {
-    expect(blocksChaseSight(0.5, -2, sight)).toBe(true);
-    expect(blocksChaseSight(2, 0.5, sight)).toBe(true);
-  });
-
-  it('keeps what stands well beside the line or past the fighter, and everything overhead', () => {
-    expect(blocksChaseSight(3.5, -3, sight)).toBe(false);
-    expect(blocksChaseSight(0, -8, sight)).toBe(false);
-    expect(blocksChaseSight(0.5, -2, { ...sight, active: false })).toBe(false);
   });
 });
 

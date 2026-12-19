@@ -11,10 +11,10 @@ import { buildVillageBuildings } from './villageBuildings';
 import { buildCityOutskirts } from './cityOutskirts';
 import { RiverBoats, boatMatrix } from './riverProps';
 import {
-  CutawayWeights, FocusCell, applyCutaway, cutawayTargets, cutawayWeights, stepCutaway, sinkInSight,
+  CutawayWeights, FocusCell, applyCutaway, cutawayTargets, cutawayWeights, fadeCutawayForChase,
+  stepCutaway,
 } from './cutaway';
-import { blocksChaseSight, chaseSight } from '../chaseCamera';
-import { toWorld } from '../sceneSpace';
+import { chaseSight } from '../chaseCamera';
 
 // One geometry pair per mask object. sceneTileMask keeps one mask per map,
 // look and contrast setting, so a rematch or a remount builds nothing, and
@@ -242,12 +242,6 @@ export function cutawayFocus(
   return focus.filter(({ x, y }) => visible.has(`${Math.round(x)},${Math.round(y)}`));
 }
 
-/** True for a board cell standing in the chase camera's line of sight. */
-function blocksCellSight(x: number, y: number): boolean {
-  const [wx, , wz] = toWorld(x, y);
-  return blocksChaseSight(wx, wz);
-}
-
 /** A building in explored but unseen ground: as dark as the fogged walls read. */
 export const FOG_TONE = 0.5;
 
@@ -292,8 +286,8 @@ function weightsFor(geometry: THREE.BufferGeometry, width: number, height: numbe
 /**
  * A city's buildings. The mass is the board's walls, so it always draws; the
  * detail (windows, balconies, terraces, crossings, rails, chains) follows the
- * scenery setting. Hiding a mesh links nothing. Every frame the cut-away sinks
- * the buildings in front of whatever must stay visible.
+ * scenery setting. Hiding a mesh links nothing. Every frame the overhead
+ * view's cut-away sinks the buildings in front of whatever must stay visible.
  */
 function CityBuildingsBase({
   mask,
@@ -376,7 +370,8 @@ function CityBuildingsBase({
     if (!built || !cut) return;
     const focus = cutawayFocus(readState(), fog ? visibleCells : null);
     cutawayTargets(cut.width, cut.height, focus, cut.target);
-    if (chaseSight.active) sinkInSight(cut.width, cut.height, cut.target, blocksCellSight);
+    // Overhead only: in the chase view every building keeps its full height.
+    fadeCutawayForChase(cut.target, chaseSight.blend);
     const moved = stepCutaway(cut.shown, cut.target, delta, reducedMotion);
     if (!moved && !dirty.current) return;
     dirty.current = false;
