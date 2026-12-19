@@ -284,11 +284,14 @@ first cleared, then rebuilt, thriving and festival. Between missions the hub
 - **Village:** the canon villagers, standing, rebuild stage and the board.
 - **Shop:** the shop.
 - **Secrets:** each village's three secrets with a rough location and reward.
-  Finding all three pays Embers and unlocks that village's scarf.
+  Finding all three pays Embers and unlocks that village's scarf. A village's
+  archive fragment is its shinobi's character fragment
+  (`content/characterFragments.ts`): finding them all unlocks that shinobi,
+  as clearing the village does.
 
 The first deploy to a village, from the hub or the Mission Deck, plays a short
 story scene with portraits. The scene can be skipped and replayed from the
-hub. The save is versioned (`STORY_PROGRESS_VERSION`, now 6) and migrates
+hub. The save is versioned (`STORY_PROGRESS_VERSION`, now 7) and migrates
 older saves forward.
 
 ## Online Room Flow

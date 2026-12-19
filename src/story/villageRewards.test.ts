@@ -1,6 +1,7 @@
 import {
   DEFAULT_STORY_PROGRESS,
   STORY_PROGRESS_KEY,
+  STORY_PROGRESS_VERSION,
   StoryProgress,
   loadStoryProgress,
   saveStoryProgress,
@@ -33,7 +34,8 @@ describe('secrets, scarves and story in the save', () => {
       seenScenes: undefined,
     }));
     const progress = loadStoryProgress();
-    expect(progress.version).toBe(6);
+    // Moved forward to the current version (v7 since character fragments).
+    expect(progress.version).toBe(STORY_PROGRESS_VERSION);
     expect(progress.scarf).toBe('ember');
     expect(progress.seenScenes).toEqual([
       'hiddenLeaf:before', 'hiddenLeaf:after', 'hiddenSand:before', 'hiddenSand:after',

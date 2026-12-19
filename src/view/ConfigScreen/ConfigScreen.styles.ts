@@ -947,6 +947,16 @@ export const LockBadge = styled.span`
     color: rgba(33, 29, 26, 0.72);
     text-transform: none;
   }
+
+  /* The lines above as one sentence, for the card's description. */
+  & .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
 `;
 
 /* ---- Local Arena: one row of slot cards ---------------------------------- */

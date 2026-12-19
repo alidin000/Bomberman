@@ -491,6 +491,26 @@ describe('ConfigScreen', () => {
 
     expect(naruto).toBeDisabled();
     expect(naruto).toHaveTextContent('Clear Hidden Leaf');
+    // Or their fragments, sealed in that village.
+    expect(naruto).toHaveTextContent('or 0/1 fragments');
+    expect(naruto).toHaveAccessibleDescription(
+      'Clear Hidden Leaf, or find its fragments there: 0 of 1 found.'
+    );
+  });
+
+  it('opens a shinobi whose fragments were found, with their village not yet cleared', () => {
+    localStorage.setItem(STORY_PROGRESS_KEY, JSON.stringify({
+      ...loadStoryProgress(),
+      discoveredSecrets: ['hiddenMist-archive-fragment'],
+    }));
+    setup();
+
+    const itachi = screen.getByLabelText('Itachi player 1');
+    expect(itachi).toBeEnabled();
+    expect(itachi).not.toHaveTextContent('Locked');
+    fireEvent.click(itachi);
+    expect(itachi).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('Minato player 1, locked')).toHaveTextContent('or 0/1 fragments');
   });
 
   it('should save configuration and navigate to game screen on play', async () => {

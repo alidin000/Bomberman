@@ -10,6 +10,8 @@ import { getCharacterPowerTheme } from './characterPowerups';
 import { getHubLoreEntries } from './hubLore';
 import type { HubLoreEntry, HubLoreKind } from './hubLore';
 import { getEnemyArchetypeDefinition } from './enemies';
+import { getCharacterDefinition } from './characters';
+import { fragmentSetOf } from './characterFragments';
 
 export type VillageSecretKind = HubLoreKind;
 
@@ -120,7 +122,16 @@ function gives(area: CampaignHiddenAreaDefinition): string {
     return `An elite ${getEnemyArchetypeDefinition(area.enemyArchetype).label} ambush waits inside. Beat it for the room.`;
   }
   if (area.rewardPowerUp === 'CharacterFragment') {
-    return 'A Character Fragment: fills your ultimate at once, and pays extra Embers the first time.';
+    // A village's own fragments unlock its shinobi (characterFragments.ts).
+    const set = fragmentSetOf(area.id);
+    if (!set) {
+      return 'A Character Fragment: fills your ultimate at once, and pays extra Embers the first time.';
+    }
+    const { name } = getCharacterDefinition(set.characterId);
+    const unlocks = set.needed === 1
+      ? `finding it unlocks ${name}`
+      : `one of ${set.needed}: find them all to unlock ${name}`;
+    return `A Character Fragment of ${name}: ${unlocks}. It also fills your ultimate at once, and pays extra Embers the first time.`;
   }
   if (area.rewardPowerUp) {
     const theme = getCharacterPowerTheme(undefined, area.rewardPowerUp);
