@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { Direction, GameConfig } from '../../../engine/types';
 import {
-  CHASE, CHASE_PIVOT_Y, ChaseFrame, ChaseView, FOLLOW, chaseKeysForward, chasePose, chaseRigFor,
-  chasedSeat, followHeading, sightHeightBehind, startChaseView, startHeading, stepChaseView,
+  CHASE, CHASE_PIVOT_Y, ChaseFrame, ChaseView, FOLLOW, FORWARD_YAW, chaseKeysForward, chasePose,
+  chaseRigFor, chasedSeat, followHeading, sightHeightBehind, startChaseView, startHeading,
+  stepChaseView,
 } from './chaseCamera';
 import {
   FOG_NEAR_PAD, KEY_LIGHT_POSITION, ShadowBox, farCornerViewDepth, farEdgeViewDepth, groundAim,
@@ -27,7 +28,7 @@ describe('the chase camera heading', () => {
     expect(followHeading(heading, 'up', 0)).toBe(heading);
   });
 
-  it('follows a new walk within a third of a cell, but not a tap taken back', () => {
+  it('follows a new walk within half a cell, but not a tap taken back', () => {
     let heading = startHeading(11, 13, 'up');
     // A tap left and straight back: no swing either way.
     heading = followHeading(heading, 'left', 0.2);
@@ -93,7 +94,10 @@ describe('the chase camera turn', () => {
 
   it('eases a quarter turn in and out, at under half the old top speed', () => {
     const view = startChaseView(7, 11, 13, 'up');
-    const yaws = [...walk(view, 'right', FOLLOW.dwellCells + 0.05), ...stand(view, { facing: 'right' }, 1)];
+    const yaws = [
+      ...walk(view, 'right', FOLLOW.dwellCells + 0.05),
+      ...stand(view, { facing: 'right' }, 1.5),
+    ];
     const speeds = yaws.slice(1).map((yaw, index) => (yaw - yaws[index]) / FRAME_S);
     const peak = Math.max(...speeds.map(Math.abs));
     // The old exponential ease started at 7 x 90 degrees a second.
@@ -101,7 +105,7 @@ describe('the chase camera turn', () => {
     // It starts slow (eases in) instead of at its top speed...
     const first = speeds.findIndex((speed) => speed > 0);
     expect(speeds[first]).toBeLessThan(peak / 3);
-    // ...is round well within the second, and never swings past.
+    // ...is round within a second and a half, and never swings past.
     expect(view.yaw).toBeCloseTo(Math.PI / 2, 2);
     yaws.forEach((yaw) => expect(yaw).toBeLessThanOrEqual(Math.PI / 2 + 1e-6));
   });
@@ -118,22 +122,31 @@ describe('the chase camera turn', () => {
     expect(chaseKeysForward(view)).toBe('right');
   });
 
-  it('keeps going round when the fighter turns again mid-swing', () => {
+  it('keeps going round when the fighter turns again mid-swing, the keys close behind', () => {
     const view = startChaseView(7, 11, 13, 'up');
     // Right, down and left in quick steps: the last one's short way round
     // from mid-swing would be back the way it came.
-    const yaws = [
-      ...walk(view, 'right', 0.5),
-      ...walk(view, 'down', 0.5),
-      ...walk(view, 'left', 0.5),
-      ...stand(view, { facing: 'left' }, 1.5),
+    const yaws: number[] = [];
+    let keysLag = 0;
+    const legs: [Direction, number][] = [
+      ['right', 0.6], ['down', 0.6], ['left', 0.6], ['left', 5],
     ];
+    legs.forEach(([facing, cells]) => {
+      for (let done = 0; done < cells; done += CELLS_PER_FRAME) {
+        walk(view, facing, CELLS_PER_FRAME);
+        yaws.push(view.yaw);
+        const off = view.yaw - FORWARD_YAW[chaseKeysForward(view)];
+        keysLag = Math.max(keysLag, Math.abs(Math.atan2(Math.sin(off), Math.cos(off))));
+      }
+    });
     expect(view.heading.forward).toBe('left');
     expect(Math.sin(view.yaw)).toBeCloseTo(-1, 3);
     yaws.slice(1).forEach((yaw, index) => {
       const step = Math.atan2(Math.sin(yaw - yaws[index]), Math.cos(yaw - yaws[index]));
       expect(step).toBeGreaterThanOrEqual(-1e-9);
     });
+    // The keys wait for each swing, but never stay a half turn from the picture.
+    expect(degrees(keysLag)).toBeLessThan(105);
   });
 
   it('cuts straight to the new heading with reduced motion, keys and all', () => {

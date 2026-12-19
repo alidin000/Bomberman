@@ -29,11 +29,11 @@ export const CHASE = {
   /**
    * How stiff the spring that swings the camera round to a new heading is
    * (1/s, critically damped): a quarter turn eases in and out, is half way
-   * round in 0.2 s and all but done in 0.6 s, and peaks near 265 degrees a
-   * second. The old exponential ease started at full speed, about 630
-   * degrees a second for a quarter.
+   * round in a quarter second and all but done in 0.7 s, and peaks near 230
+   * degrees a second. The old exponential ease started at full speed, about
+   * 630 degrees a second for a quarter.
    */
-  turnSpring: 8,
+  turnSpring: 7,
   /** How fast it blends between the overhead view and the chase (1/s). */
   blendRate: 2.6,
   /**
@@ -111,8 +111,8 @@ export type FollowTuning = {
 };
 
 /**
- * Tracking. The camera starts turning once the fighter has walked a third
- * of a cell the new way (about 0.1 s, so a tap that is taken back at once
+ * Tracking. The camera starts turning once the fighter has walked half a
+ * cell the new way (about 0.15 s, so a tap that is taken back at once
  * swings nothing), and swings on a soft spring (CHASE.turnSpring). Turning
  * round waits for three cells walked back, past a two-cell retreat. The
  * keys keep their meaning until the swing has ended: a player who saw it
@@ -121,12 +121,12 @@ export type FollowTuning = {
  *
  * Picked with a scripted trial: a simulated player walks two routes
  * through a pillar maze at nine reaction times (160 to 400 ms), pressing
- * keys for the view as they saw it. Keys that follow the picture made three
- * times the wrong turns; a return that ignored turns, or came after fewer
- * cells, made wrong turns where five straight cells made none.
+ * keys for the view as they saw it. Keys that follow the picture made about
+ * four times the wrong turns; a return that ignored turns, or came after
+ * fewer cells, made wrong turns where five straight cells made none.
  */
 export const FOLLOW: FollowTuning = {
-  dwellCells: 0.35,
+  dwellCells: 0.5,
   reverseCells: 3,
   keys: 'settled',
   returnCells: 5,
@@ -137,6 +137,12 @@ export const FOLLOW: FollowTuning = {
 export const LOOK_HYSTERESIS = (10 * Math.PI) / 180;
 /** A swing this close to its heading has ended (`settled` keys). */
 const SETTLED = (4 * Math.PI) / 180;
+/**
+ * `settled` keys never lag the picture by more than this: in a chain of
+ * quick turns the swing may not end before the next, and the keys must not
+ * stay a half turn from what the player sees.
+ */
+const KEYS_LAG = QUARTER + LOOK_HYSTERESIS;
 
 /**
  * The tracking heading: the fighter's facing once they have walked that way
@@ -232,8 +238,9 @@ function chaseKeys(view: ChaseView, rule: FollowKeys): Direction {
   if (view.free) return lookKeys(view.yaw, view.keys);
   if (rule === 'target') return view.heading.forward;
   if (rule === 'settled') {
-    const settled = Math.abs(wrapAngle(view.yaw - view.targetYaw)) < SETTLED;
-    return settled ? view.heading.forward : view.keys;
+    if (Math.abs(wrapAngle(view.yaw - view.targetYaw)) < SETTLED) return view.heading.forward;
+    const lag = Math.abs(wrapAngle(view.yaw - FORWARD_YAW[view.keys]));
+    return lag > KEYS_LAG ? nearestHeading(view.yaw) : view.keys;
   }
   return nearestHeading(view.yaw);
 }
