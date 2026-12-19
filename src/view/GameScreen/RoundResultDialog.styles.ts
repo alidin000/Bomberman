@@ -301,9 +301,9 @@ export const ResultIntel = styled.div`
 `;
 
 // The one main action leads at full width; the rest pair up beneath it, so
-// a finished match's five choices fit a laptop screen without scrolling. A
-// last button left on its own takes the whole row. Phones keep one column:
-// half a row there would break "Copy replay link" over two lines.
+// a finished match's choices fit a laptop screen without scrolling. A last
+// button left on its own takes the whole row. Phones keep one column, where
+// half a row is too narrow for a full label.
 export const ResultActions = styled.div`
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -311,19 +311,8 @@ export const ResultActions = styled.div`
   margin-top: ${space[300]}px;
 
   & > :first-child,
-  & > button:last-of-type:nth-of-type(even),
-  & > [role='status'] {
+  & > button:last-of-type:nth-of-type(even) {
     grid-column: 1 / -1;
-  }
-
-  /* Copy link's status line takes no room until it has something to say,
-     and stays in the page so a screen reader still hears it. */
-  & > [role='status']:empty {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
   }
 
   @media (max-width: 599px) {
