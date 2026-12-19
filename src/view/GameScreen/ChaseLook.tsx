@@ -6,6 +6,7 @@ import { getChaseSteering, subscribeChaseSteering } from '../../input/chaseSteer
 import { useChaseLook } from '../../input/chaseLook';
 import { useTouchMode } from '../../input/touchMode';
 import { radius, space, textStyles } from '../../theme/tokens';
+import { ChaseRecenterButton } from './ChaseRecenterButton';
 
 /** The one-line hints over the arena (one at a time). */
 export const CHASE_LOOK_PROMPTS = {
@@ -55,14 +56,15 @@ type ChaseLookProps = {
 };
 
 /**
- * The chase camera's free look on this screen (input/chaseLook.ts) and its
- * hints. `enabled` is whether play takes input now (no menu, dialog or
- * round end up).
+ * The chase camera's free look on this screen (input/chaseLook.ts), its
+ * hints and, on a touch screen, the Behind button. `enabled` is whether
+ * play takes input now (no menu, dialog or round end up).
  *
  * On a desktop the how-to hint stays until the player first clicks the
  * arena, and comes back for a few seconds whenever the mouse is let go. On
  * a touch screen it shows for a few seconds, once a match. In free look a
- * desktop shows how to get back behind.
+ * desktop shows how to get back behind; a touch screen shows the Behind
+ * button.
  */
 export function ChaseLook({ enabled, speed, onLockLost }: ChaseLookProps) {
   const locked = useChaseLook({ enabled, speed, onLockLost });
@@ -94,5 +96,10 @@ export function ChaseLook({ enabled, speed, onLockLost }: ChaseLookProps) {
   else if (live && view === 'track' && !locked && (hint || (!touch && !captured))) {
     prompt = touch ? CHASE_LOOK_PROMPTS.touch : CHASE_LOOK_PROMPTS.mouse;
   }
-  return <Prompt role="status" data-chase-prompt="" hidden={prompt === null}>{prompt}</Prompt>;
+  return (
+    <>
+      {touch && live && view === 'free' && <ChaseRecenterButton />}
+      <Prompt role="status" data-chase-prompt="" hidden={prompt === null}>{prompt}</Prompt>
+    </>
+  );
 }
