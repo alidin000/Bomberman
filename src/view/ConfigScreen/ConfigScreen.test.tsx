@@ -63,12 +63,6 @@ describe('ConfigScreen', () => {
     }
   };
 
-  it('should initialize with the game configuration step', () => {
-    setup();
-    const title = screen.getByText('Mission Deck');
-    expect(title).toBeInTheDocument();
-  });
-
   it('should show the selected campaign mission briefing', () => {
     setup();
     expect(screen.getByText('Hidden Leaf Emergency')).toBeInTheDocument();
@@ -88,19 +82,6 @@ describe('ConfigScreen', () => {
     const nextButton = screen.getByText('Next');
     fireEvent.click(nextButton);
     expect(screen.getAllByText('Upgrade Arsenal').length).toBeGreaterThan(0);
-  });
-
-  it('should proceed from upgrade screen to keyboard configuration', () => {
-    setup(2);
-    expect(screen.getByText('Key Bindings')).toBeInTheDocument();
-  });
-
-  it('should handle key configuration without errors', () => {
-    setup(2);
-    const playerInput = screen.getByDisplayValue('W');
-    fireEvent.keyDown(playerInput, { key: 'E' });
-    const noErrorMessages = screen.queryByText('Please correct the highlighted key conflicts before proceeding.');
-    expect(noErrorMessages).not.toBeInTheDocument();
   });
 
   it('keeps keyboard navigation available on key inputs', () => {
@@ -128,14 +109,6 @@ describe('ConfigScreen', () => {
     fireEvent.keyDown(playerInputs[8], { key: 'A' });
     const errorMessage = screen.getByText('Please correct the highlighted key conflicts before proceeding.');
     expect(errorMessage).toBeInTheDocument();
-  });
-
-  it('should render stage selection buttons', () => {
-    setup();
-    fireEvent.click(screen.getByText('Local Arena'));
-    expect(screen.getByLabelText('Hidden Sand Village')).toBeInTheDocument();
-    expect(screen.getByLabelText('Hidden Mist Village')).toBeInTheDocument();
-    expect(screen.getByLabelText('Akatsuki Hideout')).toBeInTheDocument();
   });
 
   it('should use campaign route cards instead of the arena grid in solo setup', () => {

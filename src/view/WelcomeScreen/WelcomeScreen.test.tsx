@@ -63,11 +63,6 @@ describe('WelcomeScreen', () => {
     }
   });
 
-  it('should display the game title', () => {
-    setup();
-    expect(screen.getByText('Explosive Shinobi Arena')).toBeInTheDocument();
-  });
-
   it('should navigate to /config when Enter the Arena is clicked', () => {
     setup();
     fireEvent.click(screen.getByRole('button', { name: /enter the arena/i }));

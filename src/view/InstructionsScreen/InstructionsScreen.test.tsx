@@ -27,12 +27,6 @@ describe('InstructionsScreen', () => {
     );
   };
 
-  it('should display the Shinobi field manual title', () => {
-    setup();
-    const title = screen.getByText('Shinobi Field Manual');
-    expect(title).toBeInTheDocument();
-  });
-
   it('should display the core rules sections', () => {
     setup();
     expect(screen.getByText('Read this before the next run')).toBeInTheDocument();

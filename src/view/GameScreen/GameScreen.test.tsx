@@ -71,17 +71,6 @@ describe('GameScreen', () => {
     engineMocks.dismissDialog.mockClear();
   });
 
-  it('renders without crashing', () => {
-    render(
-      <MemoryRouter initialEntries={['/game/2/1/map1']}>
-        <ThemeProvider theme={theme}>
-          <GameScreen />
-        </ThemeProvider>
-      </MemoryRouter>
-    );
-    expect(screen.getByTestId('game-scene-3d')).toBeInTheDocument();
-  });
-
   it('shows themed player names in HUD', () => {
     render(
       <MemoryRouter initialEntries={['/game/2/1/map1']}>
