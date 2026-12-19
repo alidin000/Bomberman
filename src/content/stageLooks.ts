@@ -337,10 +337,14 @@ const CITY_LOOK_DATA: Record<CityLookId, StageLookData> = {
       {
         kind: 'umbrellaPine', sector: 'far', body: '#6b5040', trim: '#4d6a3c', weight: 0.9, scale: [0.85, 1.1],
       },
-      // Trajan's Market stands about 800 m north-west of the Colosseum, past
-      // the far edge and to the left: brick, with travertine doorframes.
+      // Trajan's Market stands about 800 m north-west of the Colosseum
+      // (bearing about 320°): past the far edge, left of the ring at x
+      // 15-28. Brick, with travertine doorframes. At x 12 its tower stands
+      // right of the HUD's match bar at round start; nearer the corner the
+      // bar hid it and left only the curved tiers, which read as a second
+      // Colosseum.
       {
-        kind: 'trajansMarket', sector: 'far', body: '#a5634a', trim: '#dbcfb5', weight: 0, scale: [1, 1], anchor: { x: 6, y: -3 }, openSky: true,
+        kind: 'trajansMarket', sector: 'far', body: '#a5634a', trim: '#dbcfb5', weight: 0, scale: [1, 1], anchor: { x: 12, y: -2.75 }, openSky: true,
       },
     ],
   },

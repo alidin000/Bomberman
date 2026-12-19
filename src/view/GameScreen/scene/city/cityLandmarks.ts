@@ -165,19 +165,20 @@ function trajansMarketParts(): LandmarkPart[] {
     parts.push(standing(box(0.16, 0.16, 0.04), 'body', 0.16, x, 2.02, -0.82, undefined, OPENING));
   });
   // The Torre delle Milizie: a tall brick shaft, a narrower upper stage and
-  // a battlemented top.
+  // a battlemented top, low enough that the battlements stay on screen at
+  // round start (cityLandmarks.test.ts).
   const tower = { x: 1.25, z: -0.84 };
   parts.push(
-    standing(box(0.84, 2.45, 0.84), 'body', 2.45, tower.x, 0, tower.z),
-    standing(box(0.9, 0.07, 0.9), 'trim', 0.07, tower.x, 2.45, tower.z),
-    standing(box(0.64, 0.64, 0.64), 'body', 0.64, tower.x, 2.52, tower.z),
-    standing(box(0.7, 0.06, 0.7), 'trim', 0.06, tower.x, 3.16, tower.z)
+    standing(box(0.84, 2.25, 0.84), 'body', 2.25, tower.x, 0, tower.z),
+    standing(box(0.9, 0.07, 0.9), 'trim', 0.07, tower.x, 2.25, tower.z),
+    standing(box(0.64, 0.6, 0.64), 'body', 0.6, tower.x, 2.32, tower.z),
+    standing(box(0.7, 0.06, 0.7), 'trim', 0.06, tower.x, 2.92, tower.z)
   );
   [[-1, -1], [-1, 1], [1, -1], [1, 1]].forEach(([dx, dz]) => {
-    parts.push(standing(box(0.14, 0.12, 0.14), 'body', 0.12, tower.x + dx * 0.27, 3.22, tower.z + dz * 0.27));
+    parts.push(standing(box(0.14, 0.12, 0.14), 'body', 0.12, tower.x + dx * 0.27, 2.98, tower.z + dz * 0.27));
   });
   // Slit windows on the camera's face of each stage.
-  [[-0.17, 2.05, 0.84], [0.17, 2.05, 0.84], [-0.13, 2.72, 0.64], [0.13, 2.72, 0.64]]
+  [[-0.17, 1.96, 0.84], [0.17, 1.96, 0.84], [-0.13, 2.52, 0.64], [0.13, 2.52, 0.64]]
     .forEach(([dx, y, size]) => {
       const z = tower.z + size / 2;
       parts.push(standing(box(0.1, 0.22, 0.04), 'body', 0.22, tower.x + dx, y, z, undefined, OPENING));
