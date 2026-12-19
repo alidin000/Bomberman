@@ -26,9 +26,3 @@ test('the chase camera follows the human against a CPU and shows the minimap', {
     expect(overlaps, 'the minimap covers a player card').toBe(false);
   });
 });
-
-test('the classic view has no minimap', async ({ page }) => {
-  await openCpuBattle(page);
-  await waitForLiveRound(page);
-  await expect(page.getByRole('img', { name: 'minimap' })).toBeHidden();
-});

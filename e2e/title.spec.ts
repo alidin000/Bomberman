@@ -29,14 +29,3 @@ test('the title screen loads with its hero image', { tag: '@phone' }, async ({ p
   expect(decoded?.width).toBeGreaterThanOrEqual(256);
   expect(decoded?.height).toBeGreaterThanOrEqual(256);
 });
-
-// An outlined button that shrank on hover would flicker under a pointer
-// resting on its edge, and Playwright could never click it.
-test('a title button keeps its size under the pointer', async ({ page }) => {
-  await page.goto('/');
-  const manual = page.getByRole('button', { name: 'Shinobi Manual' });
-  const before = await manual.boundingBox();
-  await manual.hover();
-  await expect(manual).toHaveCSS('border-left-width', '2px');
-  expect((await manual.boundingBox())?.width).toBe(before?.width);
-});

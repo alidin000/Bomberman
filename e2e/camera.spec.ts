@@ -225,6 +225,9 @@ test('four seats on a portrait phone keep the fighter clear of both rows of card
       await expect(page.getByText(`P${index + 2} · Guest ${index + 2}`)).toBeVisible();
     }
     await Promise.all([page, ...guests].map((seat) => seat.getByRole('button', { name: 'Ready' }).click()));
+    // All four ready: the arena still waits for the host to launch it.
+    await page.waitForTimeout(250);
+    await expect(page).not.toHaveURL(/\/play$/);
     await page.getByRole('button', { name: 'Start battle' }).click();
     await expect(page).toHaveURL(new RegExp(`/online/${roomCode}/play`));
 

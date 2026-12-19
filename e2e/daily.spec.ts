@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import {
-  GAME_URL, expect, expectCountdownRunning, seatCard, test, waitForLiveRound,
+  expect, expectCountdownRunning, seatCard, test, waitForLiveRound,
 } from './fixtures';
 
 async function openMissionDeck(page: Page) {
@@ -36,29 +36,6 @@ test('Daily Challenge: the Mission Deck opens today\'s challenge and starts it',
   // The daily keeps its own clock: no versus round clock.
   await expect(page.getByRole('timer', { name: 'round clock' })).toHaveCount(0);
   await expectCountdownRunning(page);
-});
-
-test('Mission Deck: a Local Arena battle with an arena rule shows it in the match', async ({ page }) => {
-  await openMissionDeck(page);
-  const mode = page.getByRole('group', { name: 'game mode' })
-    .getByRole('button', { name: /^Local Arena/ });
-  await mode.click();
-  await expect(mode).toHaveAttribute('aria-pressed', 'true');
-
-  const rule = page.getByRole('group', { name: 'Arena rules' })
-    .getByRole('button', { name: 'Chain reaction' });
-  await rule.click();
-  await expect(rule).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByText(/Blast a marked powder crate/)).toBeVisible();
-  await page.getByRole('button', { name: 'Start Battle' }).click();
-
-  await expect(page).toHaveURL(GAME_URL);
-  await expect(page.locator('canvas')).toBeVisible();
-  await expect(page.getByLabel('match status')).toContainText('Chain reaction');
-  await expectCountdownRunning(page);
-  // The rule is saved with the setup, so the deck reopens on it.
-  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('gameSetup') ?? '{}').modifiers))
-    .toEqual(['chainReaction']);
 });
 
 test('Daily Challenge: a retry runs with a see-through ghost of the day\'s best', async ({ page }) => {

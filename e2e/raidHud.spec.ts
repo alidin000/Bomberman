@@ -9,7 +9,8 @@ import { expect, test } from './fixtures';
 // another part, on a laptop, a big desktop and a phone held either way, with
 // two to four seats, with and without the touch controls.
 //
-// Set RAID_HUD_SCREENS to a folder to keep one screenshot per screen there.
+// Set RAID_HUD_SCREENS to a folder to keep one screenshot per screen of the
+// 4-seat raid there. Without it the screenshot pass does not run.
 
 const VIEWPORTS = [
   { name: 'laptop-1366x768', width: 1366, height: 768 },
@@ -208,7 +209,7 @@ async function screenshotRaid(host: Page, guests: Page[], testInfo: TestInfo) {
     test.setTimeout(240_000);
     const { guestContexts, guests } = await startRaid(browser, page, seats);
     try {
-      if (seats === 4) await screenshotRaid(page, guests, testInfo);
+      if (seats === 4 && process.env.RAID_HUD_SCREENS) await screenshotRaid(page, guests, testInfo);
       const found: string[] = [];
       const measured: string[] = [];
       for (let view = 0; view < VIEWPORTS.length; view += 1) {

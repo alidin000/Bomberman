@@ -32,7 +32,11 @@ test('a round played out compiles no shader after GO, and Rematch starts over', 
     // drops the query, so load the match address itself with it.
     await openCpuBattle(page);
     await page.goto(`${new URL(page.url()).pathname}?perf`);
+    // A full load of the match address restores its setup from storage.
+    await expect(seatCard(page, 2)).toHaveAccessibleName(/CPU/);
     await waitForLiveRound(page);
+    // The classic view, the default, draws no chase-camera minimap.
+    await expect(page.getByRole('img', { name: 'minimap' })).toBeHidden();
     const at = await page.evaluate(() => performance.now());
     const sample = await perfSampleAfter(page, at);
     expect(sample.calls, 'the arena draws').toBeGreaterThan(0);

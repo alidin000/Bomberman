@@ -3,7 +3,6 @@ import {
   expect,
   expectClockRunning,
   expectCountdownRunning,
-  openCpuBattle,
   roundCountdown,
   seatCard,
   startCpuBattle,
@@ -60,17 +59,4 @@ test('Battle a CPU starts a live match, and Restart asks first', { tag: '@phone'
     await expect(pauseMenu).toBeHidden();
     await expectCountdownRunning(page);
   });
-});
-
-test('a match deep link renders after a client navigation', async ({ page }) => {
-  await openCpuBattle(page);
-  const matchUrl = page.url();
-
-  // A full load of the same address: the host serves the app for the deep
-  // link, every asset resolves from it, and the setup comes back from storage.
-  await page.reload();
-  await expect(page).toHaveURL(matchUrl);
-  await expect(page.locator('canvas')).toBeVisible();
-  await expect(seatCard(page, 2)).toHaveAccessibleName(/CPU/);
-  await expectCountdownRunning(page);
 });
