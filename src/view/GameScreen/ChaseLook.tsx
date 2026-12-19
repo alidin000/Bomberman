@@ -8,6 +8,8 @@ import { useTouchMode } from '../../input/touchMode';
 import { radius, space, textStyles } from '../../theme/tokens';
 import { ChaseRecenterButton } from './ChaseRecenterButton';
 import { PHONE_OR_SHORT, compactLine } from './GameScreen.styles';
+import { GO_BEAT_TICKS } from './matchView';
+import { TICK_MS } from '../../engine/constants';
 
 /** The one-line hints over the arena (one at a time). */
 export const CHASE_LOOK_PROMPTS = {
@@ -115,9 +117,20 @@ export function ChaseLook({
   }, [live, locked]);
   useEffect(() => {
     if (hintCalls === 0 || (touch && hintCalls > 1)) return undefined;
-    setHint(true);
-    const timer = window.setTimeout(() => setHint(false), LOOK_HINT_MS);
-    return () => window.clearTimeout(timer);
+    if (!touch) {
+      setHint(true);
+      const timer = window.setTimeout(() => setHint(false), LOOK_HINT_MS);
+      return () => window.clearTimeout(timer);
+    }
+    // On a touch screen the hint stands under the top row, where "GO!"
+    // stands for the first moments of play (matchView GO_BEAT_TICKS): it
+    // waits that out.
+    const start = window.setTimeout(() => setHint(true), GO_BEAT_TICKS * TICK_MS);
+    const end = window.setTimeout(() => setHint(false), GO_BEAT_TICKS * TICK_MS + LOOK_HINT_MS);
+    return () => {
+      window.clearTimeout(start);
+      window.clearTimeout(end);
+    };
   }, [hintCalls, touch]);
 
   let prompt: string | null = null;
