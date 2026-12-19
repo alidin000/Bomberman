@@ -283,24 +283,26 @@ export const ManualNav = styled('nav')({
   },
 });
 
-// Nav items: Title 5, paper on ink; mustard on hover.
+// Nav items: the display face in paper on ink, like the title screen's
+// ink buttons; the house orange on hover. 44 px tall on touch screens.
 export const ManualNavLink = styled('a')({
-  ...textStyles.title5,
+  ...textStyles.buttonSm,
   minHeight: 34,
   display: 'inline-flex',
   alignItems: 'center',
-  padding: `${space[75]}px ${space[75]}px`,
+  padding: `${space[75]}px ${space[100]}px`,
   color: 'var(--anime-paper-light)',
   textDecoration: 'none',
-  textTransform: 'uppercase',
-  letterSpacing: '0.06em',
   background: 'transparent',
-  border: '1px solid rgba(255,248,231,0.25)',
+  border: '2px solid rgba(255,248,231,0.4)',
   transition: transition(['transform'], ['color', 'background-color', 'border-color']),
+  'html[data-touch="on"] &': {
+    minHeight: 44,
+  },
   '&:hover': {
-    color: 'var(--anime-ink)',
-    borderColor: 'var(--anime-paper-light)',
-    background: 'var(--anime-mustard)',
+    color: 'var(--on-action)',
+    borderColor: 'var(--anime-ink)',
+    background: 'var(--action)',
   },
   '&:active': PRESSED,
   '&:focus-visible': {
@@ -331,7 +333,8 @@ export const ManualRuleGrid = styled('div')({
   },
 });
 
-// A rule card: a step badge and icon, a Title 3 heading and Body 6.
+// A rule card: a step badge and icon, a Heading 7 title in the display
+// face (as every other card title on the scrolls) and Body 6.
 export const ManualRuleCard = styled('article')({
   minHeight: 134,
   display: 'grid',
@@ -341,11 +344,11 @@ export const ManualRuleCard = styled('article')({
   color: 'var(--anime-ink)',
   background: 'var(--anime-paper)',
   border: '2px solid var(--anime-ink)',
+  boxShadow: 'var(--shadow-1)',
   '& strong': {
-    ...textStyles.title3,
-    color: 'var(--anime-teal)',
+    ...textStyles.heading7,
+    color: 'var(--anime-ink)',
     textTransform: 'uppercase',
-    letterSpacing: '0.06em',
   },
   '& span': {
     ...textStyles.caption3,
@@ -370,8 +373,9 @@ export const ManualRuleHeader = styled('div')({
   alignItems: 'center',
   justifyContent: 'space-between',
   gap: space[75],
+  // The deep accent: mustard on paper is under 2:1.
   '& svg': {
-    color: 'var(--anime-mustard)',
+    color: 'var(--accent)',
   },
 });
 
