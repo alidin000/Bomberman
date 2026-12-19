@@ -9,11 +9,14 @@ import {
   framingScaleFor,
   groupShift,
   hudInsets,
+  hudLayout,
+  hudZoom,
   maxFramingFor,
   screenX,
   screenY,
 } from '../cameraFraming';
 import { ARENA_FRAME_PX, canvasHudInsets } from '../canvasInsets';
+import { HudDevice, NO_HUD_DEVICE, NO_SAFE_AREA } from '../../../../input/touchLayout';
 import { toWorld } from '../sceneSpace';
 import {
   OPEN_SKY_MARGIN, SIDE_DEPTH_SHARE, StagePropInstance, placeStageProps, propKeepOut,
@@ -39,15 +42,34 @@ function cameraFor(box: { minX: number; maxX: number; minY: number; maxY: number
   return new THREE.Vector3(x, CAMERA_HEIGHT * scale, z + shift + CAMERA_BACK * scale);
 }
 
+type Screen = { name: string; width: number; height: number; device: HudDevice };
+const LAPTOP: Screen = { name: '1366x768', ...VIEW, device: NO_HUD_DEVICE };
+const SCREENS: Screen[] = [
+  LAPTOP,
+  {
+    name: '1920x1080', width: 1920, height: 1080, device: NO_HUD_DEVICE,
+  },
+  // Playwright's Pixel 7, with the touch controls up at their default size.
+  {
+    name: 'Pixel 7', width: 412, height: 839, device: { touch: 'medium', safe: NO_SAFE_AREA },
+  },
+];
+
 /**
- * Where a point `h` cells above map cell (x, y) lands on a 1366x768 screen
- * (viewport px) at round start: the canvas inside the arena frame, framed on
- * the spawn block as CameraRig frames it, as the gates measure it.
+ * Where a point `h` cells above map cell (x, y) lands on screen (viewport
+ * px) at round start: the canvas inside the arena frame, framed on the spawn
+ * block as CameraRig frames a shared screen (two players or four, the box is
+ * the same), as the gates measure it.
  */
-function spawnViewPoint(x: number, y: number, h: number): { px: number; py: number } {
-  const width = VIEW.width - 2 * ARENA_FRAME_PX;
-  const height = VIEW.height - 2 * ARENA_FRAME_PX;
-  const insets = canvasHudInsets(100, width, height);
+function spawnViewPoint(
+  x: number,
+  y: number,
+  h: number,
+  screen: Screen = LAPTOP
+): { px: number; py: number } {
+  const width = screen.width - 2 * ARENA_FRAME_PX;
+  const height = screen.height - 2 * ARENA_FRAME_PX;
+  const insets = canvasHudInsets(100, width, height, ARENA_FRAME_PX, screen.device);
   const aspect = width / height;
   const xs = PLAYER_SPAWNS.map((spawn) => spawn.x);
   const ys = PLAYER_SPAWNS.map((spawn) => spawn.y);
@@ -70,6 +92,49 @@ function spawnViewPoint(x: number, y: number, h: number): { px: number; py: numb
  * seat cards start: whatever stands in the bar's column above it is hidden.
  */
 const MATCH_BAR = { left: VIEW.width / 2 - 180, right: VIEW.width / 2 + 180, bottom: 84 };
+
+type Rect = { left: number; right: number; top: number; bottom: number };
+
+/**
+ * The HUD's panels over the arena at round start, in viewport px, as
+ * GameHUD.styles and GameScreen.styles lay them out at 100% HUD size: the
+ * match bar (MissionStrip), the top controls (TopControls, not zoomed), the
+ * player cards (as wide as the screen, as four cards nearly are) and the
+ * bottom band hudInsets keeps clear (the touch controls on a phone).
+ */
+function hudPanels(screen: Screen): Rect[] {
+  const { width: w, height: h, device } = screen;
+  const zoom = hudZoom(100, w, h);
+  // 16 px from the corner, at most 258 px wide plus padding and border; 62 px
+  // tall, 70 with touch-sized buttons.
+  const controls = {
+    left: w - 16 - 278, right: w - 16, top: 16, bottom: 16 + (device.touch ? 70 : 62),
+  };
+  const cardsTop = Math.max(78 * zoom, 84);
+  const bottomBand = {
+    left: 0, right: w, top: h * (1 - hudInsets(100, w, h, device).bottom), bottom: h,
+  };
+  if (hudLayout(w, h) === 'phone') {
+    // The bar is the clock cell alone, top left; mini cards are 99 px tall.
+    const clock = {
+      left: 12, right: 12 + 120, top: 12, bottom: 74,
+    };
+    const cards = {
+      left: 0, right: w, top: cardsTop, bottom: cardsTop + 99 * zoom,
+    };
+    return [controls, bottomBand, clock, cards];
+  }
+  // 360 px wide and 62 tall (as measured in Chromium), centred, but sliding
+  // left before it would reach the controls.
+  const barLeft = zoom * Math.max(12, Math.min(w / zoom / 2 - 180, w / zoom - 360 - 290 / zoom));
+  const bar = {
+    left: barLeft, right: barLeft + 360 * zoom, top: 12 * zoom, bottom: 74 * zoom,
+  };
+  const cards = {
+    left: 0, right: w, top: cardsTop, bottom: cardsTop + 80 * zoom,
+  };
+  return [controls, bottomBand, bar, cards];
+}
 
 function propBox(prop: StagePropInstance): THREE.Box3 {
   const [x, , z] = toWorld(prop.x, prop.y);
@@ -210,5 +275,43 @@ describe('the city skylines\' famous places', () => {
     expect(top.y).toBeGreaterThan(3);
     expect(top.x).toBeGreaterThan(0.5);
     expect(top.z).toBeLessThan(-0.4);
+  });
+
+  // The tower is what tells Trajan's Market from the Colosseum on the board:
+  // under the match bar, the curved tiers alone read as a second Colosseum.
+  it('shows Rome\'s Torre delle Milizie clear of the HUD at round start, on a laptop, 1080p and a Pixel 7', () => {
+    const [market] = placeStageProps(getLook('rome'), MAP, MAP).filter((prop) => prop.famous);
+    const position = famousGeometry('rome').getAttribute('position');
+    // The battlements and their cornice are the only parts above 2.9: their
+    // middle is the tower's axis.
+    let top = -Infinity;
+    const axis = { x: 0, z: 0, count: 0 };
+    for (let index = 0; index < position.count; index += 1) {
+      top = Math.max(top, position.getY(index));
+      if (position.getY(index) > 2.9) {
+        axis.x += position.getX(index);
+        axis.z += position.getZ(index);
+        axis.count += 1;
+      }
+    }
+    const at = (height: number, screen: Screen) => spawnViewPoint(
+      market.x + (axis.x / axis.count) * market.scale,
+      market.y + (axis.z / axis.count) * market.scale,
+      PROP_BASE_Y + height * market.scale,
+      screen
+    );
+    // Its top and its upper stage, 0.8 lower: more than the tip must show.
+    const seen = SCREENS.flatMap((screen) => [top, top - 0.8].map((height) => {
+      const { px, py } = at(height, screen);
+      const onCanvas = px > ARENA_FRAME_PX && px < screen.width - ARENA_FRAME_PX
+        && py > ARENA_FRAME_PX && py < screen.height - ARENA_FRAME_PX;
+      const underHud = hudPanels(screen).some((panel) => (
+        px > panel.left && px < panel.right && py > panel.top && py < panel.bottom
+      ));
+      return {
+        screen: screen.name, height, px: Math.round(px), py: Math.round(py), onCanvas, underHud,
+      };
+    }));
+    seen.forEach((point) => expect(point).toMatchObject({ onCanvas: true, underHud: false }));
   });
 });

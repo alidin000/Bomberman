@@ -122,8 +122,12 @@ Steps 1–4 are built. Step 5, the playtest, is next.
 - **Rome's skyline:** the Vittoriano, whose centre is the Altare della Patria,
   a memorial, gave way to Trajan's Market and the Torre delle Milizie behind
   it, about 800 m north-west of the Colosseum: an ancient market and a
-  medieval tower, with no memorial and no sculpture, as stylised massing on
-  the Vittoriano's old anchor and footprint.
+  medieval tower, with no memorial and no sculpture, as stylised massing.
+  It stands at x 12 on the far band, about 317° from the Colosseum's cell
+  (the real bearing is about 321°), so at round start the tower stands clear
+  of the HUD on a laptop, a 1080p screen and a Pixel 7. Nearer the corner,
+  at x 6, the match bar hid the tower and the Great Hall, and the tiers alone
+  read as a second Colosseum.
 
 ### Build Order
 
