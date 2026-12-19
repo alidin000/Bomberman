@@ -111,6 +111,12 @@ export type HudExtras = {
    * column, or on phones and short screens their one-line strip.
    */
   sidePanels?: boolean;
+  /**
+   * How many player cards the HUD shows, one per player. Phones fit one or
+   * two in one row; three in one row of narrow cards, which wrap to more
+   * lines; four in two rows (GameHUD.styles PlayerCards). Unset: one row.
+   */
+  seats?: number;
 };
 
 /**
@@ -120,7 +126,8 @@ export type HudExtras = {
  * - row: cards from max(78z, 84) px (below the unzoomed top controls), 80z
  *   tall with win pips: 84-164 px at 1366x768, 110-220 px at 1920x1080.
  * - phone: mini cards from the same top, 99z tall; a CPU badge or the
- *   numbers wrap at a HUD size over 100%, up to 134z with three players.
+ *   numbers wrap at a HUD size over 100%, up to 134z. Three or four
+ *   players take more (PHONE_THREE_CARD_PX below).
  *   The bottom edge keeps a 43z one-line strip (the campaign objective, or
  *   the sudden-death banner) 12z above the edge.
  * - short: match bar (12z + 57z) and controls (18-76 px) on top; cards 80z
@@ -141,6 +148,21 @@ export type HudExtras = {
 const ROW_CARD_PX = 80;
 const PHONE_CARD_PX = 99;
 const PHONE_WRAPPED_CARD_PX = 134;
+/**
+ * More players on a phone, measured the same way on 412x915 and 360x780.
+ * Three narrow cards share the row and their text wraps to more lines: they
+ * end 202 px down at 100% (118 HUD px tall) and 286 px at 125% (151, with a
+ * CPU badge). Four stand in two rows of two, 8 HUD px apart: 96 HUD px each
+ * at 100% (to 284 px; the band keeps the one-row 99), and at 125% up to 115
+ * (to 396 px on 360 px wide). Four seats are online only, so no CPU badge
+ * widens them. Two rows may take more of the height than one: 0.51 of a
+ * 360x780 phone at 125%.
+ */
+const PHONE_THREE_CARD_PX = 118;
+const PHONE_THREE_WRAPPED_CARD_PX = 151;
+const PHONE_TWO_ROWS_WRAPPED_CARD_PX = 116;
+const PHONE_ROW_GAP_PX = 8;
+const PHONE_TWO_ROWS_CAP = 0.6;
 const PHONE_LINE_PX = 43;
 const SHORT_STRIP_PX = 69;
 const EDGE_PX = 12;
@@ -201,13 +223,21 @@ function hudBands(
   const side = Math.min(TOUCH_BAND_CAP, Math.max(0.03, (safeSidePx + touchSidePx) / w));
   if (layout === 'phone') {
     // Cards wrap only above 100%; interpolate to the measured 125% worst case.
-    const cardPx = PHONE_CARD_PX
-      + Math.max(0, Math.min(1, (zoom - 1) / 0.25)) * (PHONE_WRAPPED_CARD_PX - PHONE_CARD_PX);
-    const cardsBottomPx = safe.top + belowControls(zoom) + cardPx * zoom + AIR_PX;
+    const wrap = Math.max(0, Math.min(1, (zoom - 1) / 0.25));
+    const seats = extras.seats ?? 0;
+    const cardPx = PHONE_CARD_PX + wrap * (PHONE_WRAPPED_CARD_PX - PHONE_CARD_PX);
+    let cardsPx = cardPx;
+    if (seats === 3) {
+      cardsPx = PHONE_THREE_CARD_PX + wrap * (PHONE_THREE_WRAPPED_CARD_PX - PHONE_THREE_CARD_PX);
+    } else if (seats >= 4) {
+      const rowPx = PHONE_CARD_PX + wrap * (PHONE_TWO_ROWS_WRAPPED_CARD_PX - PHONE_CARD_PX);
+      cardsPx = 2 * rowPx + PHONE_ROW_GAP_PX;
+    }
+    const cardsBottomPx = safe.top + belowControls(zoom) + cardsPx * zoom + AIR_PX;
     // The one-line strip sits on top of a touch bottom band.
     const linePx = safe.bottom + (touch?.bottom ?? 0) + (EDGE_PX + PHONE_LINE_PX) * zoom + AIR_PX;
     return {
-      top: Math.min(0.45, cardsBottomPx / h),
+      top: Math.min(seats >= 4 ? PHONE_TWO_ROWS_CAP : 0.45, cardsBottomPx / h),
       bottom: Math.min(touch ? TOUCH_BAND_CAP : 0.2, linePx / h),
       side,
     };

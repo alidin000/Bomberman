@@ -21,6 +21,10 @@ type MatchBeatOverlayProps = {
   // Online: the match bar on the bottom edge, and the caption over it.
   // eslint-disable-next-line react/require-default-props -- defaulted to false in the signature
   matchBar?: boolean;
+  // How many player cards the HUD shows: on phones a second row of them
+  // pushes the top band, and so the versus plates, further down.
+  // eslint-disable-next-line react/require-default-props -- unset means one row
+  seats?: number;
 };
 
 // The feedback caption (GameScreen.styles FeedbackCaption) sits this far up
@@ -57,13 +61,15 @@ export function bottomPlateOffset(
 // Memoised: GameScreen renders on every engine publish, these props change
 // a few times per round.
 export const MatchBeatOverlay = React.memo(({
-  countdown, go, line, roundOver, hudScale, campaign, matchBar = false,
+  countdown, go, line, roundOver, hudScale, campaign, matchBar = false, seats,
 }: MatchBeatOverlayProps) => {
   const { width, height } = useViewportSize();
   // Touch controls and the safe area move the bands (and so the plates).
   const device = useHudDevice();
   if (!countdown && !go && !roundOver) return null;
-  const insets = hudInsets(hudScale, width, height, device, { matchBar, sidePanels: campaign });
+  const insets = hudInsets(hudScale, width, height, device, {
+    matchBar, sidePanels: campaign, seats,
+  });
   let place: React.CSSProperties = { top: Math.round(insets.top * height) + 8 };
   if (hudLayout(width, height) === 'short') place = { top: 8 };
   else if (campaign) place = { bottom: bottomPlateOffset(width, height, insets.bottom, matchBar) };
