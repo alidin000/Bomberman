@@ -5,6 +5,7 @@ import { MotionStore } from '../../hooks/motionStore';
 import { sceneStateSelector, selectHudState } from '../../hooks/useRenderState';
 import { GameHUD } from './GameHUD';
 import { GameScene3D } from './GameScene3D';
+import { ChaseMinimap } from './ChaseMinimap';
 import { CaptionLiveRegion, FeedbackCaption } from './GameScreen.styles';
 import { GamePreferences } from './gamePreferences';
 import { MatchBeatOverlay } from './MatchBeatOverlay';
@@ -64,18 +65,33 @@ export function MatchScene({
 }: MatchSceneProps) {
   const select = useMemo(() => sceneStateSelector(motion), [motion]);
   const state = useEngineSelector(store, select);
+  const readState = useMemo(() => liveState ?? (() => store.getState()), [liveState, store]);
   return state && (
-    <MemoGameScene3D
-      state={state}
-      preferences={preferences}
-      impact={impact}
-      motion={motion}
-      advanceFrame={advanceFrame}
-      liveState={liveState}
-      idle={idle}
-      localSeat={localSeat}
-      overviewSkipped={overviewSkipped}
-    />
+    <>
+      <MemoGameScene3D
+        state={state}
+        preferences={preferences}
+        impact={impact}
+        motion={motion}
+        advanceFrame={advanceFrame}
+        liveState={liveState}
+        idle={idle}
+        localSeat={localSeat}
+        overviewSkipped={overviewSkipped}
+      />
+      {preferences.cameraView === 'chase' && (
+        <ChaseMinimap
+          readState={readState}
+          reducedMotion={preferences.reducedMotion}
+          hudScale={preferences.hudScale}
+          extras={{
+            matchBar: localSeat !== null,
+            sidePanels: Boolean(state.campaign || state.boss),
+            seats: state.players.length,
+          }}
+        />
+      )}
+    </>
   );
 }
 
