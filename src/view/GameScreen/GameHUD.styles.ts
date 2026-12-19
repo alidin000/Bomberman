@@ -3,6 +3,7 @@ import { Box, LinearProgress } from '@mui/material';
 import {
   radius, space, textStyles, transition,
 } from '../../theme/tokens';
+import { ONLINE_CORNER_PX, TOP_BUTTON_PX } from '../../input/touchLayout';
 
 const PANEL_SURFACE = 'rgba(255, 248, 231, 0.94)';
 const PANEL_EDGE = 'var(--anime-ink)';
@@ -87,8 +88,6 @@ const BAR_MOTION = { transition: transition(['transform']) };
 // (belowControls, ROW_CARD_PX), so the two stay in step.
 const CONTROLS_CLEARANCE = '290px / var(--hud-zoom, 1)';
 const BELOW_CONTROLS = 'max(78px, 84px / var(--hud-zoom, 1))';
-/** A row player card's height (hudInsets ROW_CARD_PX). */
-const CARD_PX = 80;
 const PHONE = '@media (max-width: 640px)';
 const SHORT = '@media (max-height: 560px) and (min-width: 641px)';
 // Touch controls are up (input/touchMode): --touch-bottom is their band in
@@ -104,7 +103,6 @@ const IN_HUD_PX = (variable: string) => `var(${variable}, 0px) / var(--hud-zoom,
 const MATCH_BAR = '[data-match-bar] &';
 const TOUCH_MATCH_BAR = 'html[data-touch="on"] [data-match-bar] &';
 const OVER_MATCH_BAR = 'calc(80px / var(--hud-zoom, 1))';
-const OVER_TOUCH_MATCH_BAR = `calc(${IN_HUD_PX('--touch-bottom')} + 80px / var(--hud-zoom, 1))`;
 // design-system: allow a 380 px line centred between the side columns
 const MIDDLE_380 = '50% - 190px';
 
@@ -327,20 +325,21 @@ const BOTTOM_LINE = {
     [MATCH_BAR]: {
       bottom: OVER_MATCH_BAR,
     },
+    // Played by touch the bar is in the top-right corner
+    // (OnlineScreen.styles): the line stays on the touch band.
     [TOUCH_MATCH_BAR]: {
-      bottom: OVER_TOUCH_MATCH_BAR,
+      bottom: `calc(12px + ${IN_HUD_PX('--touch-bottom')})`,
     },
   },
   [SHORT]: {
     right: space[100],
     width: 'min(380px, 100% - 260px)',
-    // Under P1's card in the left column (PlayerCards), clear of the controls.
+    // Touch (the compact HUD's chips are all on the top row): on the bottom
+    // edge between the thumbs' columns.
     [TOUCH]: {
-      top: `calc(${BELOW_CONTROLS} + ${CARD_PX}px + 8px)`,
-      bottom: 'auto',
-      left: space[100],
-      right: 'auto',
-      width: 206,
+      left: `calc(12px + ${IN_HUD_PX('--touch-side')})`,
+      right: `calc(12px + ${IN_HUD_PX('--touch-side')})`,
+      width: 'auto',
     },
     // Online, the cards fill both side columns (P3 stands where the line
     // would): the line takes the middle, over the match bar, and with touch
@@ -352,9 +351,11 @@ const BOTTOM_LINE = {
       right: `max(12px, ${MIDDLE_380})`,
       width: 'auto',
     },
+    // A phone on its side: the bar is in the top-right corner
+    // (OnlineScreen.styles), so the line keeps the bottom edge.
     [TOUCH_MATCH_BAR]: {
       top: 'auto',
-      bottom: OVER_TOUCH_MATCH_BAR,
+      bottom: space[100],
       left: `max(12px + ${IN_HUD_PX('--touch-side')}, ${MIDDLE_380})`,
       right: `max(12px + ${IN_HUD_PX('--touch-side')}, ${MIDDLE_380})`,
       width: 'auto',
@@ -1043,5 +1044,238 @@ export const BossProgress = styled(LinearProgress)({
   '& .MuiLinearProgress-bar': {
     ...BAR_MOTION,
     background: 'var(--anime-vermilion)',
+  },
+});
+
+// The compact touch HUD (scene/cameraFraming compactHud): phones played by
+// touch. A clock and one small chip per player along the top edge, the
+// pause button (GameScreen, unzoomed, 44 px) in the top-right corner, and
+// nothing else over the arena: the thumbs own the bottom corners. Offsets
+// are in screen px divided by the HUD zoom, so the rows stay where
+// hudInsets expects them at any HUD size.
+const IN_SCREEN_PX = (px: number) => `calc(${px}px / var(--hud-zoom, 1))`;
+
+// Landscape: one row. P1 and P3 from the left, the clock in the middle,
+// P4 and P2 toward the pause button, as the fighters spawn.
+export const CompactRow = styled(Box)({
+  position: 'absolute',
+  top: IN_SCREEN_PX(space[75]),
+  left: IN_SCREEN_PX(space[75]),
+  // Pause in the corner and, left of it, the chase camera's recenter slot
+  // (input/touchLayout slots.recenter): two 44 px buttons and their gaps.
+  right: IN_SCREEN_PX(space[75] + TOP_BUTTON_PX + space[75] + TOP_BUTTON_PX + space[75]),
+  // Online the match bar takes the corner instead (OnlineScreen.styles).
+  [MATCH_BAR]: {
+    right: IN_SCREEN_PX(space[75] + ONLINE_CORNER_PX + space[75] + TOP_BUTTON_PX + space[75]),
+  },
+  height: 'calc(44px / var(--hud-zoom, 1))',
+  zIndex: 3,
+  display: 'grid',
+  gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)',
+  alignItems: 'center',
+  gap: space[75],
+  pointerEvents: 'none',
+});
+
+export const CompactSide = styled(Box, {
+  shouldForwardProp: (prop) => prop !== 'end',
+})<{ end: boolean }>(({ end }) => ({
+  minWidth: 0,
+  display: 'flex',
+  justifyContent: end ? 'flex-end' : 'flex-start',
+  gap: space[75],
+}));
+
+export const CompactMiddle = styled(Box)({
+  display: 'flex',
+  alignItems: 'center',
+  gap: space[50],
+});
+
+// Portrait: the clock beside the pause button, the chips on the row under
+// them (64 px down), one equal column each, P1 on the left and P2 on the
+// right.
+export const CompactClockSlot = styled(Box)({
+  position: 'absolute',
+  top: IN_SCREEN_PX(space[75]),
+  left: IN_SCREEN_PX(space[75]),
+  height: 'calc(44px / var(--hud-zoom, 1))',
+  zIndex: 3,
+  display: 'flex',
+  alignItems: 'center',
+  gap: space[50],
+  pointerEvents: 'none',
+});
+
+export const CompactChips = styled(Box)({
+  position: 'absolute',
+  top: IN_SCREEN_PX(space[700]),
+  left: IN_SCREEN_PX(space[75]),
+  right: IN_SCREEN_PX(space[75]),
+  zIndex: 3,
+  display: 'grid',
+  gridAutoFlow: 'column',
+  gridAutoColumns: 'minmax(0, 1fr)',
+  gap: space[75],
+  pointerEvents: 'none',
+});
+
+// One player: the "P1" badge, then health, bombs ready, win pips and blast
+// reach (ChipStats), with the ultimate's charge as a bar along the foot.
+// The name and portrait are in its label and the pause menu.
+export const PlayerChip = styled('section', {
+  shouldForwardProp: (prop) => !['alive', 'ready', 'chipOrder'].includes(String(prop)),
+})<{ alive: boolean; ready: boolean; chipOrder: number }>(({ alive, ready, chipOrder }) => ({
+  position: 'relative',
+  order: chipOrder,
+  boxSizing: 'border-box',
+  minWidth: 0,
+  height: 32,
+  display: 'flex',
+  alignItems: 'center',
+  gap: space[50],
+  padding: `0 ${space[50]}px`,
+  overflow: 'hidden',
+  color: 'var(--anime-ink)',
+  background: alive ? PANEL_SURFACE : 'rgba(226, 216, 194, 0.94)',
+  border: `2px solid ${ready ? 'var(--anime-mustard)' : PANEL_EDGE}`,
+  borderRadius: radius.sm,
+  boxShadow: '2px 2px 0 rgba(23, 18, 15, 0.9)',
+}));
+
+// The chip's stats in order of need, on one 20 px line: what does not fit
+// wraps to a line out of sight, whole, rather than being cut.
+export const ChipStats = styled('span')({
+  minWidth: 0,
+  height: 20,
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  columnGap: space[50],
+  rowGap: space[75],
+  overflow: 'hidden',
+});
+
+export const ChipBadge = styled(Box, {
+  shouldForwardProp: (prop) => prop !== 'slotColor' && prop !== 'textColor',
+})<{ slotColor: string; textColor: string }>(({ slotColor, textColor }) => ({
+  ...hudDisplay('sm'),
+  flex: '0 0 auto',
+  padding: `${space[25]}px ${space[50]}px`,
+  color: textColor,
+  background: slotColor,
+  border: '1px solid var(--anime-ink)',
+}));
+
+export const ChipStat = styled('span')({
+  flex: '0 0 auto',
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: space[25],
+  '& svg': {
+    width: 12,
+    height: 12,
+    flex: '0 0 auto',
+  },
+  '& strong': {
+    ...hudDisplay('base'),
+    letterSpacing: '0.02em',
+    fontVariantNumeric: 'tabular-nums',
+  },
+});
+
+export const ChipPips = styled('span')({
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: space[25],
+  flex: '0 0 auto',
+  '& > span': {
+    width: 8,
+    height: 8,
+    borderWidth: 1,
+  },
+});
+
+export const ChipOut = styled('strong')({
+  ...CAPTION,
+  flex: '0 0 auto',
+  padding: `0 ${space[50]}px`,
+  color: 'var(--anime-paper-light)',
+  background: 'var(--anime-vermilion)',
+  border: '1px solid var(--anime-ink)',
+  textTransform: 'uppercase',
+});
+
+// The ultimate's charge along the chip's foot; mustard when ready.
+export const ChipUltimate = styled(LinearProgress, {
+  shouldForwardProp: (prop) => prop !== 'ready',
+})<{ ready: boolean }>(({ ready }) => ({
+  position: 'absolute',
+  left: 0,
+  right: 0,
+  bottom: 0,
+  height: 3,
+  borderRadius: radius.none,
+  backgroundColor: 'transparent',
+  pointerEvents: 'none',
+  '& .MuiLinearProgress-bar': {
+    ...BAR_MOTION,
+    background: ready ? 'var(--anime-mustard)' : 'var(--anime-vermilion)',
+  },
+}));
+
+// The round clock as a chip: "R2" or "Time" and the digits; vermilion in
+// its last 15 s, as on the strip.
+export const ClockChip = styled(Box, {
+  shouldForwardProp: (prop) => prop !== 'urgent',
+})<{ urgent: boolean }>(({ urgent }) => ({
+  boxSizing: 'border-box',
+  height: 32,
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: space[50],
+  padding: `0 ${space[75]}px`,
+  color: urgent ? 'var(--anime-paper-light)' : 'var(--anime-ink)',
+  background: urgent ? 'var(--anime-vermilion)' : 'var(--anime-paper-light)',
+  border: '2px solid var(--anime-ink)',
+  borderRadius: radius.sm,
+  boxShadow: '2px 2px 0 var(--anime-orange)',
+  '& span': {
+    ...CAPTION,
+    color: urgent ? 'var(--anime-paper-light)' : 'var(--ink-3)',
+    textTransform: 'uppercase',
+  },
+  '& strong': {
+    ...hudDisplay('lg'),
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: space[25],
+    fontVariantNumeric: 'tabular-nums',
+    whiteSpace: 'nowrap',
+  },
+  '& svg': {
+    width: 14,
+    height: 14,
+    flex: '0 0 auto',
+  },
+}));
+
+// Landscape: sudden death beside the clock, in the top row, so it needs no
+// band of its own. Static, led by the hazard sign.
+export const SuddenDeathChip = styled(Box)({
+  boxSizing: 'border-box',
+  height: 32,
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: space[50],
+  padding: `0 ${space[75]}px`,
+  color: 'var(--anime-paper-light)',
+  background: 'var(--anime-vermilion)',
+  border: '2px solid var(--anime-ink)',
+  borderRadius: radius.sm,
+  '&::before': HAZARD_SIGN,
+  '& strong': {
+    ...hudDisplay('base'),
+    whiteSpace: 'nowrap',
   },
 });

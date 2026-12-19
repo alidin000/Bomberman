@@ -8,9 +8,11 @@ import { blastPreviewCells, bombDetonationTimes } from './scene/bombFuse';
 import { PLAYER_SLOT_COLORS } from './playerSlots';
 import { ARENA_FRAME_PX, canvasHudInsets } from './scene/canvasInsets';
 import {
-  HudExtras, HudLayout, ScreenInsets, hudLayout,
+  HudExtras, HudLayout, ScreenInsets, compactHud, hudLayout,
 } from './scene/cameraFraming';
 import { useHudDevice } from '../../input/touchMode';
+import { HudDevice, touchPadReach } from '../../input/touchLayout';
+import { getTouchPreferences } from '../../input/touchPreferences';
 import { EASE_OUT, radius } from '../../theme/tokens';
 
 // The chase camera sees ahead, not behind: this map shows the whole board,
@@ -59,17 +61,56 @@ const Frame = styled.div({
 });
 
 /** Where the map's frame stands in the scene box, in px; unset sides stay CSS's. */
-export type MinimapPlace = { top?: number; bottom?: number; right?: number; size: number };
+export type MinimapPlace = {
+  top?: number; bottom?: number; right?: number; left?: number; size: number;
+};
+
+/**
+ * A phone in landscape: the pad's column (left, or right when left-handed)
+ * and how far up from the box's bottom the pad ring reaches.
+ */
+export type MinimapPadColumn = { side: 'left' | 'right'; reach: number };
+// The map's size there: at least 64 px, at most 104 px.
+const PAD_COLUMN_MAP_PX = { min: 64, max: 104 };
+// The frame's 2 px keyline and 4 px padding on each side.
+const FRAME_EXTRA_PX = 12;
+
+/**
+ * The pad's column on a phone in landscape played by touch, for a scene box
+ * inset ARENA_FRAME_PX from a `width` x `height` screen; null elsewhere.
+ */
+export function minimapPadColumn(
+  device: HudDevice,
+  width: number,
+  height: number,
+  leftHanded: boolean
+): MinimapPadColumn | null {
+  if (!device.touch || compactHud(width, height, true) !== 'landscape') return null;
+  return {
+    side: leftHanded ? 'right' : 'left',
+    reach: touchPadReach(device.touch) + device.safe.bottom - ARENA_FRAME_PX,
+  };
+}
 
 export function minimapPlace(
   box: { width: number; height: number },
   insets: ScreenInsets,
   touch: boolean,
-  layout: HudLayout
+  layout: HudLayout,
+  padColumn: MinimapPadColumn | null = null
 ): MinimapPlace {
   const size = Math.min(MAP_PX, Math.floor(box.width * MAX_WIDTH_SHARE));
   if (!touch) return { bottom: Math.round(insets.bottom * box.height + 8), size };
   const top = Math.round(insets.top * box.height + 8);
+  if (padColumn) {
+    // A phone in landscape (GameHUD's compact row): the side columns are the
+    // thumbs', so the map stands in the pad's, under the top row and above
+    // the ring, clear of the open middle.
+    const room = Math.floor(box.height - padColumn.reach - 8 - top - FRAME_EXTRA_PX);
+    const padSize = Math.max(PAD_COLUMN_MAP_PX.min, Math.min(PAD_COLUMN_MAP_PX.max, room));
+    // On the right, the frame's own CSS right (12 px in from the safe area).
+    return padColumn.side === 'left' ? { top, left: 8, size: padSize } : { top, size: padSize };
+  }
   if (layout !== 'short') return { top, size };
   // Short landscape screens with touch controls: P2's and P4's cards stand in
   // the right column just under the top band (GameHUD.styles SIDE_COLUMNS),
@@ -216,16 +257,30 @@ export function ChaseMinimap({
           layout.extras
         );
         // The touch controls own the bottom corners.
+        const screenWidth = box.width + 2 * ARENA_FRAME_PX;
+        const screenHeight = box.height + 2 * ARENA_FRAME_PX;
+        const padColumn = minimapPadColumn(
+          layout.device,
+          screenWidth,
+          screenHeight,
+          getTouchPreferences().leftHanded
+        );
         const place = minimapPlace(
           box,
           insets,
           Boolean(layout.device.touch),
-          hudLayout(box.width + 2 * ARENA_FRAME_PX, box.height + 2 * ARENA_FRAME_PX)
+          hudLayout(screenWidth, screenHeight),
+          padColumn
         );
         const px = (value: number | undefined) => (value === undefined ? '' : `${value}px`);
         frame.style.top = px(place.top);
         frame.style.bottom = px(place.bottom);
         frame.style.right = px(place.right);
+        // From the left, the map clears the safe area (a notch) as the
+        // frame's CSS right does; the right side then no longer applies.
+        frame.style.left = place.left === undefined
+          ? '' : `calc(${place.left}px + env(safe-area-inset-left, 0px))`;
+        if (place.left !== undefined) frame.style.right = 'auto';
         mapPx = place.size;
         frame.style.width = `${mapPx + 12}px`;
         frame.style.height = `${mapPx + 12}px`;

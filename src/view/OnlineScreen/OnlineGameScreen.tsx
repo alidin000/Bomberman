@@ -216,9 +216,12 @@ export function OnlineGameScreen() {
     <GameBackground data-match-bar="">
       <MatchHud store={engine.store} scale={preferences.hudScale} />
       <MatchNetworkBar aria-label="online match status">
-        <strong>{online.roomId}</strong>
-        <span>{online.seat === null ? '' : `P${online.seat + 1}`}</span>
-        <span>{online.connected ? 'Connected' : 'Reconnecting'}</span>
+        {/* data-room-detail: left out on a phone on its side (the bar is in a corner). */}
+        <strong data-room-detail="">{online.roomId}</strong>
+        <span data-room-detail="">{online.seat === null ? '' : `P${online.seat + 1}`}</span>
+        <span data-room-detail={online.connected ? '' : undefined}>
+          {online.connected ? 'Connected' : 'Reconnecting'}
+        </span>
         {online.connected && <NetworkQuality rttMs={online.rttMs} />}
         <CompactButton size="small" color="inherit" startIcon={<ExitToAppIcon />} onClick={leave}>Leave</CompactButton>
       </MatchNetworkBar>

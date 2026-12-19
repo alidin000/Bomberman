@@ -93,6 +93,45 @@ test('a local match frames both fighters and keeps them on screen as one runs of
   expect((await cameraProbe(page))?.marginMisses).toBe(0);
 });
 
+test('a phone turned on its side keeps the arena clear and lets go of the controls', { tag: '@phone' }, async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'The compact HUD is for touch screens');
+  await openCpuBattle(page);
+  await reloadWithProbe(page);
+  await waitForLiveRound(page);
+  await expect.poll(() => liveFrames(page), { timeout: 60_000 }).toBeGreaterThan(0);
+  expect(await hudOutsideBands(page)).toEqual([]);
+
+  // A thumb holds the pad to the right while the phone turns.
+  const ring = page.locator('[data-touch-stick]');
+  const zone = await page.locator('[data-touch-pad]').boundingBox();
+  expect(zone, 'the pad is on screen').not.toBeNull();
+  const start = { x: (zone?.x ?? 0) + 60, y: (zone?.y ?? 0) + (zone?.height ?? 0) - 80 };
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchMove', touchPoints: [{ x: start.x + 50, y: start.y }],
+  });
+  await expect(ring).toHaveAttribute('data-held', 'right');
+  await page.setViewportSize({ width: 915, height: 412 });
+
+  // Nothing stays held, and the HUD is one row of chips across the top.
+  await expect(ring).not.toHaveAttribute('data-held');
+  await expect(ring).not.toHaveAttribute('data-active');
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  const chips = page.locator('section[role="group"][aria-label^="P"]');
+  const tops = await chips.evaluateAll((elements) => elements.map(
+    (element) => Math.round(element.getBoundingClientRect().top)
+  ));
+  expect(new Set(tops).size).toBe(1);
+  await expect.poll(async () => (await cameraProbe(page))?.insets?.top ?? 1).toBeLessThan(0.2);
+  // The middle of the screen is the arena's: the bands stop short of it,
+  // and every part of the HUD stands inside them.
+  const insets = (await cameraProbe(page))?.insets;
+  expect(insets?.side ?? 1).toBeLessThan(0.25);
+  expect(insets?.bottom ?? 1).toBeLessThan(0.2);
+  expect(await hudOutsideBands(page)).toEqual([]);
+});
+
 test('online, each browser follows its own seat, also after a reload', async ({ browser, page }) => {
   const guestContext = await browser.newContext();
   const guest = await guestContext.newPage();
@@ -194,7 +233,7 @@ test('a raid keeps its fighter clear of the boss panels, its health bar and the 
   }
 });
 
-test('four seats on a portrait phone keep the fighter clear of both rows of cards', async ({ browser, page }) => {
+test('four seats on a portrait phone keep the fighter clear of the row of chips', async ({ browser, page }) => {
   // Small guest windows: every seat renders the match on software WebGL.
   const guestContexts = await Promise.all([2, 3, 4].map(() => (
     browser.newContext({ viewport: { width: 480, height: 360 } })
@@ -231,7 +270,7 @@ test('four seats on a portrait phone keep the fighter clear of both rows of card
     await page.getByRole('button', { name: 'Start battle' }).click();
     await expect(page).toHaveURL(new RegExp(`/online/${roomCode}/play`));
 
-    // A phone held upright, its touch controls up: four cards in two rows.
+    // A phone held upright, its touch controls up: four chips in one row.
     await page.setViewportSize({ width: 412, height: 915 });
     await reloadWithProbe(page);
     await expect(page.getByLabel('online match status')).toContainText(/\d+ ms/, { timeout: 45_000 });
@@ -241,16 +280,14 @@ test('four seats on a portrait phone keep the fighter clear of both rows of card
     await expect(page.locator('html')).toHaveAttribute('data-touch', 'on');
     const cards = page.locator('section[role="group"][aria-label^="P"]');
     await expect(cards).toHaveCount(4);
-    const boxes = await cards.evaluateAll((elements) => elements.map((element) => {
-      const box = element.getBoundingClientRect();
-      return { top: box.top, bottom: box.bottom };
-    }));
-    const firstRowFoot = Math.min(...boxes.map((box) => box.bottom));
-    expect(boxes.filter((box) => box.top >= firstRowFoot)).toHaveLength(2);
+    const tops = await cards.evaluateAll((elements) => elements.map(
+      (element) => Math.round(element.getBoundingClientRect().top)
+    ));
+    expect(new Set(tops).size).toBe(1);
 
     await expect.poll(() => liveFrames(page), { timeout: 60_000 }).toBeGreaterThan(0);
     expect((await cameraProbe(page))?.framed).toEqual(['player1']);
-    // Both rows of cards, the match bar and the controls lie in the bands.
+    // The chips, the match bar and the controls lie in the bands.
     expect(await hudOutsideBands(page)).toEqual([]);
     const before = await liveFrames(page);
     // Keys would put the touch controls away: this checks standing play.

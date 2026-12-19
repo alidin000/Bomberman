@@ -76,6 +76,11 @@ export const ButtonContainer = styled.div`
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: ${space[100]}px;
 
+  /* Resume alone (a phone played by touch) spans the row. */
+  & > :only-child {
+    grid-column: 1 / -1;
+  }
+
   @media (max-width: 480px) {
     grid-template-columns: 1fr;
   }

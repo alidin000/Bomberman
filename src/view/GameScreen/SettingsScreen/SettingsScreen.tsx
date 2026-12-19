@@ -22,6 +22,9 @@ import { SettingsScreenProps } from '../../../constants/props';
 import { MatchConfirmDialog, MatchConfirmKind } from './MatchConfirmDialog';
 import { TouchSettings } from './TouchSettings';
 import { ChaseSettings } from './ChaseSettings';
+import { useTouchMode } from '../../../input/touchMode';
+import { compactHud } from '../scene/cameraFraming';
+import { useViewportSize } from '../useViewportSize';
 
 // `onClose` goes back to wherever settings were opened from (the pause menu
 // or live play); `onResume` always gives play back.
@@ -40,6 +43,11 @@ const SettingsScreen: React.FC<Props> = (
   }
 ) => {
   const navigate = useNavigate();
+  // A phone played by touch opens this from the pause menu, which already
+  // holds Restart and Quit, and has no keyboard to rebind: Resume alone
+  // leaves the settings themselves the room.
+  const viewport = useViewportSize();
+  const compact = compactHud(viewport.width, viewport.height, useTouchMode()) !== null;
   // Restart and Quit both wipe the match, so both ask first.
   const [confirmKind, setConfirmKind] = useState<MatchConfirmKind | null>(null);
 
@@ -53,22 +61,28 @@ const SettingsScreen: React.FC<Props> = (
     <StyledSettingsDialog open={open} onClose={onClose} aria-labelledby="settings-dialog-title">
       <SettingsTitle id="settings-dialog-title">Match Command</SettingsTitle>
       <DialogContent>
-        <SettingsIntro>
-          Resume the arena, restart this setup, rebind controls, or return to the dojo.
-        </SettingsIntro>
+        {!compact && (
+          <SettingsIntro>
+            Resume the arena, restart this setup, rebind controls, or return to the dojo.
+          </SettingsIntro>
+        )}
         <ButtonContainer>
           <SettingsButton variant="contained" startIcon={<PlayArrowIcon />} onClick={onResume ?? onClose}>
             Resume Game
           </SettingsButton>
-          <SettingsButton variant="outlined" startIcon={<RestartAltIcon />} onClick={() => setConfirmKind('restart')}>
-            Restart Same Setup
-          </SettingsButton>
-          <SettingsButton variant="outlined" startIcon={<KeyboardIcon />} onClick={onModifyControls}>
-            Modify Controls
-          </SettingsButton>
-          <SettingsButton variant="outlined" color="warning" startIcon={<ExitToAppIcon />} onClick={() => setConfirmKind('quit')}>
-            Quit Game
-          </SettingsButton>
+          {!compact && (
+            <>
+              <SettingsButton variant="outlined" startIcon={<RestartAltIcon />} onClick={() => setConfirmKind('restart')}>
+                Restart Same Setup
+              </SettingsButton>
+              <SettingsButton variant="outlined" startIcon={<KeyboardIcon />} onClick={onModifyControls}>
+                Modify Controls
+              </SettingsButton>
+              <SettingsButton variant="outlined" color="warning" startIcon={<ExitToAppIcon />} onClick={() => setConfirmKind('quit')}>
+                Quit Game
+              </SettingsButton>
+            </>
+          )}
         </ButtonContainer>
         <PreferenceSection aria-labelledby="accessibility-settings-title">
           <h3 id="accessibility-settings-title">

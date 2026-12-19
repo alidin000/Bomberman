@@ -216,6 +216,15 @@ export const TouchControls = React.memo(({
     if (!enabled) releaseAll();
   }, [enabled, releaseAll]);
 
+  // Turning the phone moves every control out from under the thumbs, and
+  // not every browser cancels the touches: let go, so nothing stays held.
+  const orientationRef = useRef(layout.orientation);
+  useEffect(() => {
+    if (orientationRef.current === layout.orientation) return;
+    orientationRef.current = layout.orientation;
+    releaseAll();
+  }, [layout.orientation, releaseAll]);
+
   // A held key outlives a lost touch, so let go of everything whenever the
   // page stops getting events: blur, a hidden tab, or unmount.
   useEffect(() => {

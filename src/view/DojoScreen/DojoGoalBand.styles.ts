@@ -1,5 +1,5 @@
 import styled from '@emotion/styled';
-import { textStyles } from '../../theme/tokens';
+import { space, textStyles } from '../../theme/tokens';
 
 // The goal line sits where the HUD already keeps players out (hudInsets in
 // scene/cameraFraming), so it needs no band of its own:
@@ -13,6 +13,20 @@ const PHONE = '@media (max-width: 640px)';
 const SHORT = '@media (max-height: 560px) and (min-width: 641px)';
 // Both small layouts show the goal as one line.
 const ONE_LINE = '@media (max-width: 640px), (max-height: 560px)';
+// A phone played by touch (scene/cameraFraming compactHud): the thumbs own
+// the bottom edge, so the line moves into the HUD's top row, which the
+// camera already keeps players out of. Upright it takes the clock's place
+// left of the pause button and the recenter slot (8 + 44 + 8 + 44 + 8 px);
+// on its side, the middle of the row between P1's chip and those buttons.
+const TOUCH = 'html[data-touch="on"] &';
+const COMPACT_UPRIGHT = '@media (max-width: 640px) and (orientation: portrait)';
+const COMPACT_SIDEWAYS = '@media (max-width: 640px) and (orientation: landscape), '
+  + '(max-height: 560px) and (orientation: landscape)';
+const IN_SCREEN = (px: number, inset: string) => (
+  `calc((${px}px + env(safe-area-inset-${inset}, 0px)) / var(--hud-zoom, 1))`
+);
+// design-system: allow keeps the centred line clear of P1's chip and the buttons
+const SIDEWAYS_WIDTH = 'min(380px, 100% - 352px)';
 
 export const DojoBandRoot = styled('div', {
   shouldForwardProp: (prop) => prop !== 'hudZoom',
@@ -71,6 +85,29 @@ export const DojoBand = styled('section')({
     gap: 0,
     alignContent: 'center',
   },
+  [COMPACT_UPRIGHT]: {
+    [TOUCH]: {
+      top: IN_SCREEN(space[75], 'top'),
+      bottom: 'auto',
+      left: IN_SCREEN(space[75], 'left'),
+      right: IN_SCREEN(space[700] + space[600], 'right'),
+      width: 'auto',
+      height: 'calc(44px / var(--hud-zoom, 1))',
+      minHeight: 0,
+    },
+  },
+  [COMPACT_SIDEWAYS]: {
+    [TOUCH]: {
+      top: IN_SCREEN(space[75], 'top'),
+      bottom: 'auto',
+      left: '50%',
+      right: 'auto',
+      width: SIDEWAYS_WIDTH,
+      height: 'calc(44px / var(--hud-zoom, 1))',
+      minHeight: 0,
+      transform: 'translateX(-50%)',
+    },
+  },
 });
 
 export const DojoBandHeader = styled('div')({
@@ -114,7 +151,11 @@ export const DojoGoalLine = styled('p')({
   '& kbd': {
     marginLeft: 4,
   },
-  [ONE_LINE]: { display: 'block' },
+  [ONE_LINE]: {
+    display: 'block',
+    // The touch controls have no keys to name; the goal reads alone.
+    [TOUCH]: { '& kbd': { display: 'none' } },
+  },
 });
 
 export const DojoControlRow = styled('ul')({

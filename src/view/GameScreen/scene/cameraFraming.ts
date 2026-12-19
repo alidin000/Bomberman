@@ -75,6 +75,20 @@ export function hudLayout(width: number, height: number): HudLayout {
 }
 
 /**
+ * Phones played by touch get their own HUD (GameHUD CompactHud): a pause
+ * button, a clock and one small chip per player along the top edge, so the
+ * arena keeps the middle and the sides belong to the thumbs. `landscape`
+ * puts everything on one row; `portrait` puts the chips on a second row.
+ * Null everywhere else (desktops, tablets, phones played with keys).
+ */
+export type CompactHud = 'landscape' | 'portrait' | null;
+
+export function compactHud(width: number, height: number, touch: boolean): CompactHud {
+  if (!touch || hudLayout(width, height) === 'row') return null;
+  return width > height ? 'landscape' : 'portrait';
+}
+
+/**
  * The HUD's CSS zoom: the HUD Size setting times a viewport factor, so the
  * HUD that reads at 100% on a 1366x768 laptop grows on bigger screens
  * instead of shrinking to a corner (1.41x at 1920x1080, capped at 1.5x).
@@ -167,6 +181,15 @@ const PHONE_LINE_PX = 43;
 const SHORT_STRIP_PX = 69;
 const EDGE_PX = 12;
 const AIR_PX = 8;
+/**
+ * The compact touch HUD (compactHud; GameHUD.styles Compact*): 8 px from
+ * the top, the pause button 44 px and unzoomed, chips 32 HUD px tall. On
+ * portrait phones the chips' row starts 64 px down, under the pause button.
+ */
+const EDGE_TOP_PX = 8;
+const PAUSE_PX = 44;
+const CHIP_PX = 32;
+const CHIP_ROW_TOP_PX = 64;
 
 /** Player card width at 100% HUD (GameHUD.styles PlayerCardPaper): narrower up to 900 px. */
 const CARD_WIDTH_PX = 248;
@@ -221,6 +244,23 @@ function hudBands(
   // Touch side bands (landscape): the controls plus air, from the safe edge.
   const touchSidePx = touch && touch.side > 0 ? touch.side + AIR_PX : 0;
   const side = Math.min(TOUCH_BAND_CAP, Math.max(0.03, (safeSidePx + touchSidePx) / w));
+  const compact = compactHud(width, height, Boolean(touch));
+  if (compact) {
+    // The pause button (44 px, never zoomed) sets the first row's height
+    // until a chip zoomed past it is taller.
+    const rowPx = EDGE_TOP_PX + Math.max(PAUSE_PX, CHIP_PX * zoom);
+    const chipsPx = compact === 'portrait' ? CHIP_ROW_TOP_PX + CHIP_PX * zoom : rowPx;
+    const top = Math.min(0.3, (safe.top + chipsPx + AIR_PX) / h);
+    if (compact === 'portrait') {
+      // The one-line strip (campaign objective, sudden death) on top of the controls.
+      const linePx = safe.bottom + (touch?.bottom ?? 0) + (EDGE_PX + PHONE_LINE_PX) * zoom + AIR_PX;
+      return { top, bottom: Math.min(TOUCH_BAND_CAP, linePx / h), side };
+    }
+    // Landscape: the thumbs own both side columns; a campaign's or raid's
+    // line stands on the bottom edge between them.
+    const linePx = extras.sidePanels ? (EDGE_PX + PHONE_LINE_PX) * zoom + AIR_PX : EDGE_PX;
+    return { top, bottom: Math.max(0.03, (safe.bottom + linePx) / h), side };
+  }
   if (layout === 'phone') {
     // Cards wrap only above 100%; interpolate to the measured 125% worst case.
     const wrap = Math.max(0, Math.min(1, (zoom - 1) / 0.25));
@@ -283,12 +323,17 @@ export function hudInsets(
   const w = Math.max(width, 1);
   const { safe } = device;
   const insets: ScreenInsets = { ...bands };
-  if (extras.matchBar) {
+  // A phone played by touch stands the match bar in the top-right corner
+  // (OnlineScreen.styles MatchNetworkBar), inside the top band; a raid's
+  // line keeps its place, as a campaign's does (hudBands).
+  if (extras.matchBar && !compactHud(width, height, Boolean(device.touch))) {
     const touch = device.touch ? touchBands(device.touch, touchOrientation(width, height)) : null;
     const barBottomPx = touch && touch.bottom > 0 ? safe.bottom + touch.bottom + AIR_PX : EDGE_PX;
     const barTopPx = barBottomPx + (touch ? TOUCH_MATCH_BAR_PX : MATCH_BAR_PX);
     let clearPx = barTopPx + AIR_PX;
     const layout = hudLayout(width, height);
+    // The one-line strip over the bar: on phones, and in campaigns and raids
+    // on short screens.
     if (layout === 'phone' || (layout === 'short' && extras.sidePanels)) {
       const zoom = hudZoom(hudScale, width, height);
       const lineBottomPx = safe.bottom + (touch?.bottom ?? 0) + LINE_OVER_BAR_PX;
