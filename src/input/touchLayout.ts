@@ -41,6 +41,21 @@ const CLUSTER_GAP = 12;
 // A narrow portrait phone draws the ring at rest smaller, down to this,
 // rather than under the ultimate. The pad itself works the same at any size.
 const MIN_RING = 80;
+// The compact HUD's top row on a phone (GameHUD CompactRow, GameScreen
+// CompactTopControls): 44 px buttons 8 px in from the safe edges, Pause in
+// the corner. The row ends 60 px down; the camera keeps fighters below it.
+export const TOP_ROW_PX = 60;
+/** What stands in the top-right corner: a local match's pause button. */
+export const TOP_BUTTON_PX = 44;
+/**
+ * An online room's corner instead (OnlineScreen.styles MatchNetworkBar on a
+ * phone): the round trip and Leave, at most this wide.
+ */
+export const ONLINE_CORNER_PX = 192;
+const TOP_INSET = 8;
+// The chase camera's "behind me" button (a slot only: the button is the
+// chase controls' own).
+const RECENTER = 48;
 
 export function touchScale(size: TouchSize): number {
   return TOUCH_BOMB_PX[size] / BOMB;
@@ -58,6 +73,11 @@ export function touchOrientation(width: number, height: number): TouchOrientatio
  * camera does not jump when a pickup brings them in.
  */
 export type TouchBands = { bottom: number; side: number };
+
+/** How far the pad ring at rest reaches up from the bottom safe edge in landscape. */
+export function touchPadReach(size: TouchSize): number {
+  return Math.ceil(EDGE.landscape.y + RING * touchScale(size));
+}
 
 /**
  * How far up from the bottom safe edge the controls reach: the bomb
@@ -109,17 +129,46 @@ export type TouchLayout = {
   pad: { x: number; y: number; ring: number; knob: number };
   buttons: Record<TouchButtonId, TouchCircle>;
   bands: TouchBands;
+  /**
+   * Room kept for controls drawn by others. `recenter`: the chase camera's
+   * "behind me" button. In landscape it stands above detonate in the bomb
+   * column, under the right thumb, when that column has room below the top
+   * row; otherwise (and in portrait) it is a 44 px button in the top row,
+   * just left of the corner (Pause, or online the match bar),
+   * where GameHUD keeps the row clear for it.
+   */
+  slots: { recenter: TouchCircle };
 };
+
+function recenterSlot(
+  orientation: TouchOrientation,
+  width: number,
+  detonate: TouchCircle,
+  cornerPx: number
+): TouchCircle {
+  if (orientation === 'landscape') {
+    const y = detonate.y - detonate.size / 2 - CLUSTER_GAP - RECENTER / 2;
+    if (y - RECENTER / 2 >= TOP_ROW_PX) return { x: detonate.x, y, size: RECENTER };
+  }
+  return {
+    x: width - TOP_INSET - cornerPx - TOP_INSET - TOP_BUTTON_PX / 2,
+    y: TOP_INSET + TOP_BUTTON_PX / 2,
+    size: TOP_BUTTON_PX,
+  };
+}
 
 /**
  * The controls for a `width` x `height` safe area. Left-handed mirrors the
  * whole layout: the pad on the right, the bomb cluster on the left.
+ * `cornerPx`: how wide the top-right corner's control is (ONLINE_CORNER_PX
+ * in an online room).
  */
 export function touchLayout(
   width: number,
   height: number,
   size: TouchSize,
-  leftHanded = false
+  leftHanded = false,
+  cornerPx = TOP_BUTTON_PX
 ): TouchLayout {
   const orientation = touchOrientation(width, height);
   const s = touchScale(size);
@@ -169,5 +218,6 @@ export function touchLayout(
     },
     buttons,
     bands,
+    slots: { recenter: recenterSlot(orientation, width, buttons.detonate, cornerPx) },
   };
 }

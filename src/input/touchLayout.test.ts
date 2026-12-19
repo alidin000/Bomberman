@@ -1,5 +1,5 @@
 import {
-  TOUCH_BOMB_PX, TouchCircle, TouchSize, touchBands, touchLayout,
+  ONLINE_CORNER_PX, TOP_ROW_PX, TOUCH_BOMB_PX, TouchCircle, TouchSize, touchBands, touchLayout,
 } from './touchLayout';
 
 const VIEWS: [number, number][] = [
@@ -60,6 +60,37 @@ describe('touch control layout', () => {
           }
         });
       });
+    });
+  });
+
+  it('keeps the recenter slot clear of every control and of the arena', () => {
+    // Pause: 44 px, 8 px in from the top-right safe corner (GameScreen).
+    const pause = (width: number): TouchCircle => ({ x: width - 30, y: 30, size: 44 });
+    [...VIEWS, [740, 320], [844, 319]].forEach(([width, height]) => {
+      SIZES.forEach((size) => [false, true].forEach((leftHanded) => {
+        const layout = touchLayout(width, height, size, leftHanded);
+        const slot = layout.slots.recenter;
+        expect(slot.size).toBeGreaterThanOrEqual(44);
+        [...circles(width, height, size, leftHanded), pause(width)].forEach((other) => {
+          const apart = Math.hypot(slot.x - other.x, slot.y - other.y);
+          expect(apart - slot.size / 2 - other.size / 2).toBeGreaterThanOrEqual(8);
+        });
+        // In the top row, or below it inside a thumb's column.
+        const inTopRow = slot.y + slot.size / 2 <= TOP_ROW_PX;
+        const fromEdge = Math.min(slot.x - slot.size / 2, width - slot.x - slot.size / 2);
+        const inColumn = layout.orientation === 'landscape'
+          && slot.y - slot.size / 2 >= TOP_ROW_PX
+          && fromEdge + slot.size <= layout.bands.side + 0.5;
+        expect(inTopRow || inColumn).toBe(true);
+      }));
+    });
+    // Medium controls on a landscape phone: under the right thumb.
+    const phone = touchLayout(844, 319, 'medium');
+    expect(phone.slots.recenter.x).toBe(phone.buttons.detonate.x);
+    // Online the match bar holds the corner: the top-row slot keeps left of it.
+    [[360, 780], [412, 915], [844, 319]].forEach(([width, height]) => {
+      const slot = touchLayout(width, height, 'large', false, ONLINE_CORNER_PX).slots.recenter;
+      expect(slot.x + slot.size / 2).toBeLessThanOrEqual(width - 8 - ONLINE_CORNER_PX - 8);
     });
   });
 
