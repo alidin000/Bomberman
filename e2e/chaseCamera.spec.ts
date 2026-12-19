@@ -16,14 +16,15 @@ test('the chase camera follows the human against a CPU and shows the minimap', {
   await expect(minimap).toBeVisible();
   // It stays clear of the HUD: the pause button and both player cards.
   const map = await minimap.boundingBox();
-  const cards = page.getByRole('group', { name: /^P[12] / });
-  for (const card of await cards.all()) {
-    const box = await card.boundingBox();
+  const cards = await page.getByRole('group', { name: /^P[12] / }).all();
+  const boxes = await Promise.all(cards.map((card) => card.boundingBox()));
+  expect(boxes).toHaveLength(2);
+  boxes.forEach((box) => {
     const overlaps = !!map && !!box
       && map.x < box.x + box.width && box.x < map.x + map.width
       && map.y < box.y + box.height && box.y < map.y + map.height;
     expect(overlaps, 'the minimap covers a player card').toBe(false);
-  }
+  });
 });
 
 test('the classic view has no minimap', async ({ page }) => {

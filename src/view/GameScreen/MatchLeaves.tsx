@@ -82,7 +82,6 @@ export function MatchScene({
       {preferences.cameraView === 'chase' && (
         <ChaseMinimap
           readState={readState}
-          reducedMotion={preferences.reducedMotion}
           hudScale={preferences.hudScale}
           extras={{
             matchBar: localSeat !== null,

@@ -47,7 +47,8 @@ describe('the chase camera rig', () => {
   it('sees the fighter over a wall right behind them, on wide and tall screens', () => {
     // The wall cell behind starts half a cell back; its top is the low point.
     [16 / 9, 0.45].forEach((aspect) => {
-      expect(sightHeightBehind(0.5, FIGHTER_CHEST_Y, chaseRigFor(aspect))).toBeGreaterThan(WALL_HEIGHT);
+      const height = sightHeightBehind(0.5, FIGHTER_CHEST_Y, chaseRigFor(aspect));
+      expect(height).toBeGreaterThan(WALL_HEIGHT);
     });
   });
 });
@@ -81,7 +82,9 @@ describe('the fog in front of the chase camera', () => {
     camera.lookAt(0, CHASE.aimY, -2.1 + CHASE.ahead);
     camera.updateMatrixWorld();
     const forward = camera.getWorldDirection(new THREE.Vector3());
-    const fighterDepth = new THREE.Vector3(0, FIGHTER_CHEST_Y, -2.1).sub(camera.position).dot(forward);
+    const fighterDepth = new THREE.Vector3(0, FIGHTER_CHEST_Y, -2.1)
+      .sub(camera.position)
+      .dot(forward);
     // The old measure, from the north edge, put the fog in front of the fighter.
     expect(farEdgeViewDepth(camera, board.minZ) + FOG_NEAR_PAD).toBeLessThan(fighterDepth);
     // The south corners are about 13 cells ahead: the fog starts past them.

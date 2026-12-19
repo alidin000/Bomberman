@@ -56,7 +56,11 @@ export type ChaseHeading = {
  * length, not at the wall behind the spawn. The facing a fighter spawns with
  * is noted but does not turn the camera.
  */
-export function startHeading(y: number, mapHeight: number, facing: Direction | undefined): ChaseHeading {
+export function startHeading(
+  y: number,
+  mapHeight: number,
+  facing: Direction | undefined
+): ChaseHeading {
   return { forward: y < (mapHeight - 1) / 2 ? 'down' : 'up', lastFacing: facing };
 }
 
@@ -72,7 +76,12 @@ export function nextHeading(heading: ChaseHeading, facing: Direction | undefined
 }
 
 /** Eases `current` toward `target` the short way round. */
-export function turnYaw(current: number, target: number, deltaSeconds: number, rate: number = CHASE.turnRate): number {
+export function turnYaw(
+  current: number,
+  target: number,
+  deltaSeconds: number,
+  rate: number = CHASE.turnRate
+): number {
   const turn = Math.PI * 2;
   const diff = ((((target - current) % turn) + turn * 1.5) % turn) - Math.PI;
   return current + diff * (1 - Math.exp(-deltaSeconds * rate));
@@ -97,7 +106,12 @@ export type ChasePose = {
 };
 
 /** The camera for a fighter at world (x, z), looking along `yaw`. */
-export function chasePose(x: number, z: number, yaw: number, rig: ChaseRig = chaseRigFor(16 / 9)): ChasePose {
+export function chasePose(
+  x: number,
+  z: number,
+  yaw: number,
+  rig: ChaseRig = chaseRigFor(16 / 9)
+): ChasePose {
   const forwardX = Math.sin(yaw);
   const forwardZ = -Math.cos(yaw);
   return {
@@ -111,7 +125,11 @@ export function chasePose(x: number, z: number, yaw: number, rig: ChaseRig = cha
  * `cellsBehind` cells behind the fighter. Above a wall's 0.94 means a wall
  * there does not hide that point.
  */
-export function sightHeightBehind(cellsBehind: number, pointY: number, rig: ChaseRig = chaseRigFor(16 / 9)): number {
+export function sightHeightBehind(
+  cellsBehind: number,
+  pointY: number,
+  rig: ChaseRig = chaseRigFor(16 / 9)
+): number {
   return pointY + (rig.height - pointY) * (cellsBehind / rig.back);
 }
 
@@ -134,7 +152,11 @@ export const EYE_CLEARANCE = 2.6;
  * ground line from the eye to the fighter (just past the fighter included),
  * or right beside the eye.
  */
-export function blocksChaseSight(x: number, z: number, sight: typeof chaseSight = chaseSight): boolean {
+export function blocksChaseSight(
+  x: number,
+  z: number,
+  sight: typeof chaseSight = chaseSight
+): boolean {
   if (!sight.active) return false;
   const lineX = sight.x - sight.eyeX;
   const lineZ = sight.z - sight.eyeZ;
@@ -158,7 +180,7 @@ export function blocksChaseSight(x: number, z: number, sight: typeof chaseSight 
 export function chasedSeat(
   config: GameConfig,
   players: readonly Pick<PlayerState, 'id'>[],
-  ownSeat: number | null,
+  ownSeat: number | null
 ): number | null {
   if (ownSeat !== null) return ownSeat < players.length ? ownSeat : null;
   let human: number | null = null;

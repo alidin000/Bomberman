@@ -63,7 +63,8 @@ export function farCornerViewDepth(camera: THREE.Camera, board: BoardCorners): n
   let depth = -Infinity;
   [board.minX, board.maxX].forEach((cornerX) => {
     [board.minZ, board.maxZ].forEach((cornerZ) => {
-      depth = Math.max(depth, (cornerX - x) * FORWARD.x + (cornerZ - z) * FORWARD.z - y * FORWARD.y);
+      const ahead = (cornerX - x) * FORWARD.x + (cornerZ - z) * FORWARD.z - y * FORWARD.y;
+      depth = Math.max(depth, ahead);
     });
   });
   return depth;
@@ -83,7 +84,7 @@ function StageAtmosphereBase({
   look: StageLook;
   farEdgeZ: number;
   /** The slab's corners: with them the fog also clears a board seen from any side. */
-  // eslint-disable-next-line react/require-default-props -- optional: overhead-only callers leave it out
+  // eslint-disable-next-line react/require-default-props -- optional: callers may leave it out
   board?: BoardCorners;
 }) {
   const fogRef = useRef<THREE.Fog>(null);
@@ -108,7 +109,7 @@ function StageAtmosphereBase({
     if (fog) {
       const depth = Math.max(
         farEdgeViewDepth(camera, farEdgeZ),
-        board ? farCornerViewDepth(camera, board) : -Infinity,
+        board ? farCornerViewDepth(camera, board) : -Infinity
       );
       fog.near = Math.max(0, depth + FOG_NEAR_PAD);
       fog.far = fog.near + look.fog.range;

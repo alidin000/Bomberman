@@ -1,3 +1,5 @@
+export type CameraView = 'overhead' | 'chase';
+
 export type GamePreferences = {
   /** All sound: off silences the effects and the music. */
   soundEnabled: boolean;
@@ -23,8 +25,6 @@ export type GamePreferences = {
    */
   cameraView: CameraView;
 };
-
-export type CameraView = 'overhead' | 'chase';
 
 export const GAME_PREFERENCES_KEY = 'shinobiGamePreferences';
 

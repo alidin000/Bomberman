@@ -107,7 +107,12 @@ function famousGeometry(
   return merged;
 }
 
-function placeProp(mesh: THREE.InstancedMesh, prop: StagePropInstance, index: number, hidden: boolean) {
+function placeProp(
+  mesh: THREE.InstancedMesh,
+  prop: StagePropInstance,
+  index: number,
+  hidden: boolean
+) {
   const [wx, , wz] = toWorld(prop.x, prop.y);
   PROP_POSITION.set(wx, PROP_BASE_Y, wz);
   PROP_QUATERNION.setFromAxisAngle(UP, prop.rotation);

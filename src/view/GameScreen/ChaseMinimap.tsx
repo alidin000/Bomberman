@@ -7,6 +7,7 @@ import { PLAYER_SLOT_COLORS } from './playerSlots';
 import { ARENA_FRAME_PX, canvasHudInsets } from './scene/canvasInsets';
 import { HudExtras } from './scene/cameraFraming';
 import { useHudDevice } from '../../input/touchMode';
+import { EASE_OUT, radius } from '../../theme/tokens';
 
 // The chase camera sees ahead, not behind: this map shows the whole board,
 // turned so its top is the way the camera looks (the up key's way). It is
@@ -37,7 +38,7 @@ const Frame = styled.div({
   right: 'calc(12px + env(safe-area-inset-right, 0px))',
   display: 'grid',
   placeItems: 'center',
-  borderRadius: 12,
+  borderRadius: radius.xl,
   background: 'rgba(8, 11, 20, 0.62)',
   border: '1px solid rgba(255, 255, 255, 0.18)',
   pointerEvents: 'none',
@@ -58,7 +59,7 @@ export function drawMinimap(
   context: CanvasRenderingContext2D,
   state: GameEngineState,
   chasedId: string,
-  cell: number,
+  cell: number
 ): void {
   const height = state.map.length;
   const width = state.map[0]?.length ?? 0;
@@ -82,9 +83,9 @@ export function drawMinimap(
       }
     }
   }
-  const dot = (x: number, y: number, radius: number, color: string) => {
+  const dot = (x: number, y: number, size: number, color: string) => {
     context.beginPath();
-    context.arc((x + 0.5) * cell, (y + 0.5) * cell, radius, 0, Math.PI * 2);
+    context.arc((x + 0.5) * cell, (y + 0.5) * cell, size, 0, Math.PI * 2);
     context.fillStyle = color;
     context.fill();
   };
@@ -122,12 +123,10 @@ export function drawMinimap(
  */
 export function ChaseMinimap({
   readState,
-  reducedMotion,
   hudScale,
   extras,
 }: {
   readState: () => GameEngineState | null;
-  reducedMotion: boolean;
   hudScale: number;
   extras: HudExtras;
 }) {
@@ -166,7 +165,12 @@ export function ChaseMinimap({
       if (box && box.height > 0) {
         const layout = layoutRef.current;
         const insets = canvasHudInsets(
-          layout.hudScale, box.width, box.height, ARENA_FRAME_PX, layout.device, layout.extras,
+          layout.hudScale,
+          box.width,
+          box.height,
+          ARENA_FRAME_PX,
+          layout.device,
+          layout.extras
         );
         // The touch controls own the bottom corners.
         if (layout.device.touch) {
@@ -205,7 +209,8 @@ export function ChaseMinimap({
         ref={canvasRef}
         style={{
           imageRendering: 'pixelated',
-          transition: reducedMotion ? 'none' : 'transform 260ms ease-out',
+          // Reduce motion shortens every transition (index.css).
+          transition: `transform 260ms ${EASE_OUT}`,
         }}
       />
     </Frame>

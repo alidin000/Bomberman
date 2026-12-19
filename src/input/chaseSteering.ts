@@ -17,7 +17,9 @@ let steering: ChaseSteering | null = null;
 
 export function setChaseSteering(next: ChaseSteering | null): void {
   if (next === steering) return;
-  if (next && steering && next.playerId === steering.playerId && next.forward === steering.forward) return;
+  const same = next && steering
+    && next.playerId === steering.playerId && next.forward === steering.forward;
+  if (same) return;
   steering = next;
 }
 
