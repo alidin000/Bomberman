@@ -40,6 +40,7 @@ import {
   ReplaysEmpty,
   ReplaysIntro,
 } from './ReplaysScreen.styles';
+import { CopyReplayLinkButton } from './ReplayLinkCopy';
 
 const PROBLEM_LABELS = {
   'old-version': 'Unplayable: an older version recorded it',
@@ -83,9 +84,9 @@ function describe(entry: ListedReplay): string {
 
 /**
  * The replays kept from the last few Local Arena matches (replayStorage):
- * watch one in the arena, or delete it after a confirmation. One an older
- * version recorded, or one storage damaged, stays listed as unplayable so it
- * can still be deleted.
+ * watch one in the arena, copy a link that plays it anywhere, or delete it
+ * after a confirmation. One an older version recorded, or one storage
+ * damaged, stays listed as unplayable so it can still be deleted.
  */
 export const ReplaysScreen = () => {
   const navigate = useNavigate();
@@ -181,6 +182,13 @@ export const ReplaysScreen = () => {
                         >
                           Watch
                         </Button>
+                      )}
+                      {entry.replay && (
+                        <CopyReplayLinkButton
+                          replay={entry.replay}
+                          label="Copy link"
+                          ariaLabel={`Copy link: ${label}`}
+                        />
                       )}
                       <Button
                         variant="outlined"

@@ -8,6 +8,7 @@ import { parseMapRows } from '../../engine/mapLoader';
 import { defaultMap } from '../../constants/contants';
 import { REPLAY_VERSION } from '../../network/replay';
 import { REPLAYS_STORAGE_KEY, SavedReplay } from '../../network/replayStorage';
+import { REPLAY_TOO_LONG_MESSAGE, readReplayFragment } from '../../network/replayLink';
 import { ReplaysScreen } from './ReplaysScreen';
 
 // The viewer runs the 3D scene; here it only shows which replay it got.
@@ -157,5 +158,59 @@ describe('ReplaysScreen', () => {
     );
     expect(screen.getByText(/No replays yet/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Main Menu' })).toHaveFocus();
+  });
+
+  describe('Copy link', () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>();
+    beforeEach(() => {
+      writeText.mockReset();
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    });
+    afterEach(() => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+    });
+
+    it('copies a link that plays the kept match, with the match after the "#"', async () => {
+      writeText.mockResolvedValue(undefined);
+      const kept = saved('b', 2_000);
+      store([kept]);
+      const card = showReplays().getAllByRole('listitem')[0];
+      fireEvent.click(within(card).getByRole('button', { name: /^Copy link/ }));
+
+      // The status line is always there; wait for what it says.
+      await waitFor(() => expect(within(card).getByRole('status')).toHaveTextContent('Link copied'));
+      const [url] = writeText.mock.calls[0];
+      expect(url.startsWith(`${window.location.origin}/watch#v${REPLAY_VERSION}.z.`)).toBe(true);
+      expect(await readReplayFragment(new URL(url).hash)).toEqual(kept.replay);
+    });
+
+    it('says plainly when a match is too long to share', async () => {
+      // Moves no pattern repeats, so deflate cannot shrink them below the cap.
+      let seed = 1;
+      const draw = (n: number) => {
+        seed = (seed * 16807) % 2147483647;
+        return seed % n;
+      };
+      const stream = Array.from({ length: 40_000 }, () => (
+        `t${1 + draw(2)}m${1 + draw(2)}${'udlr'[draw(4)]}${draw(3) ? '' : `b${1 + draw(2)}`}`
+      )).join('');
+      const kept = saved('b', 2_000);
+      store([{ ...kept, replay: { ...kept.replay, stream } }]);
+      const card = showReplays().getAllByRole('listitem')[0];
+      fireEvent.click(within(card).getByRole('button', { name: /^Copy link/ }));
+
+      expect(await within(card).findByText(REPLAY_TOO_LONG_MESSAGE)).toBeInTheDocument();
+      expect(writeText).not.toHaveBeenCalled();
+    });
+
+    it('shows the link to copy by hand when the clipboard is shut', async () => {
+      writeText.mockRejectedValue(new Error('denied'));
+      store([saved('b', 2_000)]);
+      const card = showReplays().getAllByRole('listitem')[0];
+      fireEvent.click(within(card).getByRole('button', { name: /^Copy link/ }));
+
+      const field = await within(card).findByRole('textbox', { name: 'replay link' });
+      expect((field as HTMLInputElement).value).toMatch(/\/watch#v\d+\.z\./);
+    });
   });
 });

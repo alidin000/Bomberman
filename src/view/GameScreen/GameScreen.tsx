@@ -343,6 +343,12 @@ export type MatchResultProps = {
   open: boolean;
   state: GameEngineState;
   restart: () => void;
+  /** The match just finished, as recorded (local and daily matches); null without one. */
+  getReplay: () => PackedReplay | null;
+};
+
+export type MatchSceneExtrasProps = {
+  store: EngineStore;
 };
 
 /**
@@ -360,6 +366,11 @@ export type GameScreenMatch = {
   renderOverlay?: (props: MatchOverlayProps) => React.ReactNode;
   /** Shown in place of the round result dialog; it also takes Start. */
   renderResult?: (props: MatchResultProps) => React.ReactNode;
+  /**
+   * Drawn in the 3D arena with everything else (the daily's ghost). Called
+   * once per match object and store: it reads anything that changes itself.
+   */
+  renderScene?: (props: MatchSceneExtrasProps) => React.ReactNode;
 };
 
 type SquareUse = { playerId: string; item: VillageInteractable };
@@ -474,6 +485,8 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
     resume();
   }, [resume]);
   useStallSpendSaver(store);
+  const renderScene = match?.renderScene;
+  const sceneExtras = useMemo(() => renderScene?.({ store }) ?? null, [renderScene, store]);
   // Only what changes with menus, pauses and round ends: the HUD, the
   // countdown and the scene subscribe to their own slices (MatchLeaves).
   const view = useEngineSelector(store, selectMatchView);
@@ -561,7 +574,9 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
   useEffect(() => {
     const replay = menuState?.phase === 'game_over' ? getFinishedReplay() : null;
     setFinishedReplay(replay);
-    if (!replay || !menuState || savedReplay.current === replay) return;
+    // The daily's run is recorded for its ghost (DailyMatchScreen), not kept here.
+    if (!replay || replay.config.mode !== 'local') return;
+    if (!menuState || savedReplay.current === replay) return;
     savedReplay.current = replay;
     const savedAt = Date.now();
     try {
@@ -981,6 +996,7 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
           // scene idles under a real pause or once the dialog covers it.
           idle={(isPaused && !dialogOpen) || resultVisible}
           overviewSkipped={overviewSkipped}
+          extras={sceneExtras}
         />
       </GameSceneContainer>
       <MatchAnnouncer
@@ -1134,7 +1150,9 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
         onCancel={handleCancelConfirm}
         onConfirm={handleConfirm}
       />
-      {menuState && match?.renderResult?.({ open: resultVisible, state: menuState, restart })}
+      {menuState && match?.renderResult?.({
+        open: resultVisible, state: menuState, restart, getReplay: getFinishedReplay,
+      })}
       {menuState && !match?.renderResult && (
         // Shown from the state the round ended on, which it keeps while it
         // fades out under the next round.
@@ -1150,6 +1168,7 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
           hubLabel={hubReturn?.label}
           onVillageHub={goToHub}
           onWatchReplay={watchReplay}
+          shareReplay={finishedReplay}
         />
       )}
       <MemoSettingsScreen

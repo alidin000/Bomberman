@@ -16,6 +16,7 @@ import {
   StyledResultDialog,
 } from '../GameScreen/RoundResultDialog.styles';
 import { describeDailyBest, formatDailyScore } from './dailyCopy';
+import { DailyGhostButton } from './DailyGhostButton';
 import { DailyScoreLines } from './DailyScreen.styles';
 
 export interface DailyRunRecord {
@@ -28,9 +29,12 @@ export interface DailyRunRecord {
  * Saves each finished run of one day's challenge once. The run's challenge
  * state is its identity (a restart makes a new one), so a re-render, a
  * remount or React's doubled effects never count a run twice.
+ * `onRecorded` hears each run once, as it is saved (the ghost keeps a new
+ * best).
  */
 export function createDailyRunRecorder(
-  dateKey: string
+  dateKey: string,
+  onRecorded?: (record: DailyRunRecord, state: GameEngineState) => void
 ): (state: GameEngineState) => DailyRunRecord {
   let saved: { run: ChallengeState | null | undefined; record: DailyRunRecord } | null = null;
   return (state) => {
@@ -38,9 +42,16 @@ export function createDailyRunRecorder(
     const run = getChallengeScore(state);
     const record = { run, ...recordDailyAttempt(dateKey, run) };
     saved = { run: state.challenge, record };
+    onRecorded?.(record, state);
     return record;
   };
 }
+
+/** The ghost's on/off key, where the debrief offers it. */
+export type DailyGhostToggle = {
+  shown: boolean;
+  onToggle: () => void;
+};
 
 type DailyDebriefProps = {
   open: boolean;
@@ -53,6 +64,9 @@ type DailyDebriefProps = {
   onFinished: (state: GameEngineState) => DailyRunRecord;
   onChallenge: () => void;
   onLeave: () => void;
+  /** Present while a ghost of the day's best exists for the next try. */
+  // eslint-disable-next-line react/require-default-props -- absent without a ghost
+  ghost?: DailyGhostToggle;
 };
 
 /**
@@ -61,7 +75,7 @@ type DailyDebriefProps = {
  * its first RESULT_INPUT_LOCK_MS, and pad Start presses Try again.
  */
 export function DailyDebrief({
-  open, state, restart, onFinished, onChallenge, onLeave,
+  open, state, restart, onFinished, onChallenge, onLeave, ghost,
 }: DailyDebriefProps) {
   const result = state.challenge?.result;
   const ended = result === 'cleared' || result === 'failed';
@@ -131,6 +145,7 @@ export function DailyDebrief({
       </DailyScoreLines>
       <ResultActions>
         <Button autoFocus onClick={restart} variant="contained" size="large">Try again</Button>
+        {ghost && <DailyGhostButton shown={ghost.shown} onToggle={ghost.onToggle} />}
         <Button onClick={onChallenge} variant="outlined">Daily challenge</Button>
         <Button onClick={onLeave} variant="outlined">{MAIN_MENU_LABEL}</Button>
       </ResultActions>

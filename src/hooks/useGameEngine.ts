@@ -157,8 +157,11 @@ export function useGameEngineStore(
 
   useEffect(() => {
     if (config) {
-      // Local Arena matches are recorded for the result screen's replay.
-      loop.recorder = config.mode === 'local' ? createMatchRecorder() : null;
+      // Local Arena matches are recorded for the result screen's replay, and
+      // daily runs for the ghost of the day's best.
+      loop.recorder = config.mode === 'local' || config.mode === 'daily'
+        ? createMatchRecorder()
+        : null;
       // Randomness enters at the boundary: the seed travels in the config, so
       // the reducer stays pure and a recorded INIT replays the same drops.
       dispatch({

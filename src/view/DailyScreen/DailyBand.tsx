@@ -69,13 +69,18 @@ type DailyBandProps = {
   challenge: DailyChallenge;
   store: EngineStore;
   hudScale: number;
+  /** The ghost of the day's best walks this try: the band says what it is. */
+  // eslint-disable-next-line react/require-default-props -- no ghost by default
+  ghost?: boolean;
 };
 
 /**
  * The daily's goal over the arena, in the dojo band's place: the
  * objective, the clock, the progress, the bombs left and the score.
  */
-export function DailyBand({ challenge, store, hudScale }: DailyBandProps) {
+export function DailyBand({
+  challenge, store, hudScale, ghost = false,
+}: DailyBandProps) {
   const viewport = useViewportSize();
   const zoom = hudZoom(hudScale, viewport.width, viewport.height);
   const view = useEngineSelector(store, selectDailyBand);
@@ -100,9 +105,10 @@ export function DailyBand({ challenge, store, hudScale }: DailyBandProps) {
           <li>{progress}</li>
           {bombs !== null && <li>{`Bombs ${bombs}`}</li>}
           <li>{`Score ${score}`}</li>
+          {ghost && <li>Ghost: today&apos;s best</li>}
         </DojoControlRow>
         <DojoGoalLine aria-hidden="true">
-          {[clock, progress, bombs !== null ? `${bombs} bombs` : '', `${score} pts`]
+          {[clock, progress, bombs !== null ? `${bombs} bombs` : '', `${score} pts`, ghost ? 'ghost' : '']
             .filter(Boolean)
             .join(' · ')}
         </DojoGoalLine>
