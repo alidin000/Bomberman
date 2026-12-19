@@ -36,6 +36,13 @@ export const CHASE = {
   turnSpring: 9,
   /** How fast it blends between the overhead view and the chase (1/s). */
   blendRate: 2.6,
+  /**
+   * Screen shake in the chase view, as a share of the overhead view's. The
+   * fighter is about 4.3 cells from this eye and about 16 from the overhead
+   * one, so the same jolt moved the picture round them about three times
+   * as far (2.1% of the width against 0.7%): a third keeps it the same.
+   */
+  shake: 0.33,
 } as const;
 
 /** Yaw for each heading: 0 looks up the board (-z), as the overhead view does. */

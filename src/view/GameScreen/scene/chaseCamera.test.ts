@@ -8,6 +8,7 @@ import {
   FOG_NEAR_PAD, KEY_LIGHT_POSITION, ShadowBox, farCornerViewDepth, farEdgeViewDepth, groundAim,
   shadowBoxFor, shadowHalfFor,
 } from './StageAtmosphere';
+import { CAMERA_FOV_DEG } from './cameraFraming';
 
 const WALL_HEIGHT = 0.94;
 const FIGHTER_CHEST_Y = 0.6;
@@ -165,6 +166,36 @@ describe('the chase camera rig', () => {
       const height = sightHeightBehind(0.5, FIGHTER_CHEST_Y, chaseRigFor(aspect));
       expect(height).toBeGreaterThan(WALL_HEIGHT);
     });
+  });
+});
+
+describe('screen shake in the chase view', () => {
+  /** How far (share of the screen's width) a sideways jolt of `shift` moves the fighter. */
+  const joltOnScreen = (
+    eye: [number, number, number],
+    aim: [number, number, number],
+    fov: number,
+    shift: number
+  ) => {
+    const camera = new THREE.PerspectiveCamera(fov, 16 / 9, 0.1, 200);
+    const at = (dx: number) => {
+      camera.position.set(eye[0] + dx, eye[1], eye[2]);
+      camera.lookAt(aim[0] + dx, aim[1], aim[2]);
+      camera.updateMatrixWorld();
+      return new THREE.Vector3(0, FIGHTER_CHEST_Y, 0).project(camera).x / 2;
+    };
+    return Math.abs(at(shift) - at(0));
+  };
+
+  it('moves the picture round the fighter about as far as the overhead view does', () => {
+    const shift = 0.18;
+    const overhead = joltOnScreen([0, 13.2, 9.6], [0, 0, 0], CAMERA_FOV_DEG, shift);
+    const { eye, aim } = chasePose(0, 0, 0);
+    const chase = joltOnScreen(eye, aim, CHASE.fovDeg, shift * CHASE.shake);
+    expect(chase / overhead).toBeGreaterThan(0.8);
+    expect(chase / overhead).toBeLessThan(1.25);
+    // Unscaled, the near camera would shake about three times as hard.
+    expect(joltOnScreen(eye, aim, CHASE.fovDeg, shift) / overhead).toBeGreaterThan(2.4);
   });
 });
 

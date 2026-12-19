@@ -2700,17 +2700,21 @@ function CameraRig({
     }
     const eye = chase.pose?.eye;
     const aim = chase.pose?.aim;
+    // The same jolt moves a near camera's picture further (CHASE.shake).
+    const jolt = 1 - (1 - CHASE.shake) * blend;
+    const joltX = shakeX * jolt;
+    const joltZ = shakeZ * jolt;
     camera.position.set(
-      lookAt.x + shakeX + ((eye ? eye[0] - lookAt.x : 0) * blend),
+      lookAt.x + joltX + ((eye ? eye[0] - lookAt.x : 0) * blend),
       13.2 * framing + ((eye ? eye[1] - 13.2 * framing : 0) * blend),
-      lookAt.z + 9.6 * framing + shakeZ + ((eye ? eye[2] - lookAt.z - 9.6 * framing : 0) * blend),
+      lookAt.z + 9.6 * framing + joltZ + ((eye ? eye[2] - lookAt.z - 9.6 * framing : 0) * blend),
     );
     // Shake the aim with the eye so the whole view jolts; shaking only the eye
     // pivoted around the aim point and left the middle of the screen still.
     camera.lookAt(
-      lookAt.x + shakeX + ((aim ? aim[0] - lookAt.x : 0) * blend),
+      lookAt.x + joltX + ((aim ? aim[0] - lookAt.x : 0) * blend),
       (aim ? aim[1] : 0) * blend,
-      lookAt.z + shakeZ + ((aim ? aim[2] - lookAt.z : 0) * blend),
+      lookAt.z + joltZ + ((aim ? aim[2] - lookAt.z : 0) * blend),
     );
     // What the scene does differently in the chase view reads this (the
     // city cut-away rises out of it, the shadows cover the whole board);
