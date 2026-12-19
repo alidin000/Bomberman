@@ -89,13 +89,21 @@ export const ReplayCardActions = styled('div')({
   marginTop: 'auto',
 });
 
+// Nothing kept yet: the reason, then the way to a first replay beside it.
 export const ReplaysEmpty = styled('p')({
+  ...DOJO_BUTTON_RULES,
   ...textStyles.body2,
+  display: 'flex',
+  flexWrap: 'wrap',
+  alignItems: 'center',
+  justifyContent: 'space-between',
+  gap: space[100],
   margin: 0,
   padding: `${space[100]}px ${space[200]}px`,
   color: 'var(--ink-3)',
   background: 'var(--anime-paper)',
   border: '2px solid var(--anime-ink)',
+  boxShadow: 'var(--shadow-1)',
 });
 
 export const ReplaysActions = styled('div')({

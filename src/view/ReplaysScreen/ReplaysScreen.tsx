@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Button, DialogActions as MuiDialogActions } from '@mui/material';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
+import SportsEsportsIcon from '@mui/icons-material/SportsEsports';
 import { getArenaMap } from '../../content/arenaMaps';
 import { getControllerLabel, getSlotController } from '../../ai/controllers';
 import {
@@ -146,6 +147,14 @@ export const ReplaysScreen = () => {
           {entries.length === 0 ? (
             <ReplaysEmpty>
               No replays yet. Finish a Local Arena match and it is kept here.
+              {/* The way to a first replay: the Mission Deck, as from the title. */}
+              <Button
+                variant="outlined"
+                startIcon={<SportsEsportsIcon />}
+                onClick={() => navigate('/config')}
+              >
+                Enter the Arena
+              </Button>
             </ReplaysEmpty>
           ) : (
             <ReplayList aria-label="saved replays">
