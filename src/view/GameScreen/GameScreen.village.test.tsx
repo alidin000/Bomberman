@@ -8,6 +8,7 @@ import { App } from '../../App';
 import { GameEngineState } from '../../engine/types';
 import { loadCampaignMapRows } from '../../engine/mapLoader';
 import { setTouchMode } from '../../input/touchMode';
+import { TOUCH_PREFERENCES_KEY, reloadTouchPreferences } from '../../input/touchPreferences';
 
 // A real solo mission in the leaf village's square, on the real engine. The
 // only stand-in is the 3D scene. Walk beside Kakashi (4,1), press the bomb key
@@ -150,6 +151,9 @@ describe('using the village square in a solo mission', () => {
 
   it('reaches the square by touch: the bomb button opens the prop, a tap plays on', () => {
     setTouchMode(false);
+    // The first touch match's coach marks are their own test (touchtips).
+    localStorage.setItem(TOUCH_PREFERENCES_KEY, JSON.stringify({ tipsSeen: true }));
+    reloadTouchPreferences();
     startMission();
     walkBesideKakashi((down) => key(down ? 'keydown' : 'keyup', 'd'));
     // A touch brings the controls up (a key press would put them away).

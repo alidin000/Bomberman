@@ -14,16 +14,24 @@ const LIVE_TIMEOUT_MS = 60_000;
  * Every test fails on a console error, an uncaught exception, or a request
  * that fails or answers 4xx/5xx, even when the screen looks right.
  */
-export const test = base.extend<{ pageProblems: string[] }>({
-  page: async ({ page }, use) => {
+export const test = base.extend<{ pageProblems: string[]; touchTipsSeen: boolean }>({
+  // The first touch match's coach marks pause it until dismissed. A test
+  // of the tips themselves sets this false (test.use).
+  touchTipsSeen: [true, { option: true }],
+  page: async ({ page, touchTipsSeen }, use) => {
     // The first-match controls guide pauses the game until dismissed.
-    await page.addInitScript(() => {
+    await page.addInitScript((tipsSeen) => {
       try {
         localStorage.setItem('shinobiControlsGuideSeen', 'true');
+        if (tipsSeen) {
+          const key = 'shinobiTouchControls';
+          const stored = JSON.parse(localStorage.getItem(key) ?? '{}');
+          localStorage.setItem(key, JSON.stringify({ ...stored, tipsSeen: true }));
+        }
       } catch {
         // Storage off: the tests that need a live round will say so.
       }
-    });
+    }, touchTipsSeen);
     await use(page);
   },
   pageProblems: [async ({ page }, use) => {

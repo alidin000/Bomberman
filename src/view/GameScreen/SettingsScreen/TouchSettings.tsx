@@ -65,9 +65,10 @@ function touchCapable(): boolean {
 
 /**
  * Settings → Touch Controls: size and opacity presets, a left-handed swap,
- * vibration where the device has it (match events and presses), and a
- * reset (XAG 107: presets plus adjustable size and position). Saved for the
- * next visit; the overlay and the camera follow at once.
+ * vibration where the device has it (match events and presses), a reset
+ * (XAG 107: presets plus adjustable size and position), and the first
+ * match's touch tips again. Saved for the next visit; the overlay and the
+ * camera follow at once.
  */
 export const TouchSettings = () => {
   const touchMode = useTouchMode();
@@ -153,14 +154,24 @@ export const TouchSettings = () => {
       </PreferenceGrid>
       <SettingsButton
         variant="outlined"
-        sx={{ mt: 1 }}
-        // The layout only: the match vibrations stay as chosen.
+        sx={{ mt: 1, mr: 1 }}
+        // The layout only: the match vibrations and the tips stay as they are.
         onClick={() => setTouchPreferences({
           ...DEFAULT_TOUCH_PREFERENCES,
           haptics: preferences.haptics,
+          tipsSeen: preferences.tipsSeen,
         })}
       >
         Reset Touch Layout
+      </SettingsButton>
+      {/* The coach marks of the first touch match, once more. */}
+      <SettingsButton
+        variant="outlined"
+        sx={{ mt: 1 }}
+        disabled={!preferences.tipsSeen}
+        onClick={() => update({ tipsSeen: false })}
+      >
+        {preferences.tipsSeen ? 'Show Touch Tips Again' : 'Touch Tips Will Show'}
       </SettingsButton>
     </PreferenceSection>
   );

@@ -19,6 +19,11 @@ export type TouchPreferences = {
    * screen, where it can be felt.
    */
   haptics: boolean;
+  /**
+   * The first touch match's coach marks (stick, bomb, ultimate, pause) were
+   * dismissed. Settings → "Show Touch Tips Again" clears it.
+   */
+  tipsSeen: boolean;
 };
 
 export const TOUCH_PREFERENCES_KEY = 'shinobiTouchControls';
@@ -29,6 +34,7 @@ export const DEFAULT_TOUCH_PREFERENCES: TouchPreferences = {
   leftHanded: false,
   vibration: false,
   haptics: true,
+  tipsSeen: false,
 };
 
 /** A touch screen in the hardware, whether or not it is in use right now. */
@@ -56,6 +62,7 @@ export function normalizeTouchPreferences(
     leftHanded: typeof raw.leftHanded === 'boolean' ? raw.leftHanded : DEFAULT_TOUCH_PREFERENCES.leftHanded,
     vibration: typeof raw.vibration === 'boolean' ? raw.vibration : DEFAULT_TOUCH_PREFERENCES.vibration,
     haptics: typeof raw.haptics === 'boolean' ? raw.haptics : defaultHaptics,
+    tipsSeen: typeof raw.tipsSeen === 'boolean' ? raw.tipsSeen : DEFAULT_TOUCH_PREFERENCES.tipsSeen,
   };
 }
 

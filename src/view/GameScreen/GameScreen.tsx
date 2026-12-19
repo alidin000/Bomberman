@@ -92,7 +92,9 @@ import { usePadGameSurface } from '../../input/MenuPad';
 import { PAD_START_EVENT } from '../../input/padNavigator';
 import { getPlayerBindings } from '../../input/humanController';
 import { useTouchMode } from '../../input/touchMode';
-import { useTouchPreferences } from '../../input/touchPreferences';
+import {
+  getTouchPreferences, setTouchPreferences, useTouchPreferences,
+} from '../../input/touchPreferences';
 import { useScreenWakeLock } from '../../input/touchWakeLock';
 import { useAppBackground } from '../../input/appLifecycle';
 import { TouchControls, TouchGuide } from './TouchControls';
@@ -273,6 +275,8 @@ const GameTopControls = React.memo(({
       <Tooltip title={isPaused ? 'Resume' : 'Pause'}>
         <ControlButton
           aria-label={isPaused ? 'resume game' : 'pause game'}
+          // The touch tips ring this button (TouchCoachMarks).
+          data-control="pause"
           onClick={onPauseToggle}
         >
           {isPaused ? <PlayArrowIcon /> : <PauseIcon />}
@@ -486,7 +490,7 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
   useMatchMusic(store, preferences);
   // A phone is one player: the touch controls play the first human seat.
   const touchMode = useTouchMode();
-  const { leftHanded } = useTouchPreferences();
+  const { leftHanded, tipsSeen } = useTouchPreferences();
   const touchSlot = useMemo(() => {
     if (!config) return null;
     for (let slot = 0; slot < config.numPlayers; slot += 1) {
@@ -745,6 +749,29 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
     showControlsGuide,
   ]);
 
+  // The first touch match's coach marks (TouchCoachMarks) on the stick, the
+  // bomb, the ultimate and Pause, shown once. On a touch screen they stand in
+  // for the first match's controls guide, and they pause the match like it.
+  const touchTipsShowing = touchMode && touchSlot !== null && !tipsSeen
+    && view.loaded && !dialogOpen && !isSettingsOpen && !isModifyingControls
+    && !squareUse && pendingConfirm === null && replayToWatch === null;
+  const touchTipsPausedGame = useRef(false);
+  useEffect(() => {
+    if (touchTipsShowing && !isPaused) {
+      touchTipsPausedGame.current = true;
+      pause();
+    }
+  }, [isPaused, pause, touchTipsShowing]);
+
+  const handleDismissTouchTips = useCallback(() => {
+    setTouchPreferences({ ...getTouchPreferences(), tipsSeen: true });
+    if (showControlsGuide) handleDismissControlsGuide();
+    if (touchTipsPausedGame.current) {
+      touchTipsPausedGame.current = false;
+      resume();
+    }
+  }, [handleDismissControlsGuide, resume, showControlsGuide]);
+
   const handleToggleHud = useCallback(() => {
     setShowHud((visible) => !visible);
   }, []);
@@ -799,6 +826,11 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
         return;
       }
 
+      if (touchTipsShowing) {
+        handleDismissTouchTips();
+        return;
+      }
+
       if (showControlsGuide) {
         handleDismissControlsGuide();
         return;
@@ -829,6 +861,7 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
     handleCloseMenus,
     handleTogglePause,
     handleDismissControlsGuide,
+    handleDismissTouchTips,
     isModifyingControls,
     isPaused,
     isSettingsOpen,
@@ -836,6 +869,7 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
     showControlsGuide,
     skipBossIntro,
     squareUse,
+    touchTipsShowing,
   ]);
 
   // Pads steer menus whenever no round is live, and play it otherwise.
@@ -843,6 +877,7 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
     || view.phase !== 'playing'
     || isPaused
     || showControlsGuide
+    || touchTipsShowing
     || isSettingsOpen
     || isModifyingControls
     || pendingConfirm !== null;
@@ -977,7 +1012,7 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
           onSkip={skipOverview}
         />
       )}
-      {showControlsGuide && !dialogOpen && !isSettingsOpen && !isModifyingControls && (
+      {showControlsGuide && !touchTipsShowing && !dialogOpen && !isSettingsOpen && !isModifyingControls && (
         <ControlsGuide aria-label="controls guide" data-pad-layer="">
           <ControlsGuideHeader>
             <strong>Controls</strong>
@@ -1003,7 +1038,7 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
           closeOnEscape={false}
         />
       )}
-      {isPaused && menuState && !squareUse && !showControlsGuide && !dialogOpen && !isSettingsOpen && !isModifyingControls && (
+      {isPaused && menuState && !squareUse && !showControlsGuide && !touchTipsShowing && !dialogOpen && !isSettingsOpen && !isModifyingControls && (
         // Tab stays inside the menu; pads treat it as their menu.
         <FocusTrap open disableRestoreFocus isEnabled={pauseTrapEnabled}>
           <PauseOverlay
@@ -1090,6 +1125,8 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
           slot={touchSlot}
           keys={touchKeys}
           enabled={!padMenuActive}
+          tips={touchTipsShowing}
+          onTipsDone={handleDismissTouchTips}
         />
       )}
       <MemoMatchConfirmDialog

@@ -10,6 +10,7 @@ import { sendTouchKey, useSafeArea } from '../../input/touchMode';
 import { TouchPreferences, useTouchPreferences } from '../../input/touchPreferences';
 import { playHaptic } from '../../input/haptics';
 import { useViewportSize } from './useViewportSize';
+import { TouchCoachMarks } from './TouchCoachMarks';
 import {
   ActionButton,
   BombButton,
@@ -110,6 +111,14 @@ type TouchControlsProps = {
   keys: readonly string[];
   /** False while a menu or dialog is up: still drawn, but every press is let go. */
   enabled: boolean;
+  /**
+   * The first touch match's coach marks over the controls, until "Got it"
+   * calls `onTipsDone` (TouchCoachMarks). Online rooms show none.
+   */
+  // eslint-disable-next-line react/require-default-props -- defaulted to false in the signature
+  tips?: boolean;
+  // eslint-disable-next-line react/require-default-props -- absent online
+  onTipsDone?: () => void;
 };
 
 const DIRECTIONS = ['up', 'down', 'left', 'right'] as const;
@@ -122,7 +131,7 @@ const DIRECTIONS = ['up', 'down', 'left', 'right'] as const;
  * move by transform, and keys go out only when the direction changes.
  */
 export const TouchControls = React.memo(({
-  store, slot, keys, enabled,
+  store, slot, keys, enabled, tips = false, onTipsDone,
 }: TouchControlsProps) => {
   const preferences = useTouchPreferences();
   const [landscapeHintDismissed, setLandscapeHintDismissed] = useState(
@@ -370,7 +379,7 @@ export const TouchControls = React.memo(({
           onPointerCancel={onPadEnd}
           onLostPointerCapture={onPadEnd}
         />
-        <PadRing ref={ringRef} style={{ width: pad.ring, height: pad.ring }}>
+        <PadRing ref={ringRef} data-touch-stick="" style={{ width: pad.ring, height: pad.ring }}>
           {DIRECTIONS.map((direction) => <i key={direction} data-dir={direction} />)}
           <PadKnob ref={knobRef} style={{ width: pad.knob, height: pad.knob }} />
         </PadRing>
@@ -405,6 +414,13 @@ export const TouchControls = React.memo(({
           </ActionButton>
         )}
       </TouchLayer>
+      {tips && onTipsDone && (
+        <TouchCoachMarks
+          layout={layout}
+          leftHanded={preferences.leftHanded}
+          onDismiss={onTipsDone}
+        />
+      )}
     </>
   );
 });

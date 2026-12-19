@@ -74,6 +74,8 @@ describe('touch controls playing a real match', () => {
   beforeEach(() => {
     localStorage.clear();
     localStorage.setItem('shinobiControlsGuideSeen', 'true');
+    // The first touch match's coach marks are their own test (touchtips).
+    localStorage.setItem(TOUCH_PREFERENCES_KEY, JSON.stringify({ tipsSeen: true }));
     localStorage.setItem('gameSetup', JSON.stringify({
       mode: 'local', selectedCharacters: ['sasuke', 'naruto'],
     }));
@@ -195,7 +197,10 @@ describe('touch controls playing a real match', () => {
       fireEvent.pointerUp(button('bomb'), { pointerId: 2, pointerType: 'touch' });
       expect(vibrate).not.toHaveBeenCalled();
 
-      localStorage.setItem(TOUCH_PREFERENCES_KEY, JSON.stringify({ vibration: true }));
+      localStorage.setItem(
+        TOUCH_PREFERENCES_KEY,
+        JSON.stringify({ vibration: true, tipsSeen: true })
+      );
       act(() => reloadTouchPreferences());
       fireEvent.pointerDown(button('bomb'), { pointerId: 3, pointerType: 'touch' });
       expect(vibrate).toHaveBeenCalledWith(10);
@@ -208,7 +213,10 @@ describe('touch controls playing a real match', () => {
     const vibrate = vi.fn(() => true);
     Object.defineProperty(navigator, 'vibrate', { configurable: true, value: vibrate });
     try {
-      localStorage.setItem(TOUCH_PREFERENCES_KEY, JSON.stringify({ haptics: true }));
+      localStorage.setItem(
+        TOUCH_PREFERENCES_KEY,
+        JSON.stringify({ haptics: true, tipsSeen: true })
+      );
       reloadTouchPreferences();
       startMatch();
       fireEvent.pointerDown(button('bomb'), { pointerId: 2, pointerType: 'touch' });

@@ -65,14 +65,19 @@ describe('Settings → Touch Controls', () => {
     expect(parseFloat(pad.style.left)).toBeGreaterThan(0);
   });
 
-  it('puts every layout option back with Reset Touch Layout, and keeps the match vibrations', () => {
-    localStorage.setItem(TOUCH_PREFERENCES_KEY, JSON.stringify({ haptics: false }));
+  it('puts every layout option back with Reset Touch Layout, keeping vibrations and seen tips', () => {
+    localStorage.setItem(TOUCH_PREFERENCES_KEY, JSON.stringify({ haptics: false, tipsSeen: true }));
     reloadTouchPreferences();
     openSettings();
     fireEvent.click(screen.getByRole('button', { name: /small buttons/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Reset Touch Layout' }));
     expect(loadTouchPreferences()).toEqual({
-      size: 'medium', opacity: 60, leftHanded: false, vibration: false, haptics: false,
+      size: 'medium',
+      opacity: 60,
+      leftHanded: false,
+      vibration: false,
+      haptics: false,
+      tipsSeen: true,
     });
     expect(screen.getByRole('button', { name: /medium buttons/i })).toHaveAttribute('aria-pressed', 'true');
   });
