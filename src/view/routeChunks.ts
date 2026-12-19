@@ -68,6 +68,9 @@ export const dailyMatchChunk = createRouteChunk(() => import('./DailyScreen/Dail
 /** Kept replays: the list and the viewer, which runs the match's 3D scene. */
 export const replaysChunk = createRouteChunk(() => import('./ReplaysScreen/ReplaysScreen'));
 
+/** A shared replay link (/watch#...): only someone opening one loads it. */
+export const replayLinkChunk = createRouteChunk(() => import('./ReplaysScreen/ReplayLinkScreen'));
+
 /** The village hub: only campaign players open it, from the deck or a result. */
 export const hubScreenChunk = createRouteChunk(() => import('./HubScreen/HubScreen'));
 
