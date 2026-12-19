@@ -823,7 +823,7 @@ export function GameHUD({ state, scale }: GameHUDRootProps) {
       {state.config.mode !== 'training' && state.config.mode !== 'daily' && (
         <MissionSummary model={toMissionModel(state, layout)} />
       )}
-      <PlayerCards>
+      <PlayerCards besidePanels={Boolean(bossModel || campaignModel)}>
         {state.players.map((player, index) => (
           <PlayerCard
             key={player.id}

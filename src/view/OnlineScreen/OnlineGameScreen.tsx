@@ -195,7 +195,8 @@ export function OnlineGameScreen() {
   };
 
   return (
-    <GameBackground>
+    // data-match-bar: the HUD makes room for the match bar (GameHUD.styles).
+    <GameBackground data-match-bar="">
       <MatchHud store={engine.store} scale={preferences.hudScale} />
       <MatchNetworkBar aria-label="online match status">
         <strong>{online.roomId}</strong>
