@@ -13,6 +13,12 @@ export type TouchPreferences = {
   leftHanded: boolean;
   /** A short buzz on each press, where the browser can (Android). Never the only cue. */
   vibration: boolean;
+  /**
+   * Vibrations for the player's own bombs, blasts close by, hits, a
+   * knockout and pickups (input/haptics.ts). On by default on a touch
+   * screen, where it can be felt.
+   */
+  haptics: boolean;
 };
 
 export const TOUCH_PREFERENCES_KEY = 'shinobiTouchControls';
@@ -22,9 +28,24 @@ export const DEFAULT_TOUCH_PREFERENCES: TouchPreferences = {
   opacity: 60,
   leftHanded: false,
   vibration: false,
+  haptics: true,
 };
 
-export function normalizeTouchPreferences(value: unknown): TouchPreferences {
+/** A touch screen in the hardware, whether or not it is in use right now. */
+export function hasTouchScreen(): boolean {
+  if (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0) return true;
+  try {
+    return typeof window !== 'undefined' && window.matchMedia?.('(any-pointer: coarse)').matches === true;
+  } catch {
+    return false;
+  }
+}
+
+export function normalizeTouchPreferences(
+  value: unknown,
+  // Haptics' default depends on the device (see loadTouchPreferences).
+  defaultHaptics: boolean = DEFAULT_TOUCH_PREFERENCES.haptics
+): TouchPreferences {
   const raw = (value && typeof value === 'object' ? value : {}) as Partial<Record<keyof TouchPreferences, unknown>>;
   const size = TOUCH_SIZES.find((item) => item === raw.size) ?? DEFAULT_TOUCH_PREFERENCES.size;
   const opacity = TOUCH_OPACITY_LEVELS.find((item) => item === raw.opacity)
@@ -34,15 +55,19 @@ export function normalizeTouchPreferences(value: unknown): TouchPreferences {
     opacity,
     leftHanded: typeof raw.leftHanded === 'boolean' ? raw.leftHanded : DEFAULT_TOUCH_PREFERENCES.leftHanded,
     vibration: typeof raw.vibration === 'boolean' ? raw.vibration : DEFAULT_TOUCH_PREFERENCES.vibration,
+    haptics: typeof raw.haptics === 'boolean' ? raw.haptics : defaultHaptics,
   };
 }
 
 export function loadTouchPreferences(): TouchPreferences {
+  // Haptics follow the device until saved settings say otherwise (settings
+  // saved before the switch existed included).
+  const defaultHaptics = hasTouchScreen();
   try {
     const stored = localStorage.getItem(TOUCH_PREFERENCES_KEY);
-    return normalizeTouchPreferences(stored ? JSON.parse(stored) : null);
+    return normalizeTouchPreferences(stored ? JSON.parse(stored) : null, defaultHaptics);
   } catch {
-    return DEFAULT_TOUCH_PREFERENCES;
+    return { ...DEFAULT_TOUCH_PREFERENCES, haptics: defaultHaptics };
   }
 }
 

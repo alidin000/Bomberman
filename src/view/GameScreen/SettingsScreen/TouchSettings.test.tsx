@@ -65,14 +65,39 @@ describe('Settings → Touch Controls', () => {
     expect(parseFloat(pad.style.left)).toBeGreaterThan(0);
   });
 
-  it('puts every touch option back with Reset Touch Layout', () => {
+  it('puts every layout option back with Reset Touch Layout, and keeps the match vibrations', () => {
+    localStorage.setItem(TOUCH_PREFERENCES_KEY, JSON.stringify({ haptics: false }));
+    reloadTouchPreferences();
     openSettings();
     fireEvent.click(screen.getByRole('button', { name: /small buttons/i }));
     fireEvent.click(screen.getByRole('button', { name: 'Reset Touch Layout' }));
     expect(loadTouchPreferences()).toEqual({
-      size: 'medium', opacity: 60, leftHanded: false, vibration: false,
+      size: 'medium', opacity: 60, leftHanded: false, vibration: false, haptics: false,
     });
     expect(screen.getByRole('button', { name: /medium buttons/i })).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('offers the vibration switches only where the device can vibrate', () => {
+    openSettings();
+    expect(screen.queryByRole('checkbox', { name: /vibrate/i })).toBeNull();
+  });
+
+  it('has match vibrations on by default on a touch screen, and keeps them off once turned off', () => {
+    Object.defineProperty(navigator, 'vibrate', { configurable: true, value: () => true });
+    Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, value: 5 });
+    try {
+      reloadTouchPreferences();
+      openSettings();
+      const haptics = screen.getByRole('checkbox', { name: /vibrate on bombs, hits and pickups/i });
+      expect(haptics).toBeChecked();
+      fireEvent.click(haptics);
+      expect(haptics).not.toBeChecked();
+      reloadTouchPreferences();
+      expect(loadTouchPreferences().haptics).toBe(false);
+    } finally {
+      delete (navigator as { vibrate?: unknown }).vibrate;
+      delete (navigator as { maxTouchPoints?: unknown }).maxTouchPoints;
+    }
   });
 
   it('leaves the section out on a screen with no touch at all', () => {

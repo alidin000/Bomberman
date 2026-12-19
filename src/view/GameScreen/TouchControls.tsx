@@ -8,6 +8,7 @@ import { TouchController } from '../../input/touchController';
 import { TouchButtonId, TouchCircle, touchLayout } from '../../input/touchLayout';
 import { sendTouchKey, useSafeArea } from '../../input/touchMode';
 import { TouchPreferences, useTouchPreferences } from '../../input/touchPreferences';
+import { playHaptic } from '../../input/haptics';
 import { useViewportSize } from './useViewportSize';
 import {
   ActionButton,
@@ -22,8 +23,6 @@ import {
   UltimateButton,
 } from './TouchControls.styles';
 
-/** A short buzz per press, where the browser has one (Android Chrome; not iOS). */
-export const TOUCH_VIBRATE_MS = 10;
 export const LANDSCAPE_HINT_DISMISSED_KEY = 'shinobiLandscapeHintDismissed';
 
 function landscapeHintWasDismissed(): boolean {
@@ -34,19 +33,9 @@ function landscapeHintWasDismissed(): boolean {
   }
 }
 
+/** A short buzz per press, where the device has one (input/haptics.ts). */
 function vibrate(preferences: TouchPreferences): void {
-  if (!preferences.vibration) return;
-  if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
-  try {
-    navigator.vibrate(TOUCH_VIBRATE_MS);
-  } catch {
-    // Some browsers refuse outside a user gesture; the press still counts.
-  }
-}
-
-/** Whether this browser can vibrate at all (no iOS browser can). */
-export function canVibrate(): boolean {
-  return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+  if (preferences.vibration) playHaptic('press');
 }
 
 type TouchKit = {

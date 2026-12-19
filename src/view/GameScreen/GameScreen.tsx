@@ -83,6 +83,7 @@ import {
 } from './gamePreferences';
 import { useEngineFeedback } from './useGameFeedback';
 import { useMatchMusic } from './useMatchMusic';
+import { useMatchHaptics } from './useMatchHaptics';
 import { playerSlotColor, playerSlotLabel, playerSlotTextColor } from './playerSlots';
 import { loadCampaignDifficulty } from '../ConfigScreen/campaignDifficulty';
 import { isCpuSlot, normalizeControllers } from '../../ai/controllers';
@@ -494,6 +495,8 @@ export const GameScreen = ({ match }: GameScreenProps = {}) => {
     return null;
   }, [config]);
   const touchKeys = touchSlot === null ? undefined : getPlayerBindings(keyBindings, touchSlot);
+  // The same seat is the one the phone in the player's hands buzzes for.
+  useMatchHaptics(store, touchSlot, preferences.reducedMotion);
 
   // High contrast and reduced motion reach the page as well as the canvas.
   useEffect(() => {
