@@ -111,8 +111,11 @@ export const StyledDialogTitle = styled(DialogTitle)({
   },
 }) as typeof DialogTitle;
 
+// Clear of the dividers above and below it (MUI's `dividers`), so a first
+// line of text never touches the rule and a first card's keyline never
+// doubles it.
 export const StyledDialogContent = styled(DialogContent)({
-  padding: `0 ${space[50]}px ${space[200]}px`,
+  padding: `${space[200]}px ${space[50]}px`,
   maxHeight: '74vh',
   overflowY: 'auto',
   borderColor: 'var(--anime-ink)',
