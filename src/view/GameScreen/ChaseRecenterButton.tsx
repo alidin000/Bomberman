@@ -1,38 +1,15 @@
 import React, { useMemo, useRef } from 'react';
 import styled from '@emotion/styled';
 import { recenterChase } from '../../input/chaseSteering';
-import { TouchCircle, TouchLayout, touchLayout } from '../../input/touchLayout';
+import { ONLINE_CORNER_PX, TOP_BUTTON_PX, touchLayout } from '../../input/touchLayout';
 import { useSafeArea } from '../../input/touchMode';
 import { useTouchPreferences } from '../../input/touchPreferences';
 import { playHaptic } from '../../input/haptics';
 import { ActionButton } from './TouchControls.styles';
 import { useViewportSize } from './useViewportSize';
 
-/** Never smaller than a touch target may be (input/touchLayout.ts). */
-const MIN_SIZE = 60;
-/** The gap the touch layout keeps between controls. */
-const GAP = 12;
-
-/**
- * Where the Behind button sits, in the touch layout's px. It belongs to the
- * bomb cluster's thumb but keeps clear of every control in it, and of the
- * stick's zone: in portrait straight above the detonate slot (the stick's
- * zone fills the bottom left), turned sideways out past cover along the
- * diagonal, where the right thumb reaches from the bomb. Detonate and cover
- * count even while hidden, so the button never jumps when one comes in.
- */
-export function recenterPlace(layout: TouchLayout): TouchCircle {
-  const { bomb, detonate, cover } = layout.buttons;
-  const size = Math.max(MIN_SIZE, detonate.size);
-  if (layout.orientation === 'portrait') {
-    return { x: detonate.x, y: detonate.y - detonate.size / 2 - GAP - size / 2, size };
-  }
-  const dx = cover.x - bomb.x;
-  const dy = cover.y - bomb.y;
-  const reach = Math.hypot(dx, dy);
-  const out = reach + cover.size / 2 + GAP + size / 2;
-  return { x: bomb.x + (dx / reach) * out, y: bomb.y + (dy / reach) * out, size };
-}
+/** Below this the button shows its glyph only: the word would not fit. */
+const LABEL_MIN_PX = 56;
 
 // The touch controls' box: inside the safe area, over the HUD, under the
 // top controls and the pause menu. It takes no input itself.
@@ -57,6 +34,8 @@ const Button = styled(ActionButton.withComponent('button'))({
     outline: 'var(--focus-ring)',
     outlineOffset: 3,
   },
+  '&[data-compact] span': { display: 'none' },
+  '&[data-compact] svg': { width: '60%', height: '60%' },
 });
 
 const Glyph = () => (
@@ -71,18 +50,26 @@ const Glyph = () => (
 /**
  * The touch screen's "camera behind me" button, shown only in free look
  * (input/chaseSteering.ts): a tap swings the chase camera back behind the
- * fighter and it tracks them again. Its own small layer, so moving it never
- * touches the rest of the touch controls.
+ * fighter and it tracks them again. It stands in the touch layout's recenter
+ * slot (input/touchLayout.ts slots.recenter), which the HUD keeps clear:
+ * on a phone on its side above detonate, under the right thumb; otherwise in
+ * the top row, left of Pause or, `online`, of the match bar.
  */
-export function ChaseRecenterButton() {
+export function ChaseRecenterButton({ online }: { online: boolean }) {
   const preferences = useTouchPreferences();
   const safe = useSafeArea();
   const viewport = useViewportSize();
   const width = Math.max(1, viewport.width - safe.left - safe.right);
   const height = Math.max(1, viewport.height - safe.top - safe.bottom);
   const place = useMemo(
-    () => recenterPlace(touchLayout(width, height, preferences.size, preferences.leftHanded)),
-    [width, height, preferences.size, preferences.leftHanded]
+    () => touchLayout(
+      width,
+      height,
+      preferences.size,
+      preferences.leftHanded,
+      online ? ONLINE_CORNER_PX : TOP_BUTTON_PX
+    ).slots.recenter,
+    [width, height, preferences.size, preferences.leftHanded, online]
   );
   const buttonRef = useRef<HTMLButtonElement>(null);
   const letGo = () => buttonRef.current?.removeAttribute('data-pressed');
@@ -93,6 +80,7 @@ export function ChaseRecenterButton() {
         type="button"
         aria-label="camera behind you"
         data-chase-recenter=""
+        data-compact={place.size < LABEL_MIN_PX ? '' : undefined}
         style={{
           left: place.x - place.size / 2,
           top: place.y - place.size / 2,

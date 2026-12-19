@@ -118,6 +118,7 @@ export function MatchScene({
             counting={counting}
             speed={preferences.chaseLookSpeed / 100}
             onLockLost={onLookLost}
+            online={localSeat !== null}
           />
         </>
       )}

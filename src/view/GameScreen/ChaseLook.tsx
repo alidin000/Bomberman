@@ -55,6 +55,9 @@ type ChaseLookProps = {
   /** The mouse lock went while play went on (input/chaseLook.ts). */
   // eslint-disable-next-line react/require-default-props -- absent where play cannot pause
   onLockLost?: () => void;
+  /** An online seat: the match bar holds the top-right corner. */
+  // eslint-disable-next-line react/require-default-props -- defaulted to false in the signature
+  online?: boolean;
 };
 
 /**
@@ -69,7 +72,7 @@ type ChaseLookProps = {
  * button.
  */
 export function ChaseLook({
-  enabled, counting, speed, onLockLost,
+  enabled, counting, speed, onLockLost, online = false,
 }: ChaseLookProps) {
   const locked = useChaseLook({ enabled, speed, onLockLost });
   const touch = useTouchMode();
@@ -103,7 +106,7 @@ export function ChaseLook({
   }
   return (
     <>
-      {touch && free && <ChaseRecenterButton />}
+      {touch && free && <ChaseRecenterButton online={online} />}
       <Prompt role="status" data-chase-prompt="" hidden={prompt === null}>{prompt}</Prompt>
     </>
   );
