@@ -2412,18 +2412,23 @@ function CameraRig({
   const overviewRef = useRef({ countdown: createCountdown(), on: false, cut: false });
   // The HUD bands for this layout, and how far out this screen's shape
   // needs to zoom for the widest spread players can reach. The HUD is laid
-  // out on the viewport; the canvas sits inside the arena frame.
+  // out on the viewport; the canvas sits inside the arena frame. Online
+  // screens add their match bar along the bottom; campaigns and raids put
+  // the boss and mission panels in a right-hand column.
+  const onlineScreen = localSeat !== null;
+  const sidePanels = Boolean(state.campaign || state.boss);
   const frame = useMemo(() => {
     const insets = canvasHudInsets(
       preferences.hudScale,
       size.width,
       size.height,
       ARENA_FRAME_PX,
-      device
+      device,
+      { matchBar: onlineScreen, sidePanels }
     );
     const aspect = size.width > 0 && size.height > 0 ? size.width / size.height : 16 / 9;
     return { insets, aspect, maxFraming: maxFramingFor(aspect, insets) };
-  }, [preferences.hudScale, size.width, size.height, device]);
+  }, [preferences.hudScale, size.width, size.height, device, onlineScreen, sidePanels]);
   const boardWidth = state.map[0]?.length ?? 0;
   const boardHeight = state.map.length;
   // The board sits between the HUD bands, above the overview's plate.
@@ -2449,6 +2454,8 @@ function CameraRig({
       ...samplePosition(motion, playerMotionId(player.id), player.x, player.y),
     }));
     const framed = framedPlayers(drawn, ownSeat, (group) => {
+      // A group could stand under the side panels: with them up, watch one.
+      if (insets.panelLeft !== undefined) return false;
       const spread = groupBounds(group);
       return groupFits(
         maxFraming,

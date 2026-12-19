@@ -89,8 +89,22 @@ export function hudZoom(hudScale: number, width: number, height: number): number
   return (hudScale / 100) * Math.min(MAX_VIEWPORT_HUD_ZOOM, Math.max(1, fit));
 }
 
-/** Screen fractions the players must stay out of: the HUD bands. */
-export type ScreenInsets = { top: number; bottom: number; side: number };
+/**
+ * Screen fractions the players must stay out of: the HUD bands. With the
+ * boss and mission panels up (campaign and raids, row layout), `panelLeft`
+ * is where their right-hand column starts: a framed player's figure stays
+ * left of it. It is not a band: only a lone player is framed then, in the
+ * middle, which the column never reaches (GameHUD.styles HudRight).
+ */
+export type ScreenInsets = { top: number; bottom: number; side: number; panelLeft?: number };
+
+/** HUD that only some matches draw. */
+export type HudExtras = {
+  /** Online: the match bar (room, seat, link, round trip, Leave) on the bottom edge. */
+  matchBar?: boolean;
+  /** Campaign and raids: the boss and mission panels in the right-hand column. */
+  sidePanels?: boolean;
+};
 
 /**
  * The HUD bands as screen fractions, from the rectangles measured in
@@ -131,15 +145,33 @@ const NARROW_CARD_WIDTH_PX = 206;
 /** The furthest a band may reach into the screen with touch controls up. */
 const TOUCH_BAND_CAP = 0.45;
 
+/**
+ * The online match bar (OnlineScreen.styles MatchNetworkBar), measured in
+ * Chromium with its round trip readout: not zoomed with the HUD, 58 px tall
+ * round its 40 px Leave button, 62 px with touch (44 px buttons), 12 px up
+ * from the bottom edge. With touch controls in portrait it stands 8 px above
+ * them and the safe area. A band across the whole width: it is centred and
+ * up to 312 px wide, wider than the middle a phone leaves free.
+ */
+const MATCH_BAR_PX = 58;
+const TOUCH_MATCH_BAR_PX = 62;
+
+/**
+ * The boss and mission panels' column (GameHUD.styles HudRight): 12 HUD px
+ * from the right edge, min(300 px, half the HUD less 80 px) wide in HUD px.
+ */
+const PANEL_WIDTH_PX = 300;
+const PANEL_CLEAR_OF_MIDDLE_PX = 80;
+
 function belowControls(zoom: number): number {
   return Math.max(78 * zoom, 84);
 }
 
-export function hudInsets(
+function hudBands(
   hudScale: number,
   width: number,
   height: number,
-  device: HudDevice = NO_HUD_DEVICE
+  device: HudDevice
 ): ScreenInsets {
   const zoom = hudZoom(hudScale, width, height);
   const h = Math.max(height, 1);
@@ -187,6 +219,39 @@ export function hudInsets(
     bottom: Math.min(TOUCH_BAND_CAP, Math.max(0.03, (safe.bottom + touchBottomPx) / h)),
     side,
   };
+}
+
+/**
+ * The HUD bands, plus what only some matches draw (`extras`): the online
+ * match bar widens the bottom band, and the side panels set `panelLeft`.
+ */
+export function hudInsets(
+  hudScale: number,
+  width: number,
+  height: number,
+  device: HudDevice = NO_HUD_DEVICE,
+  extras: HudExtras = {}
+): ScreenInsets {
+  const bands = hudBands(hudScale, width, height, device);
+  const h = Math.max(height, 1);
+  const w = Math.max(width, 1);
+  const { safe } = device;
+  const insets: ScreenInsets = { ...bands };
+  if (extras.matchBar) {
+    const touch = device.touch ? touchBands(device.touch, touchOrientation(width, height)) : null;
+    const barBottomPx = touch && touch.bottom > 0 ? safe.bottom + touch.bottom + AIR_PX : EDGE_PX;
+    const barTopPx = barBottomPx + (touch ? TOUCH_MATCH_BAR_PX : MATCH_BAR_PX);
+    insets.bottom = Math.max(bands.bottom, Math.min(TOUCH_BAND_CAP, (barTopPx + AIR_PX) / h));
+  }
+  if (extras.sidePanels && hudLayout(width, height) === 'row') {
+    const zoom = hudZoom(hudScale, width, height);
+    const panelPx = Math.min(
+      PANEL_WIDTH_PX * zoom,
+      (w - safe.left - safe.right) / 2 - PANEL_CLEAR_OF_MIDDLE_PX * zoom
+    );
+    insets.panelLeft = (w - safe.right - EDGE_PX * zoom - panelPx - AIR_PX) / w;
+  }
+  return insets;
 }
 
 /** Screen y (0 top, 1 bottom) of a point `dz` cells toward the camera, `h` up from the aim. */
@@ -313,7 +378,23 @@ export type GroupBounds = { minX: number; maxX: number; minY: number; maxY: numb
 /** Where the camera aims (x across, z down the map, in cells or world units) and its zoom. */
 export type CameraAim = { x: number; z: number; scale: number };
 
-/** Every player in `group`, with FRAME_MARGIN round them, is clear of the HUD bands. */
+/** A player's figure: their cell, and FRAME_MARGIN.head up for the "P1" tag. */
+export const FIGURE_HALF_WIDTH = 0.5;
+
+/** Whether every player in `group` stands left of the side panels' column. */
+function clearOfPanels(aim: CameraAim, group: GroupBounds, aspect: number, panelLeft: number) {
+  const right = group.maxX - aim.x + FIGURE_HALF_WIDTH;
+  return [group.minY - FIGURE_HALF_WIDTH, group.maxY + FIGURE_HALF_WIDTH].every((y) => (
+    [0, FRAME_MARGIN.head].every((h) => (
+      screenX(aim.scale, right, y - aim.z, h, aspect) <= panelLeft + 1e-4
+    ))
+  ));
+}
+
+/**
+ * Every player in `group`, with FRAME_MARGIN round them, is clear of the HUD
+ * bands, and their figures are clear of the side panels.
+ */
 export function marginInView(
   aim: CameraAim,
   group: GroupBounds,
@@ -326,6 +407,9 @@ export function marginInView(
   const left = group.minX - aim.x - FRAME_MARGIN.side;
   const right = group.maxX - aim.x + FRAME_MARGIN.side;
   const slack = 1e-4;
+  if (insets.panelLeft !== undefined && !clearOfPanels(aim, group, aspect, insets.panelLeft)) {
+    return false;
+  }
   return screenY(scale, topDz, FRAME_MARGIN.head) >= insets.top - slack
     && screenY(scale, bottomDz, 0) <= 1 - insets.bottom + slack
     && screenX(scale, left, bottomDz, 0, aspect) >= insets.side - slack
@@ -339,8 +423,9 @@ export function marginInView(
  * speed outrun it by about speed / follow rate: 0.6-1.1 cells, most of
  * FRAME_MARGIN, and on phones enough to slide a character under the HUD or
  * the touch controls. This keeps every player in `group` and their margin
- * on screen every frame. It zooms the eased `pose` out as far as needed, up
- * to `maxFraming`; only when even that is not enough does it move the aim
+ * on screen every frame, clear of the bands and the side panels
+ * (marginInView). It zooms the eased `pose` out as far as needed, up to
+ * `maxFraming`; only when even that is not enough does it move the aim
  * toward `target` (which fits at its own zoom), as little as needed. A
  * group wider than this screen can ever show is centred at `maxFraming`.
  */

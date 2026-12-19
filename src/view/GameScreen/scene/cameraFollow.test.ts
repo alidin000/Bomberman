@@ -4,13 +4,16 @@ import {
   CAMERA_FOV_DEG,
   CAMERA_HEIGHT,
   CameraAim,
+  FIGURE_HALF_WIDTH,
   FRAME_MARGIN,
   FramedPlayer,
+  HudExtras,
   ScreenInsets,
   WIDEST_SPREAD,
   framedPlayers,
   framingScaleFor,
   groupBounds,
+  groupFits,
   groupShift,
   keepInView,
   marginInView,
@@ -45,10 +48,10 @@ const VIEWS: View[] = [
 ];
 
 // The canvas sits inside the 8 px arena frame, as in the game.
-function screenFor(view: View) {
+function screenFor(view: View, extras: HudExtras = {}) {
   const width = view.width - 16;
   const height = view.height - 16;
-  const insets = canvasHudInsets(100, width, height, 8, view.device);
+  const insets = canvasHudInsets(100, width, height, 8, view.device, extras);
   const aspect = width / height;
   return { insets, aspect, maxFraming: maxFramingFor(aspect, insets) };
 }
@@ -61,10 +64,22 @@ function cameraAt(aim: CameraAim, aspect: number) {
   return camera;
 }
 
-/** How far (screen fraction) the worst margin corner of any player pokes into a band. */
+/**
+ * How far (screen fraction) the worst margin corner of any player pokes into
+ * a band, or the worst corner of their figure into the side panels' column.
+ */
 function overshoot(camera: THREE.Camera, insets: ScreenInsets, players: FramedPlayer[]): number {
   let worst = 0;
   players.forEach(({ x, y }) => {
+    const { panelLeft } = insets;
+    if (panelLeft !== undefined) {
+      [y - FIGURE_HALF_WIDTH, y + FIGURE_HALF_WIDTH].forEach((z) => {
+        [0, FRAME_MARGIN.head].forEach((h) => {
+          const ndc = new THREE.Vector3(x + FIGURE_HALF_WIDTH, h, z).project(camera);
+          worst = Math.max(worst, (ndc.x + 1) / 2 - panelLeft);
+        });
+      });
+    }
     [
       [x - FRAME_MARGIN.side, FRAME_MARGIN.head, y - FRAME_MARGIN.top],
       [x + FRAME_MARGIN.side, FRAME_MARGIN.head, y - FRAME_MARGIN.top],
@@ -106,14 +121,32 @@ function targetFor(
 
 type Script = (seconds: number) => FramedPlayer[];
 
-/** Runs `script` for `seconds` after a settled start; returns the worst overshoot seen. */
-function follow(view: View, script: Script, seconds: number): number {
-  const { insets, aspect, maxFraming } = screenFor(view);
-  const start = framedPlayers(script(0), null, () => true);
+/**
+ * Runs `script` for `seconds` after a settled start; returns the worst
+ * overshoot seen. Online (`ownSeat`) the camera frames as CameraRig does:
+ * its own seat, and while that is down the others, or with the side panels
+ * up the one nearest.
+ */
+function follow(
+  view: View,
+  script: Script,
+  seconds: number,
+  ownSeat: number | null = null,
+  extras: HudExtras = {}
+): number {
+  const { insets, aspect, maxFraming } = screenFor(view, extras);
+  const fits = (group: readonly FramedPlayer[]) => {
+    if (insets.panelLeft !== undefined) return false;
+    const box = groupBounds(group);
+    const halfWidth = (box.maxX - box.minX) / 2;
+    const halfDepth = (box.maxY - box.minY) / 2;
+    return groupFits(maxFraming, halfWidth, halfDepth, aspect, insets);
+  };
+  const start = framedPlayers(script(0), ownSeat, fits);
   let pose = targetFor([...start], aspect, insets, maxFraming);
   let worst = 0;
   for (let frame = 0; frame <= Math.round(seconds / FRAME_S); frame += 1) {
-    const players = [...framedPlayers(script(frame * FRAME_S), null, () => true)];
+    const players = [...framedPlayers(script(frame * FRAME_S), ownSeat, fits)];
     const target = targetFor(players, aspect, insets, maxFraming);
     const alpha = 1 - Math.exp(-FRAME_S * cameraFollowRate(pose.scale));
     pose = {
@@ -190,6 +223,46 @@ describe('camera follow in play', () => {
   ) => {
     // Under 0.2% of the screen: the bisection's rounding, not a cut-off margin.
     expect(follow(view, script, seconds)).toBeLessThan(0.002);
+  });
+});
+
+// Online the camera follows its own seat, under the match bar and, in
+// campaigns and raids, beside the boss and mission panels. A fallen raider
+// regroups in the arena corner farthest from the boss (engine/bossRaid.ts):
+// their figure jumps across the arena, and so does the target of a camera
+// that switches to the nearest player while its own is down.
+const jump = (from: FramedPlayer, to: FramedPlayer, atSeconds: number): Script => (t) => [
+  t < atSeconds ? from : to,
+];
+const ONLINE_SCENARIOS: [string, Script][] = [
+  ['its player running right, then down, at full speed', (t) => [
+    at(run(20, FULL_SPEED, Math.min(t, 1.5), 8), run(10, FULL_SPEED, Math.max(0, t - 1.5), 8)),
+  ]],
+  ['its player regrouping in the far top-right corner', jump(at(8, 14), at(22, 3), 0.5)],
+  ['its player regrouping in the far bottom-right corner', jump(at(8, 3), at(22, 14), 0.5)],
+  ['its player regrouping in the far bottom-left corner', jump(at(22, 3), at(8, 14), 0.5)],
+  ['the nearest player across the arena once its own is down', (t) => [
+    at(8, 14, t < 0.5), at(22, 3), at(30, 20),
+  ]],
+];
+
+describe('camera follow in online play', () => {
+  const rooms: [string, HudExtras][] = [
+    ['an arena room', { matchBar: true }],
+    ['a raid', { matchBar: true, sidePanels: true }],
+  ];
+  const cases = VIEWS.flatMap((view) => rooms.flatMap(([room, extras]) => ONLINE_SCENARIOS.map(
+    ([label, script]) => [view.name, room, label, view, extras, script] as const
+  )));
+  it.each(cases)('at %s in %s keeps %s clear of the HUD every frame', (
+    _name,
+    _room,
+    _label,
+    view,
+    extras,
+    script
+  ) => {
+    expect(follow(view, script, 3, 0, extras)).toBeLessThan(0.002);
   });
 });
 

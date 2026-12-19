@@ -24,6 +24,54 @@ async function reloadWithProbe(page: Page) {
   await page.goto(`${new URL(page.url()).pathname}?perf`);
 }
 
+// The HUD drawn over the arena in play: the online match bar, the match
+// strip, the player cards, a campaign's or raid's boss and mission panels
+// (or their one line on phones), the sudden-death banner and the touch
+// controls.
+const HUD_SELECTORS = [
+  '[aria-label="online match status"]',
+  '[aria-label="match status"]',
+  'section[role="group"][aria-label^="P"]',
+  '[aria-label$="boss status"]',
+  '[aria-label="mission objectives"]',
+  '[aria-label="mission objective"]',
+  '[aria-label="sudden death"]',
+  '[data-touch-button]',
+  '[data-touch-pad] + *',
+];
+
+/**
+ * The HUD on screen now that lies outside every band the camera keeps
+ * players out of (the probe's insets: canvas fractions), by its label.
+ */
+async function hudOutsideBands(page: Page): Promise<string[]> {
+  return page.evaluate((selectors) => {
+    // eslint-disable-next-line no-underscore-dangle
+    const insets = window.__bombermanCamera?.insets;
+    const canvas = document.querySelector('canvas')?.getBoundingClientRect();
+    if (!insets || !canvas) return ['no camera probe'];
+    // Within a CSS pixel: the bands are measured, then rounded by layout.
+    const slackX = 1.5 / canvas.width;
+    const slackY = 1.5 / canvas.height;
+    return selectors.flatMap((selector) => Array.from(document.querySelectorAll(selector)))
+      .filter((element) => {
+        const box = element.getBoundingClientRect();
+        if (box.width === 0 || box.height === 0) return false;
+        const left = (box.left - canvas.left) / canvas.width;
+        const right = (box.right - canvas.left) / canvas.width;
+        const top = (box.top - canvas.top) / canvas.height;
+        const bottom = (box.bottom - canvas.top) / canvas.height;
+        const inBand = bottom <= insets.top + slackY
+          || top >= 1 - insets.bottom - slackY
+          || right <= insets.side + slackX
+          || left >= 1 - insets.side - slackX
+          || (insets.panelLeft !== undefined && left >= insets.panelLeft - slackX);
+        return !inBand;
+      })
+      .map((element) => element.getAttribute('aria-label') ?? element.outerHTML.slice(0, 60));
+  }, HUD_SELECTORS);
+}
+
 /** Holds a movement key for `ms`, so the player runs across the arena. */
 async function runFor(page: Page, key: string, ms: number) {
   await page.keyboard.down(key);
@@ -80,8 +128,65 @@ test('online, each browser follows its own seat, also after a reload', async ({ 
     await expect.poll(() => liveFrames(guest), { timeout: 60_000 }).toBeGreaterThan(0);
     expect((await cameraProbe(guest))?.framed).toEqual(['player2']);
 
+    // The match bar, with its round trip, is HUD the camera keeps clear.
+    await expect(page.getByLabel('online match status')).toContainText(/\d+ ms/);
+    expect(await hudOutsideBands(page)).toEqual([]);
     const before = await liveFrames(page);
     await runFor(page, 'd', 800);
+    await runFor(page, 's', 800);
+    await expect.poll(() => liveFrames(page)).toBeGreaterThan(before);
+    expect((await cameraProbe(page))?.marginMisses).toBe(0);
+  } finally {
+    await guestContext.close();
+  }
+});
+
+test('a raid keeps its fighter clear of the boss panels, its health bar and the match bar', { tag: '@phone' }, async ({ browser, page, isMobile }) => {
+  const guestContext = await browser.newContext();
+  const guest = await guestContext.newPage();
+  try {
+    await page.goto('/online');
+    await page.getByLabel('display name').fill('Host');
+    await page.getByRole('button', { name: /Boss Raid/i }).click();
+    await page.getByRole('combobox', { name: 'tailed beast' }).click();
+    await page.getByRole('option', { name: 'Shukaku · Hidden Sand Village' }).click();
+    await page.getByRole('button', { name: 'Create room' }).click();
+    const codeElement = page.locator('strong').filter({ hasText: /^[A-HJ-NP-Z2-9]{6}$/ });
+    await expect(codeElement).toBeVisible();
+    const roomCode = (await codeElement.textContent()) ?? '';
+
+    await guest.goto(new URL(`/online/${roomCode}`, page.url()).toString());
+    await guest.getByLabel('display name').fill('Guest');
+    await guest.getByRole('button', { name: 'Join room' }).click();
+    await expect(page.getByText('Boss Raid · Shukaku · Hidden Sand Village')).toBeVisible();
+    await page.getByRole('button', { name: 'Ready' }).click();
+    await guest.getByRole('button', { name: 'Ready' }).click();
+    await page.getByRole('button', { name: 'Start raid' }).click();
+    await expect(page).toHaveURL(new RegExp(`/online/${roomCode}/play`));
+
+    await reloadWithProbe(page);
+    await expect(page.getByLabel('online match status')).toContainText(/\d+ ms/, { timeout: 45_000 });
+    // Wide screens show the boss and the raid in side panels; phones, one
+    // line with the boss's health bar on top of the touch controls.
+    const raidHud = isMobile
+      ? page.getByLabel('mission objective')
+      : page.getByLabel('Shukaku boss status');
+    await expect(raidHud).toBeVisible({ timeout: 45_000 });
+    // The first-run "rotate" hint: dismissed, as players do (not HUD).
+    const rotateHint = page.getByRole('button', { name: 'dismiss orientation suggestion' });
+    if (await rotateHint.isVisible()) await rotateHint.click();
+
+    // After the countdown and the beast's entrance, the camera is on P1.
+    await expect.poll(() => liveFrames(page), { timeout: 60_000 }).toBeGreaterThan(0);
+    expect((await cameraProbe(page))?.framed).toEqual(['player1']);
+    expect(await hudOutsideBands(page)).toEqual([]);
+    const before = await liveFrames(page);
+    // Keys would put the touch controls away: phones check standing play.
+    if (!isMobile) {
+      await runFor(page, 'd', 800);
+      await runFor(page, 's', 800);
+    }
+    // Soon: two fighters standing still do not last long against Shukaku.
     await expect.poll(() => liveFrames(page)).toBeGreaterThan(before);
     expect((await cameraProbe(page))?.marginMisses).toBe(0);
   } finally {

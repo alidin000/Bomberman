@@ -4,13 +4,16 @@ import {
   CAMERA_FOV_DEG,
   CAMERA_HEIGHT,
   FRAME_MARGIN,
+  HudExtras,
   MAX_FRAMING,
   MIN_FRAMING,
+  ScreenInsets,
   framingScaleFor,
   groupShift,
   hudInsets,
   hudLayout,
   hudZoom,
+  marginInView,
   maxFramingFor,
 } from './cameraFraming';
 import {
@@ -38,21 +41,28 @@ function frame(
   players: { x: number; y: number }[],
   view: [number, number],
   hudScale = 100,
-  device: HudDevice = NO_HUD_DEVICE
+  device: HudDevice = NO_HUD_DEVICE,
+  extras: HudExtras = {}
 ) {
   const aspect = view[0] / view[1];
   const xs = players.map((p) => p.x);
   const ys = players.map((p) => p.y);
   const halfWidth = players.length > 1 ? (Math.max(...xs) - Math.min(...xs)) / 2 : 0;
   const halfDepth = players.length > 1 ? (Math.max(...ys) - Math.min(...ys)) / 2 : 0;
-  const insets = hudInsets(hudScale, view[0], view[1], device);
+  const insets = hudInsets(hudScale, view[0], view[1], device, extras);
   const maxFraming = maxFramingFor(aspect, insets);
   const scale = framingScaleFor(halfWidth, halfDepth, aspect, insets, maxFraming);
   const shift = groupShift(scale, halfWidth, halfDepth, insets);
   const aimX = (Math.max(...xs) + Math.min(...xs)) / 2;
   const aimZ = (Math.max(...ys) + Math.min(...ys)) / 2 + shift;
   return {
-    scale, insets, camera: cameraFor(scale, aimX, aimZ, aspect), xs, ys,
+    scale,
+    insets,
+    camera: cameraFor(scale, aimX, aimZ, aspect),
+    aim: { x: aimX, z: aimZ, scale },
+    aspect,
+    xs,
+    ys,
   };
 }
 
@@ -451,5 +461,97 @@ describe('camera framing with the touch controls up', () => {
     expect((wide.side - flat.side) * 844).toBeCloseTo(47, 3);
     // Without touch controls or a notch the bands are as measured before.
     expect(hudInsets(100, 390, 844, NO_HUD_DEVICE)).toEqual(hudInsets(100, 390, 844));
+  });
+});
+
+// The online HUD, measured in Chromium (e2e, a two-seat Shukaku raid at
+// 100% HUD, the round trip readout up; left, top, right, bottom in CSS px):
+// the online match bar, the match strip and both cards, the raid's one-line
+// boss bar on phones (under P1's card on short screens), then the boss and
+// mission panels on wider screens. An arena room draws the same bar. Online
+// rooms have no top controls.
+type OnlineHud = { device: HudDevice; bar: Rect; hud: Rect[]; panels: Rect[] };
+const TOUCH_MEDIUM: HudDevice = { touch: 'medium', safe: NO_SAFE_AREA };
+const MEASURED_ONLINE_HUD: Record<string, OnlineHud> = {
+  '1366x768': {
+    device: NO_HUD_DEVICE,
+    bar: [527, 698, 839, 756],
+    hud: [[503, 12, 863, 74], [12, 84, 260, 164], [1106, 84, 1354, 164]],
+    panels: [[1054, 84, 1354, 176], [1054, 184, 1354, 264]],
+  },
+  '1920x1080': {
+    device: NO_HUD_DEVICE,
+    bar: [801, 1010, 1119, 1068],
+    hud: [[707, 17, 1213, 102], [17, 110, 365, 220], [1555, 110, 1903, 220]],
+    panels: [[1481, 84, 1903, 212], [1481, 223, 1903, 334]],
+  },
+  '412x915': {
+    device: TOUCH_MEDIUM,
+    bar: [50, 657, 362, 719],
+    hud: [[12, 12, 74, 66], [12, 84, 202, 162], [210, 84, 400, 162], [12, 674, 400, 715]],
+    panels: [],
+  },
+  '915x412': {
+    device: TOUCH_MEDIUM,
+    bar: [302, 338, 613, 400],
+    hud: [[265, 12, 625, 74], [12, 84, 260, 164], [655, 84, 903, 164], [12, 172, 218, 213]],
+    panels: [],
+  },
+};
+
+/** Whether `rect` lies in a band the camera keeps players out of, or in the panels' column. */
+function inBand(rect: Rect, view: [number, number], insets: ScreenInsets): boolean {
+  const [width, height] = view;
+  return rect[3] <= insets.top * height
+    || rect[1] >= (1 - insets.bottom) * height
+    || rect[2] <= insets.side * width
+    || rect[0] >= (1 - insets.side) * width
+    || (insets.panelLeft !== undefined && rect[0] >= insets.panelLeft * width);
+}
+
+describe('camera framing in online rooms', () => {
+  const online: HudExtras = { matchBar: true, sidePanels: true };
+  const views = Object.keys(MEASURED_ONLINE_HUD);
+  const viewOf = (name: string) => name.split('x').map(Number) as [number, number];
+
+  it.each(views)('at %s counts the match bar and its round trip in the bottom band', (name) => {
+    const view = viewOf(name);
+    const { device, bar } = MEASURED_ONLINE_HUD[name];
+    expect(inBand(bar, view, hudInsets(100, view[0], view[1], device, online))).toBe(true);
+    // Before: the bar stood above the bottom band, over the players' room.
+    expect(inBand(bar, view, hudInsets(100, view[0], view[1], device))).toBe(false);
+  });
+
+  it.each(views)('at %s puts the raid HUD in a band, the panels right of their column', (name) => {
+    const view = viewOf(name);
+    const { device, hud, panels } = MEASURED_ONLINE_HUD[name];
+    const insets = hudInsets(100, view[0], view[1], device, online);
+    const drawn = device.touch ? [...hud, ...touchRects(view, device.touch)] : hud;
+    drawn.forEach((rect) => expect(inBand(rect, view, insets)).toBe(true));
+    panels.forEach((rect) => expect(rect[0]).toBeGreaterThanOrEqual(insets.panelLeft ?? Infinity));
+    // Phones and short screens show the boss on one line, inside the bands.
+    if (panels.length === 0) expect(insets.panelLeft).toBeUndefined();
+  });
+
+  it('keeps a lone player in the middle clear of the panels at every desktop size', () => {
+    // The column comes no closer than 68 HUD px to the middle (GameHUD.styles
+    // HudRight), so the lone player's framing never has to give way to it.
+    const widths = [641, 768, 900, 1024, 1280, 1366, 1600, 1920, 2560];
+    const heights = [561, 640, 768, 900, 1080, 1440];
+    widths.forEach((width) => heights.forEach((height) => [80, 100, 125].forEach((hud) => {
+      [NO_HUD_DEVICE, TOUCH_MEDIUM].forEach((device) => {
+        const view: [number, number] = [width, height];
+        const cell = { x: 10, y: 10 };
+        const {
+          aim, aspect, camera, insets,
+        } = frame([cell], view, hud, device, online);
+        expect(insets.panelLeft).toBeDefined();
+        const group = {
+          minX: cell.x, maxX: cell.x, minY: cell.y, maxY: cell.y,
+        };
+        expect(marginInView(aim, group, aspect, insets)).toBe(true);
+        expect(spriteBox(camera, view, cell)[2]).toBeLessThan((insets.panelLeft ?? 0) * width);
+      });
+    })));
   });
 });
