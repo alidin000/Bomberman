@@ -7,6 +7,7 @@ import { toWorld } from './sceneSpace';
 import { StagePropInstance, StagePropSector, placeStageProps } from './landmarkPlacement';
 import { LANDMARK_MATERIAL, LandmarkColors, getLandmarkGeometry } from './landmarkGeometry';
 import { useScenery } from './scenery';
+import { CHASE_LIFT, useChaseLift } from './chaseLift';
 
 /** Landmark bases sit at the slab's underside, so they rise out of the mist. */
 export const PROP_BASE_Y = -0.5;
@@ -161,6 +162,9 @@ function StageLandmarksBase({
   height: number;
 }) {
   const scenery = useScenery();
+  // Taller in the chase view (chaseLift.ts), from their bases under the slab.
+  const lifted = useRef<THREE.Group>(null);
+  useChaseLift(lifted, CHASE_LIFT.landmarks, PROP_BASE_Y);
   const layers = useMemo(
     () => stagePropLayers(placeStageProps(look, width, height)),
     [height, look, width]
@@ -189,34 +193,36 @@ function StageLandmarksBase({
           userData={{ stageWater: true }}
         />
       )}
-      {layers.map((layer) => {
-        if (layer.famous) {
-          const geometry = famousGeometry(
-            `${look.lookId}|${width}x${height}|${slabColor}`,
-            layer.instances,
-            (kind) => colorsByKind.get(kind)
-          );
-          const [origin] = layer.instances;
-          return geometry && (
+      <group ref={lifted}>
+        {layers.map((layer) => {
+          if (layer.famous) {
+            const geometry = famousGeometry(
+              `${look.lookId}|${width}x${height}|${slabColor}`,
+              layer.instances,
+              (kind) => colorsByKind.get(kind)
+            );
+            const [origin] = layer.instances;
+            return geometry && (
+              <LandmarkLayer
+                key={layer.key}
+                instances={[{
+                  ...origin, rotation: 0, scale: 1, shade: 1,
+                }]}
+                geometry={geometry}
+              />
+            );
+          }
+          const colors = colorsByKind.get(layer.kind);
+          if (!colors) return null;
+          return (
             <LandmarkLayer
               key={layer.key}
-              instances={[{
-                ...origin, rotation: 0, scale: 1, shade: 1,
-              }]}
-              geometry={geometry}
+              instances={layer.instances}
+              geometry={getLandmarkGeometry(layer.kind, colors)}
             />
           );
-        }
-        const colors = colorsByKind.get(layer.kind);
-        if (!colors) return null;
-        return (
-          <LandmarkLayer
-            key={layer.key}
-            instances={layer.instances}
-            geometry={getLandmarkGeometry(layer.kind, colors)}
-          />
-        );
-      })}
+        })}
+      </group>
     </>
   );
 }
