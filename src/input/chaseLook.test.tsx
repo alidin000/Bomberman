@@ -55,11 +55,24 @@ describe('free look input', () => {
     document.body.innerHTML = '';
   });
 
-  it('turns with a finger dragged from the open arena, never one that landed on a button', () => {
+  it('turns with a finger dragged from the open arena, never one that landed on a button or the HUD', () => {
     renderHook(() => useChaseLook({ enabled: true, speed: 1 }));
     pointer('pointerdown', bomb, { pointerType: 'touch', pointerId: 2, clientX: 300 });
     pointer('pointermove', bomb, { pointerType: 'touch', pointerId: 2, clientX: 100 });
     expect(takeChaseLook()).toBe(0);
+    pointer('pointerup', bomb, { pointerType: 'touch', pointerId: 2 });
+
+    // The minimap takes no touches: the canvas under it gets them.
+    const minimap = document.createElement('div');
+    minimap.setAttribute('aria-label', 'minimap');
+    minimap.getBoundingClientRect = () => ({
+      left: 500, top: 0, right: 620, bottom: 120, width: 120, height: 120, x: 500, y: 0,
+    }) as DOMRect;
+    document.body.appendChild(minimap);
+    pointer('pointerdown', arena, { pointerType: 'touch', pointerId: 5, clientX: 560 });
+    pointer('pointermove', arena, { pointerType: 'touch', pointerId: 5, clientX: 400 });
+    expect(takeChaseLook()).toBe(0);
+    pointer('pointerup', arena, { pointerType: 'touch', pointerId: 5 });
 
     pointer('pointerdown', arena, { pointerType: 'touch', pointerId: 3, clientX: 100 });
     // A second finger on the arena while the first drags is not a look.

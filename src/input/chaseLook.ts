@@ -50,6 +50,29 @@ export function isArenaTarget(target: EventTarget | null): target is HTMLCanvasE
   return target instanceof HTMLCanvasElement && target.closest(`[${ARENA_ATTRIBUTE}]`) !== null;
 }
 
+/**
+ * HUD boxes drawn over the arena that let a touch through to it (they take
+ * no input themselves): the round clock, the match status strip, the
+ * mission line, the sudden death banner and the minimap. A finger that
+ * lands on one starts no look. `data-chase-hud` marks any other.
+ */
+export const HUD_OVER_ARENA = [
+  '[data-chase-hud]',
+  '[aria-label="match status"] > *',
+  '[aria-label="mission objective"]',
+  '[aria-label="sudden death"]',
+  '[aria-label="minimap"]',
+].join(', ');
+
+/** Whether the point (client px) is on a HUD box over the arena. */
+export function onHudOverArena(x: number, y: number): boolean {
+  return Array.from(document.querySelectorAll(HUD_OVER_ARENA)).some((element) => {
+    const box = element.getBoundingClientRect();
+    return box.width > 0 && box.height > 0
+      && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+  });
+}
+
 type ChaseLookOptions = {
   /** Look input reaches the camera: a round in play, no menu or dialog up. */
   enabled: boolean;
@@ -76,7 +99,7 @@ function shortSide(): number {
  * next click on the arena takes it again. A middle click recenters.
  *
  * Touch: one finger that lands on the open arena (not on the stick, a
- * button or the HUD, which sit on their own layers) turns the camera as it
+ * button or the HUD: see HUD_OVER_ARENA) turns the camera as it
  * drags. The stick and the buttons keep their own fingers, so one thumb
  * can walk while the other looks.
  *
@@ -125,7 +148,9 @@ export function useChaseLook({ enabled, speed, onLockLost }: ChaseLookOptions): 
         if (asked instanceof Promise) asked.catch(() => undefined);
         return;
       }
-      if (drag === null) drag = { id: event.pointerId, x: event.clientX };
+      if (drag === null && !onHudOverArena(event.clientX, event.clientY)) {
+        drag = { id: event.pointerId, x: event.clientX };
+      }
     };
     const move = (event: PointerEvent) => {
       if (drag?.id !== event.pointerId) return;
