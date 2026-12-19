@@ -1,0 +1,218 @@
+import React, { useEffect, useRef } from 'react';
+import styled from '@emotion/styled';
+import { GameEngineState } from '../../engine';
+import { getChaseSteering } from '../../input/chaseSteering';
+import { FORWARD_YAW } from './scene/chaseCamera';
+import { PLAYER_SLOT_COLORS } from './playerSlots';
+import { ARENA_FRAME_PX, canvasHudInsets } from './scene/canvasInsets';
+import { HudExtras } from './scene/cameraFraming';
+import { useHudDevice } from '../../input/touchMode';
+import { EASE_OUT, radius } from '../../theme/tokens';
+
+// The chase camera sees ahead, not behind: this map shows the whole board,
+// turned so its top is the way the camera looks (the up key's way). It is
+// drawn on a 2D canvas a few times a second, off the 3D scene.
+
+const MAP_PX = 132;
+/** On a narrow screen the map takes at most this share of its width. */
+const MAX_WIDTH_SHARE = 0.27;
+const DRAW_EVERY_MS = 80;
+
+const COLORS = {
+  floor: '#1f2937',
+  unexplored: '#05070c',
+  wall: '#64748b',
+  box: '#a16207',
+  obstacle: '#94a3b8',
+  powerUp: '#facc15',
+  explosion: '#fb923c',
+  bomb: '#ef4444',
+  monster: '#c084fc',
+  boss: '#f43f5e',
+};
+
+// Bottom right with keys; with touch controls there, under the HUD's top
+// band (the cards and buttons) on the right instead. Set as the screen changes.
+const Frame = styled.div({
+  position: 'absolute',
+  right: 'calc(12px + env(safe-area-inset-right, 0px))',
+  display: 'grid',
+  placeItems: 'center',
+  borderRadius: radius.xl,
+  background: 'rgba(8, 11, 20, 0.62)',
+  border: '1px solid rgba(255, 255, 255, 0.18)',
+  pointerEvents: 'none',
+  zIndex: 5,
+});
+
+function cellKind(cell: unknown): keyof typeof COLORS | null {
+  if (cell === 'Wall') return 'wall';
+  if (cell === 'Box') return 'box';
+  if (cell === 'Empty' || cell === undefined) return null;
+  if (typeof cell === 'string') return 'powerUp';
+  if (cell && typeof cell === 'object' && 'ownerId' in cell && !('range' in cell)) return 'obstacle';
+  return null;
+}
+
+/** Draws the board, north up; the frame turns the canvas to the heading. */
+export function drawMinimap(
+  context: CanvasRenderingContext2D,
+  state: GameEngineState,
+  chasedId: string,
+  cell: number
+): void {
+  const height = state.map.length;
+  const width = state.map[0]?.length ?? 0;
+  const fogged = state.config.mode === 'solo';
+  const visible = fogged ? new Set(state.fogOfWar.visible ?? []) : null;
+  const explored = fogged ? new Set(state.fogOfWar.explored ?? []) : null;
+  const seen = (x: number, y: number) => !visible || visible.has(`${x},${y}`);
+  context.clearRect(0, 0, width * cell, height * cell);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const known = !explored || explored.has(`${x},${y}`) || seen(x, y);
+      context.fillStyle = known ? COLORS.floor : COLORS.unexplored;
+      context.fillRect(x * cell, y * cell, cell, cell);
+      const kind = known ? cellKind(state.map[y][x]) : null;
+      if (kind === 'powerUp') {
+        context.fillStyle = COLORS.powerUp;
+        context.fillRect(x * cell + cell / 3, y * cell + cell / 3, cell / 3, cell / 3);
+      } else if (kind) {
+        context.fillStyle = COLORS[kind];
+        context.fillRect(x * cell, y * cell, cell, cell);
+      }
+    }
+  }
+  const dot = (x: number, y: number, size: number, color: string) => {
+    context.beginPath();
+    context.arc((x + 0.5) * cell, (y + 0.5) * cell, size, 0, Math.PI * 2);
+    context.fillStyle = color;
+    context.fill();
+  };
+  context.fillStyle = COLORS.explosion;
+  state.explosions.forEach((flame) => {
+    if (seen(flame.x, flame.y)) context.fillRect(flame.x * cell, flame.y * cell, cell, cell);
+  });
+  state.bombs.forEach((bomb) => {
+    if (seen(bomb.x, bomb.y)) dot(bomb.x, bomb.y, Math.max(2.5, cell * 0.5), COLORS.bomb);
+  });
+  state.monsters.forEach((monster) => {
+    const x = Math.round(monster.x);
+    const y = Math.round(monster.y);
+    if (seen(x, y)) dot(monster.x, monster.y, cell * 0.36, COLORS.monster);
+  });
+  if (state.boss && seen(Math.round(state.boss.x), Math.round(state.boss.y))) {
+    dot(state.boss.x, state.boss.y, cell * 0.7, COLORS.boss);
+  }
+  state.players.forEach((player, slot) => {
+    if (!player.alive || player.id === chasedId) return;
+    dot(player.x, player.y, cell * 0.42, PLAYER_SLOT_COLORS[slot % PLAYER_SLOT_COLORS.length]);
+  });
+  const chasedSlot = state.players.findIndex((player) => player.id === chasedId);
+  const chased = state.players[chasedSlot];
+  if (chased?.alive) {
+    // The fighter the camera follows: a white ring, so it reads at a glance.
+    dot(chased.x, chased.y, cell * 0.62, '#ffffff');
+    dot(chased.x, chased.y, cell * 0.4, PLAYER_SLOT_COLORS[chasedSlot % PLAYER_SLOT_COLORS.length]);
+  }
+}
+
+/**
+ * Shown while the chase camera is behind a fighter (input/chaseSteering holds
+ * its heading then), hidden otherwise.
+ */
+export function ChaseMinimap({
+  readState,
+  hudScale,
+  extras,
+}: {
+  readState: () => GameEngineState | null;
+  hudScale: number;
+  extras: HudExtras;
+}) {
+  const frameRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const readRef = useRef(readState);
+  readRef.current = readState;
+  const device = useHudDevice();
+  const layoutRef = useRef({ hudScale, extras, device });
+  layoutRef.current = { hudScale, extras, device };
+
+  useEffect(() => {
+    let raf = 0;
+    let lastDraw = -Infinity;
+    // The CSS angle so far: turning by the short way needs the running total.
+    let angle = 0;
+    let shownSize = '';
+    const step = (now: number) => {
+      raf = requestAnimationFrame(step);
+      if (now - lastDraw < DRAW_EVERY_MS) return;
+      lastDraw = now;
+      const frame = frameRef.current;
+      const canvas = canvasRef.current;
+      const context = canvas?.getContext('2d');
+      const state = readRef.current();
+      const steering = getChaseSteering();
+      const width = state?.map[0]?.length ?? 0;
+      const height = state?.map.length ?? 0;
+      if (!frame || !canvas || !context || !state || !steering || width === 0) {
+        if (frame) frame.style.display = 'none';
+        return;
+      }
+      frame.style.display = 'grid';
+      const box = frame.parentElement?.getBoundingClientRect();
+      const mapPx = Math.min(MAP_PX, Math.floor((box?.width ?? MAP_PX * 4) * MAX_WIDTH_SHARE));
+      if (box && box.height > 0) {
+        const layout = layoutRef.current;
+        const insets = canvasHudInsets(
+          layout.hudScale,
+          box.width,
+          box.height,
+          ARENA_FRAME_PX,
+          layout.device,
+          layout.extras
+        );
+        // The touch controls own the bottom corners.
+        if (layout.device.touch) {
+          frame.style.top = `${Math.round(insets.top * box.height + 8)}px`;
+          frame.style.bottom = '';
+        } else {
+          frame.style.top = '';
+          frame.style.bottom = `${Math.round(insets.bottom * box.height + 8)}px`;
+        }
+        frame.style.width = `${mapPx + 12}px`;
+        frame.style.height = `${mapPx + 12}px`;
+      }
+      const cell = Math.max(2, Math.floor(mapPx / Math.max(width, height)));
+      const size = `${width * cell}x${height * cell}`;
+      if (size !== shownSize) {
+        canvas.width = width * cell;
+        canvas.height = height * cell;
+        shownSize = size;
+      }
+      drawMinimap(context, state, steering.playerId, cell);
+      // Turn the board so the camera's forward points up.
+      const target = (-FORWARD_YAW[steering.forward] * 180) / Math.PI;
+      const diff = ((((target - angle) % 360) + 540) % 360) - 180;
+      if (diff !== 0) {
+        angle += diff;
+        canvas.style.transform = `rotate(${angle}deg)`;
+      }
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  return (
+    <Frame ref={frameRef} style={{ display: 'none' }} role="img" aria-label="minimap">
+      <canvas
+        ref={canvasRef}
+        style={{
+          imageRendering: 'pixelated',
+          // Reduce motion shortens every transition (index.css).
+          transition: `transform 260ms ${EASE_OUT}`,
+        }}
+      />
+    </Frame>
+  );
+}

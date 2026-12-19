@@ -42,6 +42,24 @@ export function cutawayTargets(
   return out;
 }
 
+/**
+ * The chase camera looks along the board, not down on it: every cell `blocks`
+ * says stands in its line of sight to the fighter sinks as well.
+ */
+export function sinkInSight(
+  width: number,
+  height: number,
+  out: Float32Array,
+  blocks: (x: number, y: number) => boolean
+): Float32Array {
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (blocks(x, y)) out[y * width + x] = CUTAWAY_SQUASH;
+    }
+  }
+  return out;
+}
+
 /** For each vertex: where it was built and the four cell centres it blends between. */
 export type CutawayWeights = {
   base: Float32Array;

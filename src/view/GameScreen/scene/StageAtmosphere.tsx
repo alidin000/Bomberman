@@ -50,13 +50,43 @@ export function farEdgeViewDepth(camera: THREE.Camera, farEdgeZ: number): number
   return (farEdgeZ - camera.position.z) * FORWARD.z - camera.position.y * FORWARD.y;
 }
 
+export type BoardCorners = { minX: number; maxX: number; minZ: number; maxZ: number };
+
+/**
+ * View depth of the board corner furthest ahead. The overhead camera always
+ * looks up the board, where this equals the far edge; the chase camera can
+ * look along any side, and then the north edge may even be behind it.
+ */
+export function farCornerViewDepth(camera: THREE.Camera, board: BoardCorners): number {
+  camera.getWorldDirection(FORWARD);
+  const { x, y, z } = camera.position;
+  let depth = -Infinity;
+  [board.minX, board.maxX].forEach((cornerX) => {
+    [board.minZ, board.maxZ].forEach((cornerZ) => {
+      const ahead = (cornerX - x) * FORWARD.x + (cornerZ - z) * FORWARD.z - y * FORWARD.y;
+      depth = Math.max(depth, ahead);
+    });
+  });
+  return depth;
+}
+
 /**
  * The stage's three scene lights, recoloured from its look (same count, kinds
  * and key-light position as before, so no shader changes), and one linear fog
  * that exists from the first frame and only fades the far landmarks into the
  * sky. The fog follows the camera every frame by moving two uniforms.
  */
-function StageAtmosphereBase({ look, farEdgeZ }: { look: StageLook; farEdgeZ: number }) {
+function StageAtmosphereBase({
+  look,
+  farEdgeZ,
+  board,
+}: {
+  look: StageLook;
+  farEdgeZ: number;
+  /** The slab's corners: with them the fog also clears a board seen from any side. */
+  // eslint-disable-next-line react/require-default-props -- optional: callers may leave it out
+  board?: BoardCorners;
+}) {
   const fogRef = useRef<THREE.Fog>(null);
   const keyRef = useRef<THREE.DirectionalLight>(null);
   // A sharper shadow map, but a lighter one on low-end devices.
@@ -77,7 +107,11 @@ function StageAtmosphereBase({ look, farEdgeZ }: { look: StageLook; farEdgeZ: nu
   useFrame(({ camera }) => {
     const fog = fogRef.current;
     if (fog) {
-      fog.near = Math.max(0, farEdgeViewDepth(camera, farEdgeZ) + FOG_NEAR_PAD);
+      const depth = Math.max(
+        farEdgeViewDepth(camera, farEdgeZ),
+        board ? farCornerViewDepth(camera, board) : -Infinity
+      );
+      fog.near = Math.max(0, depth + FOG_NEAR_PAD);
       fog.far = fog.near + look.fog.range;
     }
     // The key light follows where the camera looks, its direction unchanged,

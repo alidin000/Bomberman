@@ -11,8 +11,10 @@ import { buildVillageBuildings } from './villageBuildings';
 import { buildCityOutskirts } from './cityOutskirts';
 import { RiverBoats, boatMatrix } from './riverProps';
 import {
-  CutawayWeights, FocusCell, applyCutaway, cutawayTargets, cutawayWeights, stepCutaway,
+  CutawayWeights, FocusCell, applyCutaway, cutawayTargets, cutawayWeights, stepCutaway, sinkInSight,
 } from './cutaway';
+import { blocksChaseSight, chaseSight } from '../chaseCamera';
+import { toWorld } from '../sceneSpace';
 
 // One geometry pair per mask object. sceneTileMask keeps one mask per map,
 // look and contrast setting, so a rematch or a remount builds nothing, and
@@ -240,6 +242,12 @@ export function cutawayFocus(
   return focus.filter(({ x, y }) => visible.has(`${Math.round(x)},${Math.round(y)}`));
 }
 
+/** True for a board cell standing in the chase camera's line of sight. */
+function blocksCellSight(x: number, y: number): boolean {
+  const [wx, , wz] = toWorld(x, y);
+  return blocksChaseSight(wx, wz);
+}
+
 /** A building in explored but unseen ground: as dark as the fogged walls read. */
 export const FOG_TONE = 0.5;
 
@@ -368,6 +376,7 @@ function CityBuildingsBase({
     if (!built || !cut) return;
     const focus = cutawayFocus(readState(), fog ? visibleCells : null);
     cutawayTargets(cut.width, cut.height, focus, cut.target);
+    if (chaseSight.active) sinkInSight(cut.width, cut.height, cut.target, blocksCellSight);
     const moved = stepCutaway(cut.shown, cut.target, delta, reducedMotion);
     if (!moved && !dirty.current) return;
     dirty.current = false;
