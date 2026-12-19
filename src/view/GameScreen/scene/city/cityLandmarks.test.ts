@@ -117,17 +117,18 @@ function hudPanels(screen: Screen): Rect[] {
   if (hudLayout(w, h) === 'phone') {
     // The bar is the clock cell alone, top left; mini cards are 99 px tall.
     const clock = {
-      left: 12, right: 12 + 120, top: 12, bottom: 70,
+      left: 12, right: 12 + 120, top: 12, bottom: 74,
     };
     const cards = {
       left: 0, right: w, top: cardsTop, bottom: cardsTop + 99 * zoom,
     };
     return [controls, bottomBand, clock, cards];
   }
-  // 360 px wide and 58 tall, centred, but sliding left before the controls.
+  // 360 px wide and 62 tall (as measured in Chromium), centred, but sliding
+  // left before it would reach the controls.
   const barLeft = zoom * Math.max(12, Math.min(w / zoom / 2 - 180, w / zoom - 360 - 290 / zoom));
   const bar = {
-    left: barLeft, right: barLeft + 360 * zoom, top: 12 * zoom, bottom: 70 * zoom,
+    left: barLeft, right: barLeft + 360 * zoom, top: 12 * zoom, bottom: 74 * zoom,
   };
   const cards = {
     left: 0, right: w, top: cardsTop, bottom: cardsTop + 80 * zoom,
