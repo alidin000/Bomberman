@@ -911,18 +911,25 @@ export const CardMeta = styled(Typography)`
 /**
  * Corner tag on the selected card, so selection does not rely on colour.
  * Square: it sits 4 px inside the card's 2 px corner. Names and status chips
- * keep 16 px clear on the right so the tag never covers them.
+ * keep 16 px clear on the right so the tag never covers them. The check is
+ * the MUI icon set's, like every other icon in the menus, not a text glyph.
  */
 export const SelectedMark = styled.span`
-  ${textStyles.caption3}
   position: absolute;
   top: 4px;
   right: 4px;
   z-index: 1;
-  padding: 2px 4px;
+  display: grid;
+  place-items: center;
+  padding: 2px;
   color: var(--anime-paper-light);
   background: var(--anime-ink);
   border-radius: 0;
+
+  .MuiSvgIcon-root {
+    display: block;
+    font-size: var(--text-base);
+  }
 `;
 
 export const LockBadge = styled.span`
