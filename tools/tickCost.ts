@@ -247,14 +247,17 @@ function main(): void {
   const versusMean = samples[0].micros.reduce((sum, value) => sum + value, 0)
     / samples[0].micros.length;
   console.log(`Live steps per kind: ${samples[0].micros.length}, four seats each.\n`);
-  console.log(`| Room | Mean µs | p50 | p95 | p99 | vs ${KINDS[0].label} | Bytes/step | Matches |`);
-  console.log('| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |');
+  console.log(`| Room | Mean µs | p50 | p95 | p99 | vs ${KINDS[0].label} | Bytes/step `
+    + '| KB/s per seat | Matches |');
+  console.log('| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |');
   samples.forEach((sample, index) => {
     const sorted = [...sample.micros].sort((a, b) => a - b);
     const mean = sorted.reduce((sum, value) => sum + value, 0) / sorted.length;
     console.log(`| ${KINDS[index].label} | ${mean.toFixed(0)} | ${percentile(sorted, 0.5).toFixed(0)} `
       + `| ${percentile(sorted, 0.95).toFixed(0)} | ${percentile(sorted, 0.99).toFixed(0)} `
       + `| ${(mean / versusMean).toFixed(2)}x | ${(sample.bytes / sorted.length).toFixed(0)} `
+      // One step every TICK_MS, shared by the seats.
+      + `| ${(((sample.bytes / sorted.length / SEATS) * (1000 / TICK_MS)) / 1024).toFixed(1)} `
       + `| ${rooms[index].matches} |`);
   });
 }
