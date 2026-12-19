@@ -114,9 +114,9 @@ export const LoadingScreen = styled.div({
 
 export const LoadingStrip = styled.div({
   top: space[100],
-  // design-system: allow centres the 300 px plate clear of the 290 px HUD column
-  left: 'max(12px, min(50% - 150px, 100% - 300px - 290px))',
-  width: 'min(300px, 100% - 314px)',
+  // design-system: allow centres the 300 px plate clear of Pause (112 px)
+  left: 'max(12px, min(50% - 150px, 100% - 300px - 112px))',
+  width: 'min(300px, 100% - 136px)',
   height: 62,
   [PHONE]: { left: space[100], width: 62 },
 });
