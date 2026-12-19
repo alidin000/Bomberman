@@ -191,7 +191,13 @@ export const NpcButton = styled.button<{ accent: string }>`
     background: color-mix(in srgb, var(--anime-orange) 8%, var(--anime-paper-light));
     border-color: var(--anime-ink);
     box-shadow: 3px 3px 0 var(--anime-orange);
-    transform: translateY(-1px);
+  }
+
+  /* Lift only under a real pointer: on touch a tap would leave it raised. */
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      transform: translateY(-1px);
+    }
   }
 
   &:active {

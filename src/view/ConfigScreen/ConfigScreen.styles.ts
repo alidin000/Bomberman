@@ -678,8 +678,14 @@ export const CampaignRouteCard = styled('button', {
   transition: ${transition(['transform'], ['border-color', 'box-shadow'])};
 
   &:hover:not(:disabled) {
-    transform: translateY(-2px);
     border-color: var(--anime-ink);
+  }
+
+  /* Lift only under a real pointer: on touch a tap would leave it raised. */
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(:disabled) {
+      transform: translateY(-2px);
+    }
   }
 
   &:active:not(:disabled) {
@@ -851,8 +857,14 @@ export const SelectionCard = styled.button<{ selected: boolean; accent: string }
   }
 
   &:hover:not(:disabled) {
-    transform: translateY(-2px);
     border-color: var(--anime-ink);
+  }
+
+  /* Lift only under a real pointer: on touch a tap would leave it raised. */
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(:disabled) {
+      transform: translateY(-2px);
+    }
   }
 
   &:active:not(:disabled) {
@@ -1177,8 +1189,11 @@ export const ControllerChip = styled.button<{ cpu: boolean }>`
     font-size: var(--text-base);
   }
 
-  &:hover:not(:disabled) {
-    transform: translateY(-1px);
+  /* Lift only under a real pointer: on touch a tap would leave it raised. */
+  @media (hover: hover) and (pointer: fine) {
+    &:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
   }
 
   &:active:not(:disabled) {
@@ -1292,8 +1307,14 @@ export const StageThumb = styled.button<{ chosen: boolean }>`
   }
 
   &:hover {
-    transform: translateY(-2px);
     border-color: ${(props) => (props.chosen ? 'var(--anime-ink)' : 'var(--ink-1)')};
+  }
+
+  /* Lift only under a real pointer: on touch a tap would leave it raised. */
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      transform: translateY(-2px);
+    }
   }
 
   &:active {
