@@ -3,6 +3,8 @@ import {
   MAX_SAVED_REPLAYS,
   REPLAYS_STORAGE_KEY,
   SavedReplay,
+  deleteSavedReplay,
+  listSavedReplays,
   loadSavedReplays,
   saveReplay,
 } from './replayStorage';
@@ -89,5 +91,50 @@ describe('saved replays', () => {
     expect(loadSavedReplays().map((replay) => replay.id)).toEqual(['ok']);
     localStorage.setItem(REPLAYS_STORAGE_KEY, '{not json');
     expect(loadSavedReplays()).toEqual([]);
+  });
+
+  it('lists what it cannot play, saying why, so the player can delete it', () => {
+    const old = { ...entry('old'), replay: { ...entry('old').replay, version: REPLAY_VERSION - 1 } };
+    const broken = { ...entry('broken'), replay: { ...entry('broken').replay, stream: 'm1q' } };
+    localStorage.setItem(REPLAYS_STORAGE_KEY, JSON.stringify([entry('ok'), old, broken, { id: 3 }]));
+
+    const listed = listSavedReplays();
+    expect(listed.map(({ key, problem }) => ({ key, problem }))).toEqual([
+      { key: 'ok', problem: null },
+      { key: 'old', problem: 'old-version' },
+      { key: 'broken', problem: 'unreadable' },
+      // No id, no summary: still a row, keyed by its place.
+      { key: '#3', problem: 'unreadable' },
+    ]);
+    expect(listed[0].replay).not.toBeNull();
+    // An old recording keeps its date, map, fighters and result.
+    expect(listed[1].summary?.result).toBe('Naruto wins the match!');
+    expect(listed[1].replay).toBeNull();
+    expect(listed[3].summary).toBeNull();
+
+    expect(deleteSavedReplay(listed[1]).map(({ key }) => key)).toEqual(['ok', 'broken', '#2']);
+    expect(deleteSavedReplay(listSavedReplays()[2]).map(({ key }) => key)).toEqual(['ok', 'broken']);
+    // The playable one is untouched, and loads as before.
+    expect(loadSavedReplays().map((replay) => replay.id)).toEqual(['ok']);
+  });
+
+  it('deletes by id when another tab saved in between', () => {
+    saveReplay(entry('m1'));
+    saveReplay(entry('m2'));
+    const [, m1] = listSavedReplays();
+    saveReplay(entry('m3'));
+
+    expect(deleteSavedReplay(m1).map(({ key }) => key)).toEqual(['m3', 'm2']);
+  });
+
+  it('shows stored data that is not a list as one unreadable row, and clears it', () => {
+    localStorage.setItem(REPLAYS_STORAGE_KEY, '{not json');
+    const [row, ...rest] = listSavedReplays();
+    expect(rest).toEqual([]);
+    expect(row.problem).toBe('unreadable');
+
+    expect(deleteSavedReplay(row)).toEqual([]);
+    expect(localStorage.getItem(REPLAYS_STORAGE_KEY)).toBeNull();
+    expect(listSavedReplays()).toEqual([]);
   });
 });

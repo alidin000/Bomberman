@@ -8,6 +8,7 @@ import MenuBookIcon from '@mui/icons-material/MenuBook';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import SmartToyOutlinedIcon from '@mui/icons-material/SmartToyOutlined';
 import PublicIcon from '@mui/icons-material/Public';
+import MovieOutlinedIcon from '@mui/icons-material/MovieOutlined';
 import {
   WelcomeContainer,
   HeroSection,
@@ -155,6 +156,15 @@ export const WelcomeScreen = () => {
                 onClick={() => navigate('/instructions')}
               >
                 Shinobi Manual
+              </Button>
+              {/* The last few Local Arena matches, kept to watch again. */}
+              <Button
+                variant="outlined"
+                size="large"
+                startIcon={<MovieOutlinedIcon />}
+                onClick={() => navigate('/replays')}
+              >
+                Replays
               </Button>
             </ActionButtons>
             {/* First visit only, below the doors: never in the way of Quick Play. */}

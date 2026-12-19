@@ -63,6 +63,9 @@ export const onlineGameChunk = createRouteChunk(() => import('./OnlineScreen/Onl
 // A Training Dojo room runs the match screen, so it shares the match chunk.
 export const dojoRoomChunk = createRouteChunk(() => import('./DojoScreen/DojoRoomScreen'));
 
+/** Kept replays: the list and the viewer, which runs the match's 3D scene. */
+export const replaysChunk = createRouteChunk(() => import('./ReplaysScreen/ReplaysScreen'));
+
 /** The village hub: only campaign players open it, from the deck or a result. */
 export const hubScreenChunk = createRouteChunk(() => import('./HubScreen/HubScreen'));
 
