@@ -4,6 +4,40 @@ This document collects the main engineering findings and product ideas from a so
 
 **Scope:** review of the repository source code and project structure. This is not a full live-gameplay test, load test, or local test-suite run. Items are prioritized by impact and confidence.
 
+## Status (2026-12-19)
+
+The open decisions below, the section 6 ideas and both section 7 issues are
+built, on one branch that ships together: `REPLAY_VERSION` 12, protocol 5 and
+save version 7, so the client and the server must be deployed together. The
+older status further down is kept as written.
+
+| Item | Status | What changed |
+|---|---|---|
+| Decision 1: client address | Tool ready, check not run | `tools/ops/check-client-ip.mjs` does step 2 of the check in `render.yaml`. Locally, with no proxy in front, the server kept a forged `X-Forwarded-For`, which is the risk the check looks for. The Render run still needs a deploy. |
+| Decision 2: `MAX_ROOMS` | Done | `render.yaml` sets `MAX_ROOMS=4`, `MAX_ROOMS_PER_IP=2` and `CREATE_BURST=2`. A local server with those values refused a third room from one address with `too-many-rooms`. |
+| Decision 3: create cooldown | Closed | It stays off; the per-address create budget covers it. |
+| 6A. Arena rules | Done for local play | Volatile walls and Chain reaction, picked in the Mission Deck for Local Arena and shown before and during the match. Online rooms cannot pick them yet. |
+| 6B. Replays | Done for Local Arena | The reducer's action stream is recorded and packed. The last three matches are kept on the device and listed under Replays on the title screen, with pause, 1x and 2x, by keyboard, mouse or pad. Ghost races are not built. |
+| 6C. Daily challenge | Done, local scores | One challenge per UTC day, the same for everyone: the date picks the map, crates, drops, enemies, shinobi, rule and objective. Best scores stay on the device; there is no shared leaderboard. |
+| 6D. Highlights | Done | The engine keeps an event log (`matchStats`). Versus results show most eliminations, longest survival, biggest chain, closest escape and most power-ups; raid and co-op results show the team ones. It adds about 0.9% to an online room's traffic. |
+| 7.1 Online lag | Fixed | The browser waited a round trip, plus up to one 50 ms tick, before it moved its own fighter. It now predicts its own movement and corrects it from snapshots. Over a 100 ms link each way, key press to drawn movement went from 227 ms to 0 ms; the server confirms about 234 ms later. The match bar shows the round trip, the app wakes the server when it loads, and a note explains a slow first connect. The tick rate is not the bottleneck. |
+| 7.2 Shared camera | Fixed | Two causes. Online co-op seats were never held together, yet every screen framed them all. And the eased camera trailed players running apart. Online rooms now set `sharedScreen: false`: each browser follows its own seat, and players are not tethered. During play, `keepInView` keeps every framed player and its margin on screen and clear of the HUD, the online status bar and the raid panels. Tested on four viewports and in `e2e/camera.spec.ts`. |
+
+Also on the same branch: online Boss Raid rooms (PRD §3.3), five character
+fragments per village (PRD §23), Rome's skyline as Trajan's Market, boats and
+bollards on river quays, and a [run sheet](CITY_PLAYTEST_SHEET.md) for the
+city playtest.
+
+Still open:
+
+- The client-address check on Render (decision 1).
+- The server region: Render cannot move an existing service, so an EU region
+  needs a new one.
+- Playtesting raid balance (each extra seat adds 80% boss health and 8%
+  faster attacks; the team shares players + 1 lives), raid rewards, and the
+  arena rules' numbers.
+- The city playtest, step 5 of the city plan.
+
 ## Status (2026-11-22)
 
 Items 1–5 are implemented. The section 6 ideas are not started. Before building, each finding was checked against the code, reproduced through the real WebSocket server, and load-tested. That changed two items and added the gaps below. The original text further down is kept as written.
@@ -228,7 +262,7 @@ Keep it based on actual recorded events rather than guessing from the final boar
 
 ## 7. Newly reported issues — online performance and shared camera
 
-**Status:** Reported 2026-12-01. Not fixed yet. These are player-observed symptoms; root causes still need to be verified.
+**Status:** Reported 2026-12-01. Both fixed on 2026-12-19; see Status (2026-12-19) at the top. The text below is kept as reported.
 
 ### 7.1 Online multiplayer feels laggy
 

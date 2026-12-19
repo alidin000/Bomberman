@@ -100,7 +100,8 @@ code review; the rest are our estimates.
 
 ### Build Status (2026-11-23)
 
-Steps 1–4 are built. Step 5, the playtest, is next.
+Steps 1–4 are built. Step 5, the playtest, is next; record it on the
+[run sheet](CITY_PLAYTEST_SHEET.md).
 
 - **Maps:** Rome, Barcelona and Budapest come from OSM extracts fetched on
   2026-11-22. The control is Akatsuki Hideout, mirrored, so leave Akatsuki
