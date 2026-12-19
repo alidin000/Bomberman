@@ -293,8 +293,9 @@ first cleared, then rebuilt, thriving and festival. Between missions the hub
 
 The first deploy to a village, from the hub or the Mission Deck, plays a short
 story scene with portraits. The scene can be skipped and replayed from the
-hub. The save is versioned (`STORY_PROGRESS_VERSION`, now 7) and migrates
-older saves forward.
+hub. The save is versioned (`STORY_PROGRESS_VERSION`, now 8) and migrates
+older saves forward. Version 8 adds the online raids the save has won
+(`raidClears`) and what the last won raid paid (`lastRaid`).
 
 ## Online Room Flow
 
@@ -328,9 +329,11 @@ match opens on its overview plate with the city's OSM credit, as locally. A
 co-op room keeps its village's campaign mission and names no map.
 
 A boss raid room (`roomMode: 'raid'`, protocol 5) names a village by its
-`stageId` and fights that village's tailed beast. The server sends the co-op
-mission's config with `bossRaid: true`, and `engine/bossRaid.ts` starts the
-mission at its last step: two to four seats in the corners of the walled
+`stageId` and fights that village's tailed beast. The host picks one of the
+campaign's difficulties (`difficulty`, protocol 6; Normal if none), which sets
+the boss's health and attack speed. The server sends the co-op mission's
+config with `bossRaid: true` and that difficulty, and `engine/bossRaid.ts`
+starts the mission at its last step: two to four seats in the corners of the walled
 boss arena, the boss out, its entrance after the countdown, and no square,
 objectives, burrows, waves, secrets or fog. The gates stay shut, and the
 mission bar shows them locked. Each seat after
@@ -339,8 +342,13 @@ its attacks. The team shares one pool of lives, one per player plus the
 standing one. A fallen ninja regroups in the arena corner farthest from the
 boss while the pool lasts. After that the fallen stay down, and the raid fails
 when nobody stands. A raid ends like any match: the result panel, then a
-rematch or the finished-room timer. Measured with `tools/tickCost.ts`, a
-four-seat raid step costs about 1.6 times a four-seat versus step and about
+rematch or the finished-room timer. The server also sends every seat a
+`raid-result`, and sends it again to a seat that comes back to it. Only a won
+raid's result carries a reward, in Embers (`content/raidRewards.ts`). The
+server keeps no accounts, so each browser pays it into its own save from that
+message, once per result key, never from its own copy of the state
+(`story/raidRewards.ts`). Measured with `tools/tickCost.ts`, a four-seat raid
+step costs about 1.6 times a four-seat versus step and about
 a third of a co-op mission's, mostly for its 50x50 map in patches.
 
 The browser never sends a player ID, reducer action, or replacement state.
@@ -512,8 +520,8 @@ set the source it shows a client cannot forge.
 The server writes one JSON line per event to stdout, which Render keeps:
 `{ts, event, ...}`. The events are `server_started` (with the limits in force),
 `socket_open`, `socket_rejected`, `socket_closed`, `room_created`,
-`room_started`, `round_end`, `room_finished`, `room_closed`, `seat_joined`,
-`seat_left`, `seat_disconnected`, `seat_reconnected`, `seat_expired`,
+`room_started`, `round_end`, `room_finished`, `raid_result`, `room_closed`,
+`seat_joined`, `seat_left`, `seat_disconnected`, `seat_reconnected`, `seat_expired`,
 `resume_failed`, `create_rejected`, `rate_limited`, `protocol_error`,
 `snapshot_resync` and `server_shutdown`.
 
