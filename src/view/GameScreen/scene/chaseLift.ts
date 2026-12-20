@@ -18,13 +18,14 @@ import { chaseSight } from './chaseCamera';
  */
 export const CHASE_LIFT = {
   /**
-   * Buildings on the board's walls (cities and villages). Round 10's
-   * occlusion harness, landscape: at 1.1 no fighter starts a round wholly
-   * hidden behind the border (Hidden Stone does from 1.15, Hidden Cloud from
-   * 1.2), and over a match a city hides the fighter wholly 2.4% of the time
-   * (1.5% at 1, 3.5% at 1.25, 11.4% at 1.5); a village never does.
+   * Buildings on the board's walls (cities and villages): the owner's pick,
+   * a street that reads as one. Round 10's occlusion harness, landscape: a
+   * city hides the fighter wholly 11.4% of a match at 1.5 (1.5% at 1, 2.4%
+   * at 1.1, 3.5% at 1.25), and Hidden Stone and Hidden Cloud can start a
+   * round with the fighter behind the border. That is the 3D view's way: what
+   * a building hides stays hidden, and the red danger tile shows the threat.
    */
-  buildings: 1.1,
+  buildings: 1.5,
   /** The city's outskirts, beyond the board's border: they hide no fighter. */
   outskirts: 1.5,
   /** The off-grid landmarks round the board and the far skyline. */
