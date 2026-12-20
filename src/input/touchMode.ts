@@ -18,7 +18,11 @@ const listeners = new Set<() => void>();
 // The key events the touch controls send, so they do not count as a keyboard.
 const touchKeyEvents = new WeakSet<Event>();
 
-function coarsePointer(): boolean {
+/**
+ * Whether the primary pointer is coarse (a finger): the device, not the
+ * input in use, so it does not flip when a key is pressed.
+ */
+export function coarsePointer(): boolean {
   try {
     return typeof window !== 'undefined'
       && window.matchMedia?.('(pointer: coarse)').matches === true;

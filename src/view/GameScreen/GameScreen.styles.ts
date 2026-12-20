@@ -10,9 +10,11 @@ import { ARENA_FRAME_PX } from './scene/canvasInsets';
 
 const PHONE = '@media (max-width: 640px)';
 export const PHONE_OR_SHORT = '@media (max-width: 640px), (max-height: 560px) and (min-width: 641px)';
-// A phone played by touch (scene/cameraFraming compactHud): no paper frame
-// round the arena there (canvasInsets arenaFramePx).
-const NO_FRAME = 'html[data-touch="on"] &';
+// A phone (a phone-sized layout with a coarse primary pointer): no paper
+// frame round the arena there (canvasInsets arenaFramePx). It follows the
+// device, not touch mode, so a key press mid-match does not resize the arena.
+const PHONE_NO_FRAME = '@media (max-width: 640px) and (pointer: coarse), '
+  + '(max-height: 560px) and (min-width: 641px) and (pointer: coarse)';
 
 type GridCellProps = {
   isWall: boolean;
@@ -68,14 +70,12 @@ export const CharacterContainer = styled.div({
 
 // The arena sits inside the paper frame (ARENA_FRAME_PX on every side), so
 // no DOM layer covers the canvas; the camera converts the HUD's viewport
-// bands to the smaller canvas (scene/canvasInsets.ts). A phone played by
-// touch gives the frame's pixels to the arena.
+// bands to the smaller canvas (scene/canvasInsets.ts). A phone gives the
+// frame's pixels to the arena.
 export const GameSceneContainer = styled.div({
   position: 'absolute',
   inset: ARENA_FRAME_PX,
-  [PHONE_OR_SHORT]: {
-    [NO_FRAME]: { inset: 0 },
-  },
+  [PHONE_NO_FRAME]: { inset: 0 },
 });
 
 // A status line on the paper background (StyledBackground), so ink, not
@@ -97,9 +97,7 @@ export const LoadingScreen = styled.div({
   color: 'var(--anime-paper-light)',
   background: 'var(--anime-night)',
   boxShadow: `inset 0 0 0 ${ARENA_FRAME_PX}px rgba(239,227,196,0.4)`,
-  [PHONE_OR_SHORT]: {
-    [NO_FRAME]: { boxShadow: 'none' },
-  },
+  [PHONE_NO_FRAME]: { boxShadow: 'none' },
   '& > span': {
     position: 'absolute',
     left: 0,
@@ -170,9 +168,7 @@ export const GameBackground = styled(StyledBackground)({
   overflow: 'hidden',
   background: 'var(--anime-night)',
   boxShadow: `inset 0 0 0 ${ARENA_FRAME_PX}px rgba(239,227,196,0.4)`,
-  [PHONE_OR_SHORT]: {
-    [NO_FRAME]: { boxShadow: 'none' },
-  },
+  [PHONE_NO_FRAME]: { boxShadow: 'none' },
   // The game surface owns its touches: no pan, pinch or double-tap zoom, and
   // no pull-to-refresh or scroll chaining. The menus keep browser zoom; the
   // pause menu scrolls as its own container.

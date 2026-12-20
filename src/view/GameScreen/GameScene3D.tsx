@@ -151,7 +151,7 @@ import { arenaFramePx, canvasHudInsets } from './scene/canvasInsets';
 import { PuzzleMarkers } from './scene/PuzzleMarkers';
 import { DojoMarkers } from './scene/DojoMarkers';
 import { ArenaRuleMarkers } from './scene/ArenaRuleMarkers';
-import { useHudDevice } from '../../input/touchMode';
+import { coarsePointer, useHudDevice } from '../../input/touchMode';
 import { PULSE_HZ, pulseRate } from './scene/flashSafety';
 import {
   HighContrastOverride, highContrastPalette, useHighContrastMaterials,
@@ -2460,7 +2460,7 @@ function CameraRig({
   const frame = useMemo(() => {
     // The window's size is what the HUD's media queries read; the canvas
     // follows it, so this runs again whenever it changes.
-    const framePx = arenaFramePx(window.innerWidth, window.innerHeight, Boolean(device.touch));
+    const framePx = arenaFramePx(window.innerWidth, window.innerHeight, coarsePointer());
     const insets = canvasHudInsets(
       preferences.hudScale,
       size.width,

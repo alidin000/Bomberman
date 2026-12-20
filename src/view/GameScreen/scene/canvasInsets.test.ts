@@ -18,11 +18,11 @@ describe('canvasHudInsets', () => {
     expect(viewportTopPx(onCanvas, canvas.height)).toBeCloseTo(onViewport.top * viewport.height, 6);
   });
 
-  it('gives the frame to the arena on a phone played by touch, as the CSS does', () => {
-    // An iPhone 16/17 Pro in Safari, both ways up.
+  it('gives the frame to the arena on a phone, as the CSS does', () => {
+    // An iPhone 16/17 Pro in Safari (a coarse pointer), both ways up.
     expect(arenaFramePx(402, 874, true)).toBe(0);
     expect(arenaFramePx(874, 370, true)).toBe(0);
-    // With keys, and on a touch tablet's or a desktop's wide row, it stays.
+    // A narrow window with a mouse, a tablet's or a desktop's wide row keep it.
     expect(arenaFramePx(402, 874, false)).toBe(ARENA_FRAME_PX);
     expect(arenaFramePx(1024, 768, true)).toBe(ARENA_FRAME_PX);
     expect(arenaFramePx(1366, 768, false)).toBe(ARENA_FRAME_PX);

@@ -10,7 +10,7 @@ import { arenaFramePx, canvasHudInsets } from './scene/canvasInsets';
 import {
   HudExtras, HudLayout, ScreenInsets, compactHud, hudLayout,
 } from './scene/cameraFraming';
-import { useHudDevice } from '../../input/touchMode';
+import { coarsePointer, useHudDevice } from '../../input/touchMode';
 import { HudDevice, touchPadReach } from '../../input/touchLayout';
 import { getTouchPreferences } from '../../input/touchPreferences';
 import { EASE_OUT, radius } from '../../theme/tokens';
@@ -123,19 +123,20 @@ export function minimapFrame(
 
 /**
  * The pad's column on a phone in landscape played by touch, for a scene box
- * that fills a `width` x `height` screen (no arena frame there:
+ * inset `framePx` from a `width` x `height` screen (none on a phone:
  * canvasInsets arenaFramePx); null elsewhere.
  */
 export function minimapPadColumn(
   device: HudDevice,
   width: number,
   height: number,
-  leftHanded: boolean
+  leftHanded: boolean,
+  framePx = 0
 ): MinimapPadColumn | null {
   if (!device.touch || compactHud(width, height, true) !== 'landscape') return null;
   return {
     side: leftHanded ? 'right' : 'left',
-    reach: touchPadReach(device.touch) + device.safe.bottom,
+    reach: touchPadReach(device.touch) + device.safe.bottom - framePx,
   };
 }
 
@@ -306,11 +307,7 @@ export function ChaseMinimap({
       let mapPx = Math.min(MAP_PX, Math.floor((box?.width ?? MAP_PX * 4) * MAX_WIDTH_SHARE));
       if (box && box.height > 0) {
         const layout = layoutRef.current;
-        const framePx = arenaFramePx(
-          window.innerWidth,
-          window.innerHeight,
-          Boolean(layout.device.touch)
-        );
+        const framePx = arenaFramePx(window.innerWidth, window.innerHeight, coarsePointer());
         const insets = canvasHudInsets(
           layout.hudScale,
           box.width,
@@ -326,7 +323,8 @@ export function ChaseMinimap({
           layout.device,
           screenWidth,
           screenHeight,
-          getTouchPreferences().leftHanded
+          getTouchPreferences().leftHanded,
+          framePx
         );
         const place = minimapPlace(
           box,

@@ -12,12 +12,14 @@ export const ARENA_FRAME_PX = 8;
 
 /**
  * The frame on a `width` x `height` screen (the viewport the HUD's media
- * queries read): none on a phone played by touch (compactHud), where the
- * arena runs to the screen's edges and the HUD keeps to the safe areas,
- * ARENA_FRAME_PX elsewhere. GameScreen.styles draws the same.
+ * queries read): none on a phone (a phone-sized layout, compactHud, with a
+ * coarse primary pointer), where the arena runs to the screen's edges and
+ * the HUD keeps to the safe areas; ARENA_FRAME_PX elsewhere. It follows the
+ * device, not touch mode, so a key pressed mid-match does not resize the
+ * arena under the camera. GameScreen.styles draws the same.
  */
-export function arenaFramePx(width: number, height: number, touch: boolean): number {
-  return compactHud(width, height, touch) ? 0 : ARENA_FRAME_PX;
+export function arenaFramePx(width: number, height: number, coarsePointer: boolean): number {
+  return compactHud(width, height, coarsePointer) ? 0 : ARENA_FRAME_PX;
 }
 
 /**
