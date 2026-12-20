@@ -13,7 +13,10 @@ import { arenaMapRows } from '../../content/arenaMaps';
 import { CITY_LOOKS } from '../../content/stageLooks';
 import { CAMERA_HEIGHT, MAX_FRAMING } from './scene/cameraFraming';
 import { LANDMARK_MATERIAL } from './scene/landmarkGeometry';
+import { CHASE_LIFT } from './scene/chaseLift';
+import { DANGER_TILE_OPACITY } from './scene/ChaseDangerTile';
 import { OVERVIEW_END_MS } from './scene/roundOverview';
+import { toWorld } from './scene/sceneSpace';
 
 // A city arena on the real scene in jsdom (every GL call a no-op): its mask,
 // its look, and the round-start overview's camera.
@@ -388,6 +391,102 @@ describe('GameScene3D round-start overview', () => {
     });
     view.run(16);
     expect(height()).toBeLessThan(playHeight);
+    view.unmount();
+  });
+});
+
+describe('GameScene3D chase view', () => {
+  const chase: GamePreferences = { ...DEFAULT_GAME_PREFERENCES, cameraView: 'chase', scenery: true };
+  // One human seat, so the chase camera has a fighter to follow.
+  function chaseState(extra: Partial<GameEngineState> = {}): GameEngineState {
+    const state = cityState('rome', { roundStartTicksRemaining: 0, ...extra });
+    return { ...state, config: { ...state.config, controllers: ['human', 'cpu-easy'] } };
+  }
+  const scaleOf = (object: THREE.Object3D) => {
+    object.updateWorldMatrix(true, false);
+    return new THREE.Vector3().setFromMatrixScale(object.matrixWorld);
+  };
+  const dangerTile = (scene: THREE.Scene) => {
+    let found: THREE.InstancedMesh | null = null;
+    scene.traverse((object) => {
+      if (object.userData.chaseDangerTile) found = object as THREE.InstancedMesh;
+    });
+    return found as THREE.InstancedMesh | null;
+  };
+
+  it('stands the buildings, outskirts and landmarks taller in the chase view only', async () => {
+    const landmarkLift = (scene: THREE.Scene) => {
+      let lift = NaN;
+      scene.traverse((object) => {
+        if ((object as THREE.Mesh).material === LANDMARK_MATERIAL) lift = scaleOf(object.parent!).y;
+      });
+      return lift;
+    };
+    const lifts = {
+      cityBuildingMass: CHASE_LIFT.buildings,
+      cityBuildingDetail: CHASE_LIFT.buildings,
+      cityOutskirts: CHASE_LIFT.outskirts,
+    };
+    const layers = Object.keys(lifts) as (keyof typeof lifts)[];
+    const overhead = await mount(chaseState(), { preferences: { ...chase, cameraView: 'overhead' } });
+    overhead.run(3000);
+    layers.forEach((layer) => {
+      expect(scaleOf(tileLayer(overhead.root().scene, layer)!).toArray()).toEqual([1, 1, 1]);
+    });
+    expect(landmarkLift(overhead.root().scene)).toBe(1);
+    overhead.unmount();
+
+    const behind = await mount(chaseState(), { preferences: chase });
+    behind.run(3000);
+    const { scene } = behind.root();
+    // Upward only: every building keeps its cell's footprint.
+    layers.forEach((layer) => {
+      const [x, y, z] = scaleOf(tileLayer(scene, layer)!).toArray();
+      expect([x, z]).toEqual([1, 1]);
+      expect(y).toBeCloseTo(lifts[layer], 3);
+    });
+    expect(landmarkLift(scene)).toBeCloseTo(CHASE_LIFT.landmarks, 3);
+    behind.unmount();
+  });
+
+  it('turns the chased fighter\'s own tile red under a bomb, linking no shader, in the chase view only', async () => {
+    const start = chaseState();
+    const [p1] = start.players;
+    const lit = {
+      ...start,
+      bombs: [{
+        id: 'b1',
+        ownerId: start.players[1].id,
+        x: Math.round(p1.x) + 1,
+        y: Math.round(p1.y),
+        range: 2,
+        ticksRemaining: 2500,
+        manualDetonation: false,
+        kind: 'standard' as const,
+      }],
+    };
+    const overhead = await mount(lit, { preferences: { ...chase, cameraView: 'overhead' } });
+    overhead.run(3000);
+    expect(dangerTile(overhead.root().scene)?.visible).toBe(false);
+    overhead.unmount();
+
+    const view = await mount(start, { preferences: chase });
+    view.run(3000);
+    const { scene, gl } = view.root();
+    expect(dangerTile(scene)?.visible).toBe(false);
+    const programs = gl.info.programs?.length ?? 0;
+    await view.rerender(lit, { preferences: chase });
+    view.run(200);
+    const tile = dangerTile(scene)!;
+    expect(tile.visible).toBe(true);
+    const { opacity } = tile.material as THREE.MeshBasicMaterial;
+    expect(opacity).toBeCloseTo(DANGER_TILE_OPACITY.reach, 2);
+    const at = new THREE.Matrix4();
+    tile.getMatrixAt(0, at);
+    const [x, , z] = new THREE.Vector3().setFromMatrixPosition(at).toArray();
+    const [cellX, , cellZ] = toWorld(Math.round(p1.x), Math.round(p1.y));
+    expect([x, z]).toEqual([cellX, cellZ]);
+    expect(gl.info.programs?.length ?? 0).toBe(programs);
     view.unmount();
   });
 });

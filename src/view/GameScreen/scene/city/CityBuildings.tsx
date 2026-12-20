@@ -15,6 +15,7 @@ import {
   stepCutaway,
 } from './cutaway';
 import { chaseSight } from '../chaseCamera';
+import { CHASE_LIFT, useChaseLift } from '../chaseLift';
 
 // One geometry pair per mask object. sceneTileMask keeps one mask per map,
 // look and contrast setting, so a rematch or a remount builds nothing, and
@@ -336,6 +337,11 @@ function CityBuildingsBase({
   }, [built]);
   // Set when the fog changes, so the next frame rewrites the positions.
   const dirty = useRef(true);
+  // Taller in the chase view (chaseLift.ts); the boats float, so they stay out.
+  const lifted = useRef<THREE.Group>(null);
+  useChaseLift(lifted, CHASE_LIFT.buildings);
+  const outskirtsLifted = useRef<THREE.Group>(null);
+  useChaseLift(outskirtsLifted, CHASE_LIFT.outskirts);
   const apply = () => {
     if (!built || !cut) return;
     applyCutaway(built.mass, cut.mass, cut.shown, fog?.mass.present);
@@ -380,16 +386,20 @@ function CityBuildingsBase({
   if (!built) return null;
   return (
     <>
-      <MergedLayer geometry={built.mass} castShadow visible name="cityBuildingMass" />
-      <MergedLayer geometry={built.detail} castShadow={false} visible={scenery} name="cityBuildingDetail" />
-      {built.outskirts && (
-        <MergedLayer
-          geometry={built.outskirts}
-          castShadow={false}
-          visible={scenery}
-          name="cityOutskirts"
-        />
-      )}
+      <group ref={lifted}>
+        <MergedLayer geometry={built.mass} castShadow visible name="cityBuildingMass" />
+        <MergedLayer geometry={built.detail} castShadow={false} visible={scenery} name="cityBuildingDetail" />
+      </group>
+      <group ref={outskirtsLifted}>
+        {built.outskirts && (
+          <MergedLayer
+            geometry={built.outskirts}
+            castShadow={false}
+            visible={scenery}
+            name="cityOutskirts"
+          />
+        )}
+      </group>
       {built.boats && <Boats boats={built.boats} visible={scenery} reducedMotion={reducedMotion} />}
     </>
   );

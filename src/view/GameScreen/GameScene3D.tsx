@@ -163,6 +163,7 @@ import {
 } from './scene/VillageSquareModels';
 import { VillageScarf } from './scene/VillageSquareScarf';
 import { CastFigure } from './scene/cast/CastFigure';
+import { ChaseDangerTile } from './scene/ChaseDangerTile';
 import { castFigureMesh } from './scene/cast/castGeometry';
 import { castMaterial } from './scene/cast/castMaterial';
 import { CastPrewarm } from './scene/cast/CastPrewarm';
@@ -2447,6 +2448,7 @@ function CameraRig({
   useEffect(() => () => {
     setChaseSteering(null);
     chaseSight.blend = 0;
+    chaseSight.playerId = null;
   }, []);
   // The HUD bands for this layout, and how far out this screen's shape
   // needs to zoom for the widest spread players can reach. The HUD is laid
@@ -2732,6 +2734,7 @@ function CameraRig({
     // city cut-away rises out of it, the shadows cover the whole board);
     // nothing hides or lowers for it.
     chaseSight.blend = blend;
+    chaseSight.playerId = chased?.id ?? null;
     const perspective = camera as THREE.PerspectiveCamera;
     if (perspective.isPerspectiveCamera) {
       const fov = CAMERA_FOV_DEG + (chaseRigFor(aspect).fovDeg - CAMERA_FOV_DEG) * blend;
@@ -3190,6 +3193,7 @@ function SceneContentBase({
       <HazardLayer hazards={state.hazards} visibleCells={visibleCellSet} />
       <ExplosionFieldMemo explosions={visibleExplosions} />
       <BombBlastPreviewsMemo visibleCells={visibleCellSet} />
+      <ChaseDangerTile readState={readLiveState} reducedMotion={preferences.reducedMotion} />
       <HazardTelegraphs
         hazards={state.hazards}
         boss={state.boss}
