@@ -414,7 +414,7 @@ describe('GameScene3D chase view', () => {
     return found as THREE.InstancedMesh | null;
   };
 
-  it('stands the buildings and landmarks one height taller in the chase view only', async () => {
+  it('stands the buildings, outskirts and landmarks taller in the chase view only', async () => {
     const landmarkLift = (scene: THREE.Scene) => {
       let lift = NaN;
       scene.traverse((object) => {
@@ -422,7 +422,12 @@ describe('GameScene3D chase view', () => {
       });
       return lift;
     };
-    const layers = ['cityBuildingMass', 'cityBuildingDetail', 'cityOutskirts'];
+    const lifts = {
+      cityBuildingMass: CHASE_LIFT.buildings,
+      cityBuildingDetail: CHASE_LIFT.buildings,
+      cityOutskirts: CHASE_LIFT.outskirts,
+    };
+    const layers = Object.keys(lifts) as (keyof typeof lifts)[];
     const overhead = await mount(chaseState(), { preferences: { ...chase, cameraView: 'overhead' } });
     overhead.run(3000);
     layers.forEach((layer) => {
@@ -438,7 +443,7 @@ describe('GameScene3D chase view', () => {
     layers.forEach((layer) => {
       const [x, y, z] = scaleOf(tileLayer(scene, layer)!).toArray();
       expect([x, z]).toEqual([1, 1]);
-      expect(y).toBeCloseTo(CHASE_LIFT.buildings, 3);
+      expect(y).toBeCloseTo(lifts[layer], 3);
     });
     expect(landmarkLift(scene)).toBeCloseTo(CHASE_LIFT.landmarks, 3);
     behind.unmount();

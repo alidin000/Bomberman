@@ -337,9 +337,11 @@ function CityBuildingsBase({
   }, [built]);
   // Set when the fog changes, so the next frame rewrites the positions.
   const dirty = useRef(true);
-  // Taller in the chase view (chaseLift.ts), all as one; the boats float, so they stay out.
+  // Taller in the chase view (chaseLift.ts); the boats float, so they stay out.
   const lifted = useRef<THREE.Group>(null);
   useChaseLift(lifted, CHASE_LIFT.buildings);
+  const outskirtsLifted = useRef<THREE.Group>(null);
+  useChaseLift(outskirtsLifted, CHASE_LIFT.outskirts);
   const apply = () => {
     if (!built || !cut) return;
     applyCutaway(built.mass, cut.mass, cut.shown, fog?.mass.present);
@@ -387,6 +389,8 @@ function CityBuildingsBase({
       <group ref={lifted}>
         <MergedLayer geometry={built.mass} castShadow visible name="cityBuildingMass" />
         <MergedLayer geometry={built.detail} castShadow={false} visible={scenery} name="cityBuildingDetail" />
+      </group>
+      <group ref={outskirtsLifted}>
         {built.outskirts && (
           <MergedLayer
             geometry={built.outskirts}
