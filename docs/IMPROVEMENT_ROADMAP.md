@@ -4,6 +4,106 @@ This document collects the main engineering findings and product ideas from a so
 
 **Scope:** review of the repository source code and project structure. This is not a full live-gameplay test, load test, or local test-suite run. Items are prioritized by impact and confidence.
 
+## Review (2026-12-23)
+
+A review of `main` at `a7c5d68` for performance, design, logic and UI. **Nothing
+below is fixed yet.** Line numbers are from that commit. Bot numbers come from
+simulated matches through the game's own engine and CPU code, so they describe
+bots, not people. Nothing was measured on a real iPhone.
+
+### Main findings
+
+| # | Area | What the player notices | Evidence | Suggested fix | Size |
+|---|---|---|---|---|---|
+| 1 | UI | On a phone the results panel opens scrolled past the winner's name | Focusing Rematch scrolls the panel: the title ends 349 px above the screen in landscape and 159 px in portrait ([RoundResultDialog.tsx](../src/view/GameScreen/RoundResultDialog.tsx) `:244`) | Focus without scrolling, or open at the top | S |
+| 2 | Logic | The HUD shows three hearts, but one normal blast knocks a fighter out | Only the outer ring of three ultimates takes a heart ([bombs.ts](../src/engine/bombs.ts) `:503`, `:1016`). Deaths straight from full hearts: Easy 463 of 463, Normal 178 of 368, Hard 112 of 278 | Open decision 1 | S or M |
+| 3 | Logic | The daily challenge clears itself with no input | 177 of 365 days: survive 121 of 127, demolish with Volatile walls 55 of 58. Any crate that disappears counts, and survive only needs the player alive at the bell ([challenge.ts](../src/engine/challenge.ts) `:89`, `:144`) | Count only crates the player's own blasts break; make enemies or the pressure ring close in on survive days | M |
+| 4 | Logic | Easy matches are over almost at once | 38% of 300 Easy matches end within 15 s. Median length is 7 s on Hidden Stone and 83 s on Rome, which has no monsters. Versus always uses the Hard monster numbers ([difficulty.ts](../src/engine/difficulty.ts) `:111`) | Set versus monsters from the easiest CPU in the match. With the Story numbers, 16% ended within 15 s | S |
+| 5 | Logic | Hard feels like Normal | 41% of deaths in 1,200 Hard matches are self-kills, mostly by the bot's own ultimate. Bots ignore its outer ring and Deidara's walking clay ([cpuPlayer.ts](../src/ai/cpuPlayer.ts) `:445`). Hard beat Normal only 48.9% to 38.9% | Teach bots both, together with more attacking play on Hard. The safety fix alone sent 54% of matches to sudden death | M |
+| 6 | Logic | Online, one player leaving ends the match for everyone, even if already knocked out | On a local four-seat server the room closed with three players alive ([onlineServer.ts](../server/onlineServer.ts) `:993`, `:1280`). [ARCHITECTURE.md](ARCHITECTURE.md) documents this rule | Open decision 2 | M |
+| 7 | Performance | The classic view costs battery and heat | The building cut-away rewrites and uploads the whole town every frame: about 1.2 MB in Rome, 630 KB in a village ([cutaway.ts](../src/view/GameScreen/scene/city/cutaway.ts) `:121`). The chase view sends 3–4 KB | Rewrite only the vertex blocks whose cells moved. A trial sent 67–85 KB | S–M |
+| 8 | Performance | At a steady 30 fps the picture goes blurry and stays blurry | Resolution steps from 2x to 1x in 8 s and stays there, because a frame cap looks like a slow GPU ([adaptiveResolution.ts](../src/view/GameScreen/scene/adaptiveResolution.ts)) | If a step down does not improve frame time, undo it and stop | S |
+| 9 | Performance | Long sessions get heavier | Every match visit leaves its old renderer in memory: 4 visits, 4 still alive. Shared materials and geometries hold on to them | Release shared GPU objects when the canvas unmounts; add a mount-twice test | S–M |
+| 10 | Design | In the chase view a roof can fill half the screen and hide the fighter | Seen in Rome with buildings at 1.5x. The camera has no wall handling | Keep the building heights; slide the camera closer when a wall is in the way | M |
+
+### Smaller findings
+
+UI:
+
+- The Daily Challenge is linked only at the bottom of the Mission Deck. The title
+  screen does not mention it, and the offline note says it is on the main menu.
+- In phone landscape the Mission Deck's fixed header and footer take about 40% of
+  the height, and the round countdown covers the clock.
+- The blue keyboard focus ring shows on touch screens.
+- Online Room lists the fighters as names only, with no portraits.
+
+Logic:
+
+- Naruto bots try to place a second bomb the engine refuses. Remove the `+ 1` in
+  `bombLimit()` (`cpuPlayer.ts:1264`); wins went from 99 to 134 of 300.
+- A bot holding the Detonator can stand still for the rest of the round: 35 freezes
+  in 300 Easy seats, 53 s on average (`cpuPlayer.ts:316`, `:1565`).
+- Isobu, Kokuo and Matatabi rarely hit a player who stands still. Their lines go
+  through the boss's own row or column, not the target's (`bosses.ts:177`).
+- A Ghost or Invincibility pickup is lost, with no message, while the other one is
+  active: 146 lost against 777 used (`players.ts:485`).
+- A damaged story save is replaced by an empty one, with no backup kept
+  (`story/progress.ts:488`).
+- Minato wins 69% of decided Hard bot duels, and 65% with finding 5 patched.
+
+Performance:
+
+- The match hitches once, for 0.4–1.1 s, as the countdown opens.
+- The first screen loads 320 KB of gzipped script. Fixing the vendor chunk rule and
+  loading five menu screens on demand brings it to 216 KB.
+- The HUD and the scene re-render 10–20 times a second for ultimate-charge and
+  hazard-timer changes nobody sees (`useRenderState.ts:267`, `:293`).
+- Each deploy makes returning players download every file again, about 2.1 MB
+  compressed (`serviceWorker.ts:114`).
+- There is room for a sharper picture. At 3x with smooth edges, a laptop's
+  integrated GPU held 60 Hz, apart from one dip on the first run.
+
+Code:
+
+- `GameScene3D.tsx` is 3,540 lines, and the rules for which fields affect drawing
+  are kept by hand both there and in `useRenderState.ts`. Split it and keep one
+  rule table.
+- Six file pairs differ only by letter case, such as `CityBuildings.tsx` and
+  `cityBuildings.ts`. That can break on macOS and Windows.
+- 36 of the 42 files in `src/assets` (6.4 MB) are not used. They do not ship.
+
+### Open decisions
+
+1. **Hearts.** Recommended: make them real in arena matches, so a blast takes one
+   heart and gives a short safe moment. Half of Normal bot matches end within 38 s,
+   so there is room for longer ones. The smaller option keeps one-hit knockouts and
+   removes the hearts from the HUD.
+2. **Online leavers.** Recommended: with three or more players, the match goes on
+   without the one who left.
+
+### Checked and sound
+
+- 480 random matches (about 804,000 actions) broke no engine rule. Restored states,
+  online diffs and replays matched exactly.
+- The server handled malformed messages, wrong versions, a message flood and 1,500
+  opened and closed rooms, with no rooms left over.
+- At 60 Hz on a laptop's integrated GPU, matches stayed smooth after the opening
+  hitch, apart from one stall during Rome's opening overview.
+- "Battle a CPU" is fair to a hesitant player: none of 270 idle starts died within
+  10 s.
+
+### Not checked
+
+- Frame times, memory and Low Power Mode on a real iPhone.
+- Boss fights' rendering cost, and a full campaign mission from start to finish.
+- Whether people can clear hunt days; bots cleared 1 of 106.
+- Online prediction under real lag or packet loss.
+
+Suggested order: 1, 4, 8 and the Naruto line first (small and clear), then 7, 9 and
+3, then 10 and 5. 2 and 6 wait for the decisions above. Fixes 3 to 5, hearts and the
+pickup and boss changes alter match rules or bot play, so check whether each needs a
+new `REPLAY_VERSION`.
+
 ## Status (2026-12-19)
 
 The open decisions below, the section 6 ideas and both section 7 issues are
